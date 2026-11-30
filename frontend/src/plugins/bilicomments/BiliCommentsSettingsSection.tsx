@@ -94,6 +94,9 @@ export function BiliCommentsSettingsSection() {
           setStatus({ kind: "ok", text: t("plugins.bili_comments.qr_success") });
           setQrOpen(false);
           setQrLogin(null);
+          // 扫码成功后整页刷新一次：播放器只在挂载时用当时的 Cookie 换流，
+          // 不刷新就还是旧的 720P 直链（用户 2026-11-30 反馈）。
+          window.setTimeout(() => window.location.reload(), 600);
           return;
         }
         if (result.status === "expired") {
