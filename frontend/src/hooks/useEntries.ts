@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-query";
 import {
   listEntries,
+  countEntries,
   getEntry,
   updateEntryReadStatus,
   updateManyEntryReadStatus,
@@ -190,6 +191,30 @@ export function useUnreadCounts() {
     queryFn: getUnreadCounts,
     staleTime: 30_000,
     refetchInterval: 60_000,
+  });
+}
+
+/**
+ * 当前列表口径下的「共 N 条」。分页参数被剥掉，多个页共用一份缓存；
+ * 只用于右上角浮标的「序号 / 总数」标识，不参与列表渲染。
+ */
+export function useEntryCount(params: EntryListParams, enabled = true) {
+  const countParams = {
+    feedId: params.feedId,
+    folderId: params.folderId,
+    viewId: params.viewId,
+    contentType: params.contentType,
+    unreadOnly: params.unreadOnly,
+    starredOnly: params.starredOnly,
+    hasThumbnail: params.hasThumbnail,
+    includeMuted: params.includeMuted,
+    mutedOnly: params.mutedOnly,
+  };
+  return useQuery({
+    queryKey: ["entries", "count", countParams],
+    queryFn: () => countEntries(countParams),
+    staleTime: 30_000,
+    enabled,
   });
 }
 

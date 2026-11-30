@@ -72,6 +72,21 @@ func (mr *MockEntryRepositoryMockRecorder) ClearAllReadableContent(ctx any) *gom
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ClearAllReadableContent", reflect.TypeOf((*MockEntryRepository)(nil).ClearAllReadableContent), ctx)
 }
 
+// Count mocks base method.
+func (m *MockEntryRepository) Count(ctx context.Context, filter repository.EntryListFilter) (int, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Count", ctx, filter)
+	ret0, _ := ret[0].(int)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// Count indicates an expected call of Count.
+func (mr *MockEntryRepositoryMockRecorder) Count(ctx, filter any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Count", reflect.TypeOf((*MockEntryRepository)(nil).Count), ctx, filter)
+}
+
 // CreateOrUpdate mocks base method.
 func (m *MockEntryRepository) CreateOrUpdate(ctx context.Context, entry model.Entry) error {
 	m.ctrl.T.Helper()

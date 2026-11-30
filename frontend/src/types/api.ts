@@ -195,6 +195,10 @@ export interface EntryListResponse {
   hasMore: boolean;
 }
 
+export interface EntryCountResponse {
+  count: number;
+}
+
 export interface EntryListParams {
   feedId?: string;
   folderId?: string;

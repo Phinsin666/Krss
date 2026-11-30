@@ -12,6 +12,7 @@ type DomainRateLimitListResponse = domainRateLimitListResponse
 type EntryResponse = entryResponse
 type ReadableContentResponse = readableContentResponse
 type EntryListResponse = entryListResponse
+type EntryCountResponse = entryCountResponse
 type StarredCountResponse = starredCountResponse
 type ViewMatchedFeedsResponse = viewMatchedFeedsResponse
 type ViewMatchedFeedItem = viewMatchedFeedItem

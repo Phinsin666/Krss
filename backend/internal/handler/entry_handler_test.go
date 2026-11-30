@@ -43,6 +43,29 @@ func TestEntryHandler_List_Success(t *testing.T) {
 	require.False(t, resp.HasMore, "should not have more with 2 entries when limit is 10")
 }
 
+func TestEntryHandler_Count_Success(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockService := mock.NewMockEntryService(ctrl)
+	h := handler.NewEntryHandlerHelper(mockService, nil)
+
+	e := newTestEcho()
+	req := newJSONRequest(http.MethodGet, "/entries/count?contentType=social", nil)
+	c, rec := newTestContext(e, req)
+
+	mockService.EXPECT().
+		Count(gomock.Any(), gomock.Any()).
+		Return(1779, nil)
+
+	err := h.Count(c)
+	require.NoError(t, err)
+
+	var resp handler.EntryCountResponse
+	assertJSONResponse(t, rec, http.StatusOK, &resp)
+	require.Equal(t, 1779, resp.Count)
+}
+
 func TestEntryHandler_List_HasMore(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()

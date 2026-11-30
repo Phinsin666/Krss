@@ -324,6 +324,11 @@ definitions:
       deleted:
         type: integer
     type: object
+  internal_handler.entryCountResponse:
+    properties:
+      count:
+        type: integer
+    type: object
   internal_handler.entryDecorationsResponse:
     properties:
       decorations:
@@ -3867,6 +3872,64 @@ paths:
           schema:
             $ref: '#/definitions/internal_handler.errorResponse'
       summary: Clear entry cache
+      tags:
+      - entries
+  /entries/count:
+    get:
+      description: Get the total number of entries matching the list filters (no pagination).
+      parameters:
+      - description: Feed ID
+        in: query
+        name: feedId
+        type: integer
+      - description: Folder ID
+        in: query
+        name: folderId
+        type: integer
+      - description: Saved view ID
+        in: query
+        name: viewId
+        type: integer
+      - description: Content type
+        in: query
+        name: contentType
+        type: string
+      - description: Unread only
+        in: query
+        name: unreadOnly
+        type: boolean
+      - description: Starred only
+        in: query
+        name: starredOnly
+        type: boolean
+      - description: Has thumbnail
+        in: query
+        name: hasThumbnail
+        type: boolean
+      - description: Include muted
+        in: query
+        name: includeMuted
+        type: boolean
+      - description: Muted only
+        in: query
+        name: mutedOnly
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.entryCountResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_handler.errorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_handler.errorResponse'
+      summary: Count entries
       tags:
       - entries
   /entries/mark-read:

@@ -17,8 +17,8 @@ import (
 type EntryListFilter struct {
 	FeedID *int64
 	// FeedIDs 多选订阅（规则/视图的范围支持多选，用户 11-16）；非空时优先于 FeedID。
-	FeedIDs      []int64
-	FolderID     *int64
+	FeedIDs  []int64
+	FolderID *int64
 	// FolderIDs 多选文件夹（范围 = 文件夹时可多选）；非空时优先于 FolderID。
 	FolderIDs    []int64
 	ContentType  *string
@@ -87,6 +87,8 @@ type UnreadCount struct {
 type EntryRepository interface {
 	GetByID(ctx context.Context, id int64) (model.Entry, error)
 	List(ctx context.Context, filter EntryListFilter) ([]model.Entry, error)
+	// Count 与 List 完全同一套筛选条件，只返回命中总数（不分页，供视图/列表的「共 N 条」标识）。
+	Count(ctx context.Context, filter EntryListFilter) (int, error)
 	// Search 用 FTS5 检索条目（标题/正文/作者/链接）
 	Search(ctx context.Context, keyword string, limit int) ([]model.Entry, error)
 	UpdateReadStatus(ctx context.Context, id int64, read bool) error
@@ -307,6 +309,64 @@ func (r *entryRepository) List(ctx context.Context, filter EntryListFilter) ([]m
 	}
 
 	return entries, nil
+}
+
+// Count 返回与 List 同口径（同样的 joins / conditions）的命中总数。
+// 只用于「共 N 条」这种标识，不分页；分页参数 Limit/Offset 被忽略。
+func (r *entryRepository) Count(ctx context.Context, filter EntryListFilter) (int, error) {
+	var args []interface{}
+	query := `SELECT COUNT(*) FROM entries e`
+	var conditions []string
+	needFeedsJoin := filter.FolderID != nil || len(filter.FolderIDs) > 0 || filter.ContentType != nil
+	if needFeedsJoin {
+		query += " INNER JOIN feeds f ON e.feed_id = f.id"
+	}
+	if len(filter.FolderIDs) > 0 {
+		conditions = append(conditions, "f.folder_id IN ("+folderSubtreeSQLFor(len(filter.FolderIDs))+")")
+		for _, id := range filter.FolderIDs {
+			args = append(args, id)
+		}
+	} else if filter.FolderID != nil {
+		conditions = append(conditions, "f.folder_id IN ("+folderSubtreeSQLFor(1)+")")
+		args = append(args, *filter.FolderID)
+	}
+	if filter.ContentType != nil {
+		conditions = append(conditions, "f.type = ?")
+		args = append(args, *filter.ContentType)
+	}
+	if len(filter.FeedIDs) > 0 {
+		placeholders := strings.Repeat("?,", len(filter.FeedIDs))
+		placeholders = placeholders[:len(placeholders)-1]
+		conditions = append(conditions, "e.feed_id IN ("+placeholders+")")
+		for _, id := range filter.FeedIDs {
+			args = append(args, id)
+		}
+	} else if filter.FeedID != nil {
+		conditions = append(conditions, "e.feed_id = ?")
+		args = append(args, *filter.FeedID)
+	}
+	if filter.UnreadOnly {
+		conditions = append(conditions, "e.read = 0")
+	}
+	if filter.StarredOnly {
+		conditions = append(conditions, "e.starred = 1")
+	}
+	if filter.HasThumbnail {
+		conditions = append(conditions, "e.thumbnail_url IS NOT NULL AND e.thumbnail_url != ''")
+	}
+	if filter.MutedOnly {
+		conditions = append(conditions, "e.muted = 1")
+	} else if !filter.IncludeMuted {
+		conditions = append(conditions, "e.muted = 0")
+	}
+	if len(conditions) > 0 {
+		query += " WHERE " + strings.Join(conditions, " AND ")
+	}
+	var total int
+	if err := r.db.QueryRowContext(ctx, query, args...).Scan(&total); err != nil {
+		return 0, err
+	}
+	return total, nil
 }
 
 // GetIDsByHashes 按 feed 内 hash 批量取条目 ID（规则引擎在入库后定位刚写进去的那批条目）。

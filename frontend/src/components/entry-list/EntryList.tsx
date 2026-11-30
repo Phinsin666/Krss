@@ -12,6 +12,7 @@ import type { ReactNode, RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import {
   useEntriesInfinite,
+  useEntryCount,
   useUnreadCounts,
   useMarkManyAsRead,
   useMarkAsRead,
@@ -321,20 +322,23 @@ export function EntryList({
   const { data: folders = [] } = useFolders();
   const { data: aiSettings } = useAISettings();
   const { data: unreadCounts } = useUnreadCounts();
+  const entriesListParams = {
+    ...params,
+    unreadOnly: effectiveUnreadOnly,
+    // 选中的筛选视图：作用域与条件都由视图携带（后端按视图取数）
+    ...(activeViewId ? { viewId: activeViewId } : {}),
+    // 「已静音」才传 mutedOnly；星标视图带上静音条目（用户显式收藏的内容不该被规则藏起来）；
+    // 其余状态不传 includeMuted（默认就是隐藏静音条目）
+    ...(mutedOnly
+      ? { mutedOnly: true }
+      : filterValue === "starred"
+        ? { includeMuted: true }
+        : {}),
+  };
   const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading } =
-    useEntriesInfinite({
-      ...params,
-      unreadOnly: effectiveUnreadOnly,
-      // 选中的筛选视图：作用域与条件都由视图携带（后端按视图取数）
-      ...(activeViewId ? { viewId: activeViewId } : {}),
-      // 「已静音」才传 mutedOnly；星标视图带上静音条目（用户显式收藏的内容不该被规则藏起来）；
-      // 其余状态不传 includeMuted（默认就是隐藏静音条目）
-      ...(mutedOnly
-        ? { mutedOnly: true }
-        : filterValue === "starred"
-          ? { includeMuted: true }
-          : {}),
-    });
+    useEntriesInfinite(entriesListParams);
+  // 右上角浮标的「共 N 条」：与列表同口径，分页参数在 hook 内剥掉。
+  const { data: entryCount } = useEntryCount(entriesListParams, isActive);
 
   // Swipe gesture: Right swipe opens sidebar (only on mobile)
   useSwipeGesture(listWrapperRef, {
@@ -1113,8 +1117,24 @@ export function EntryList({
       return true;
     },
   });
-  // 列表滚上去以后，右上角浮出「当前序号 + 回到顶部」（对齐 Nextflux 的 Indicator）
+  // 列表滚上去以后，右上角浮出「当前序号 / 总数 + 回到顶部」（对齐 Nextflux 的 Indicator）
   const [firstVisibleIndex, setFirstVisibleIndex] = useState(0);
+  // 自动刷新在头部并入的新条目数（只在「不在顶端」时累计；回到顶端/点浮标即清零）
+  const [newAboveCount, setNewAboveCount] = useState(0);
+  const newAboveIdsRef = useRef<Set<string>>(new Set());
+  const totalCount = entryCount?.count ?? entries.length;
+  const handleIndicatorClick = useCallback(() => {
+    newAboveIdsRef.current.clear();
+    setNewAboveCount(0);
+    scrollToTop();
+  }, [scrollToTop]);
+  // 用户自己滚回顶端时也要清掉「上方新增 N 条」，否则会一直挂着一个过期的 +N。
+  useEffect(() => {
+    if (firstVisibleIndex !== 0) return;
+    if (newAboveIdsRef.current.size === 0 && newAboveCount === 0) return;
+    newAboveIdsRef.current.clear();
+    setNewAboveCount(0);
+  }, [firstVisibleIndex, newAboveCount]);
   // 当前可视区最后一条的绝对下标（含）。「可视区域以上标为已读」的标记范围是
   // 「从列表顶部到当前屏幕最后一条」——即整屏 + 它上面的，而不是只标屏幕之前那些。
   const [lastVisibleIndex, setLastVisibleIndex] = useState(-1);
@@ -1319,6 +1339,7 @@ export function EntryList({
       void requestEntriesHeadSync(queryClient);
       queryClient.invalidateQueries({ queryKey: ["unreadCounts"] });
       queryClient.invalidateQueries({ queryKey: ["feeds"] });
+      queryClient.invalidateQueries({ queryKey: ["entries", "count"] });
       /**
        * 58-3：手动刷新也先等「新增 N 条」—— 这条是用户明确要的「刷新完告诉我加了多少」。
        * 这里先把记账标成「刷新已完成」，entries 一回来就能弹条数 Toast；
@@ -1461,6 +1482,8 @@ export function EntryList({
       if (atTop) {
         // 在顶端 = 用户本来就在看最新内容，直接插即可，不必再提示条数
         watch.ids.clear();
+        newAboveIdsRef.current.clear();
+        setNewAboveCount(0);
         if (watch.timer !== null) {
           window.clearTimeout(watch.timer);
           watch.timer = null;
@@ -1469,7 +1492,11 @@ export function EntryList({
       }
       // 用 newIds 而不是 headIds：按发布时间排序时，新条目可能夹在两条旧条目之间
       // （实测 3 条新条目里 1 条夹在旧条目后面，只数头部会报「新增 2 条」）。
-      for (const id of newIds) watch.ids.add(id);
+      for (const id of newIds) {
+        watch.ids.add(id);
+        newAboveIdsRef.current.add(id);
+      }
+      setNewAboveCount(newAboveIdsRef.current.size);
       if (watch.finished) scheduleRefreshAddedToast();
     },
     [scheduleRefreshAddedToast],
@@ -1991,11 +2018,20 @@ export function EntryList({
       {firstVisibleIndex > 0 && (
         <button
           type="button"
-          onClick={scrollToTop}
+          onClick={handleIndicatorClick}
           title={t("entry_list.back_to_top")}
-          className="nf-enter absolute right-3 top-14 z-20 flex cursor-pointer select-none items-center gap-0.5 rounded-full bg-overlay/70 px-2 py-1 font-mono text-xs font-medium text-muted-foreground shadow-nf backdrop-blur-2xl transition-colors duration-200 hover:text-foreground"
+          className="nf-enter absolute right-3 top-14 z-20 flex cursor-pointer select-none items-center gap-1 rounded-full bg-overlay/70 px-2 py-1 font-mono text-xs font-medium text-muted-foreground shadow-nf backdrop-blur-2xl transition-colors duration-200 hover:text-foreground"
         >
-          {firstVisibleIndex}
+          {newAboveCount > 0 ? (
+            <span
+              data-slot="new-above-count"
+              className="rounded-full bg-primary px-1 text-[0.625rem] font-semibold leading-4 text-primary-foreground"
+            >
+              +{newAboveCount}
+            </span>
+          ) : null}
+          <span>{firstVisibleIndex}</span>
+          <span className="text-[0.6875rem] opacity-50">/{totalCount}</span>
           <ArrowUp className="size-3 opacity-60" strokeWidth={3} />
         </button>
       )}

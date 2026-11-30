@@ -39,6 +39,7 @@ vi.mock("react-i18next", () => ({
 
 vi.mock("@/hooks/useEntries", () => ({
   useEntriesInfinite: vi.fn(),
+  useEntryCount: vi.fn(() => ({ data: undefined })),
   useUnreadCounts: vi.fn(() => ({ data: undefined })),
   useMarkManyAsRead: vi.fn(() => ({ mutate: mockMarkManyAsRead })),
   useRemoveFromUnreadList: vi.fn(() => mockRemoveFromUnreadList),

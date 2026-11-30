@@ -4,6 +4,7 @@ import type {
   Entry,
   EntryListParams,
   EntryListResponse,
+  EntryCountResponse,
   Feed,
   FeedPreview,
   Folder,
@@ -772,6 +773,25 @@ export async function listEntries(
   const queryString = searchParams.toString();
   const path = queryString ? `/api/entries?${queryString}` : "/api/entries";
   return request<EntryListResponse>(path, { signal });
+}
+
+export async function countEntries(
+  params: EntryListParams = {},
+  signal?: AbortSignal,
+): Promise<EntryCountResponse> {
+  const searchParams = new URLSearchParams();
+  if (params.feedId !== undefined) searchParams.set("feedId", String(params.feedId));
+  if (params.folderId !== undefined) searchParams.set("folderId", String(params.folderId));
+  if (params.viewId !== undefined) searchParams.set("viewId", String(params.viewId));
+  if (params.contentType !== undefined) searchParams.set("contentType", params.contentType);
+  if (params.unreadOnly) searchParams.set("unreadOnly", "true");
+  if (params.starredOnly) searchParams.set("starredOnly", "true");
+  if (params.hasThumbnail) searchParams.set("hasThumbnail", "true");
+  if (params.includeMuted) searchParams.set("includeMuted", "true");
+  if (params.mutedOnly) searchParams.set("mutedOnly", "true");
+  const queryString = searchParams.toString();
+  const path = queryString ? `/api/entries/count?${queryString}` : "/api/entries/count";
+  return request<EntryCountResponse>(path, { signal });
 }
 
 export async function getEntry(

@@ -74,6 +74,21 @@ func (mr *MockEntryServiceMockRecorder) ClearReadabilityCache(ctx any) *gomock.C
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ClearReadabilityCache", reflect.TypeOf((*MockEntryService)(nil).ClearReadabilityCache), ctx)
 }
 
+// Count mocks base method.
+func (m *MockEntryService) Count(ctx context.Context, params service.EntryListParams) (int, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Count", ctx, params)
+	ret0, _ := ret[0].(int)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// Count indicates an expected call of Count.
+func (mr *MockEntryServiceMockRecorder) Count(ctx, params any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Count", reflect.TypeOf((*MockEntryService)(nil).Count), ctx, params)
+}
+
 // GetByID mocks base method.
 func (m *MockEntryService) GetByID(ctx context.Context, id int64) (model.Entry, error) {
 	m.ctrl.T.Helper()

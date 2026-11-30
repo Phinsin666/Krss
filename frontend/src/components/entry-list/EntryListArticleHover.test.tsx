@@ -18,6 +18,7 @@ vi.mock("@/plugins/useInvokePluginAction", () => ({
 
 vi.mock("@/hooks/useEntries", () => ({
   useEntriesInfinite: vi.fn(),
+  useEntryCount: vi.fn(() => ({ data: undefined })),
   useUnreadCounts: vi.fn(() => ({ data: undefined })),
   useMarkManyAsRead: vi.fn(() => ({ mutate: vi.fn() })),
   useRemoveFromUnreadList: vi.fn(() => vi.fn()),

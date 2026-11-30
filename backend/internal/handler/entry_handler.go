@@ -27,6 +27,7 @@ func NewEntryHandler(service service.EntryService, readabilityService service.Re
 
 func (h *EntryHandler) RegisterRoutes(g *echo.Group) {
 	g.GET("/entries", h.List)
+	g.GET("/entries/count", h.Count)
 	// 注意：/entries/search 必须注册在 /entries/:id 之前，否则会被 :id 吃掉
 	g.GET("/entries/search", h.Search)
 	g.GET("/entries/:id", h.GetByID)
@@ -74,6 +75,10 @@ type readableContentResponse struct {
 type entryListResponse struct {
 	Entries []entryResponse `json:"entries"`
 	HasMore bool            `json:"hasMore"`
+}
+
+type entryCountResponse struct {
+	Count int `json:"count"`
 }
 
 type updateReadRequest struct {
@@ -299,6 +304,77 @@ func (h *EntryHandler) List(c echo.Context) error {
 	}
 
 	return c.JSON(http.StatusOK, response)
+}
+
+// Count returns the total number of entries matching the same filters as List.
+// @Summary Count entries
+// @Description Get the total number of entries matching the list filters (no pagination).
+// @Tags entries
+// @Produce json
+// @Param feedId query int false "Feed ID"
+// @Param folderId query int false "Folder ID"
+// @Param viewId query int false "Saved view ID"
+// @Param contentType query string false "Content type"
+// @Param unreadOnly query bool false "Unread only"
+// @Param starredOnly query bool false "Starred only"
+// @Param hasThumbnail query bool false "Has thumbnail"
+// @Param includeMuted query bool false "Include muted"
+// @Param mutedOnly query bool false "Muted only"
+// @Success 200 {object} entryCountResponse
+// @Failure 400 {object} errorResponse
+// @Failure 500 {object} errorResponse
+// @Router /entries/count [get]
+func (h *EntryHandler) Count(c echo.Context) error {
+	params := service.EntryListParams{}
+	if raw := c.QueryParam("feedId"); raw != "" {
+		id, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil {
+			return c.JSON(http.StatusBadRequest, errorResponse{Error: "invalid feedId"})
+		}
+		params.FeedID = &id
+	}
+	if raw := c.QueryParam("folderId"); raw != "" {
+		id, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil {
+			return c.JSON(http.StatusBadRequest, errorResponse{Error: "invalid folderId"})
+		}
+		params.FolderID = &id
+	}
+	if raw := c.QueryParam("viewId"); raw != "" {
+		id, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil {
+			return c.JSON(http.StatusBadRequest, errorResponse{Error: "invalid viewId"})
+		}
+		params.ViewID = &id
+	}
+	if raw := c.QueryParam("contentType"); raw != "" {
+		if raw != "article" && raw != "picture" && raw != "notification" && raw != "social" {
+			return c.JSON(http.StatusBadRequest, errorResponse{Error: "invalid contentType"})
+		}
+		params.ContentType = &raw
+	}
+	if c.QueryParam("unreadOnly") == "true" {
+		params.UnreadOnly = true
+	}
+	if c.QueryParam("starredOnly") == "true" {
+		params.StarredOnly = true
+	}
+	if c.QueryParam("hasThumbnail") == "true" {
+		params.HasThumbnail = true
+	}
+	if c.QueryParam("includeMuted") == "true" {
+		params.IncludeMuted = true
+	}
+	if c.QueryParam("mutedOnly") == "true" {
+		params.MutedOnly = true
+		params.IncludeMuted = true
+	}
+	total, err := h.service.Count(c.Request().Context(), params)
+	if err != nil {
+		logger.Error("entry count failed", "module", "handler", "action", "count", "resource", "entry", "result", "failed", "error", err)
+		return writeServiceError(c, err)
+	}
+	return c.JSON(http.StatusOK, entryCountResponse{Count: total})
 }
 
 // GetByID returns an entry by its ID.

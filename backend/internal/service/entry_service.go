@@ -42,6 +42,8 @@ type ViewMatchedFeed struct {
 
 type EntryService interface {
 	List(ctx context.Context, params EntryListParams) ([]model.Entry, error)
+	// Count 与 List 同口径的总条数（不分页），供列表「共 N 条」标识。
+	Count(ctx context.Context, params EntryListParams) (int, error)
 	// Search 关键词检索（FTS5），供搜索弹窗用
 	Search(ctx context.Context, keyword string, limit int) ([]model.Entry, error)
 	GetByID(ctx context.Context, id int64) (model.Entry, error)
@@ -231,6 +233,37 @@ func (s *entryService) List(ctx context.Context, params EntryListParams) ([]mode
 	}
 	logger.Debug("entry list", "module", "service", "action", "list", "resource", "entry", "result", "ok", "count", len(entries))
 	return entries, nil
+}
+
+// Count 返回与 List 同口径的命中总条数（忽略分页参数）。
+// 视图走内存求值：扫描上限同为 viewScanLimit，因此最多数到这些候选里的命中数。
+func (s *entryService) Count(ctx context.Context, params EntryListParams) (int, error) {
+	if params.ViewID != nil {
+		viewParams := params
+		viewParams.Offset = 0
+		viewParams.Limit = viewScanLimit
+		entries, err := s.listByView(ctx, *params.ViewID, viewParams, viewScanLimit)
+		if err != nil {
+			return 0, err
+		}
+		return len(entries), nil
+	}
+	filter := repository.EntryListFilter{
+		FeedID:       params.FeedID,
+		FolderID:     params.FolderID,
+		ContentType:  params.ContentType,
+		UnreadOnly:   params.UnreadOnly,
+		StarredOnly:  params.StarredOnly,
+		HasThumbnail: params.HasThumbnail,
+		IncludeMuted: params.IncludeMuted,
+		MutedOnly:    params.MutedOnly,
+	}
+	total, err := s.entries.Count(ctx, filter)
+	if err != nil {
+		logger.Error("entry count failed", "module", "service", "action", "count", "resource", "entry", "result", "failed", "error", err)
+		return 0, err
+	}
+	return total, nil
 }
 
 // viewScanLimit 视图最多回看这么多条再在内存里按条件筛（避免为「一个视图」改造成 SQL 条件翻译）。

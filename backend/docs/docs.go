@@ -2007,6 +2007,94 @@ const docTemplate = `{
                 }
             }
         },
+        "/entries/count": {
+            "get": {
+                "description": "Get the total number of entries matching the list filters (no pagination).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "entries"
+                ],
+                "summary": "Count entries",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Feed ID",
+                        "name": "feedId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Folder ID",
+                        "name": "folderId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Saved view ID",
+                        "name": "viewId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Content type",
+                        "name": "contentType",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Unread only",
+                        "name": "unreadOnly",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Starred only",
+                        "name": "starredOnly",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Has thumbnail",
+                        "name": "hasThumbnail",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Include muted",
+                        "name": "includeMuted",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Muted only",
+                        "name": "mutedOnly",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.entryCountResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.errorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.errorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/entries/mark-read": {
             "post": {
                 "description": "Mark all entries as read, optionally filtered by feed, folder, or content type",
@@ -5393,6 +5481,14 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "deleted": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_handler.entryCountResponse": {
+            "type": "object",
+            "properties": {
+                "count": {
                     "type": "integer"
                 }
             }
