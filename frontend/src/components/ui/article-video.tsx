@@ -13,6 +13,7 @@ import { getProxiedImageUrl } from "@/lib/image-proxy";
 import { API_BASE_URL } from "@/lib/server-url";
 import { useAuthedImageUrl } from "@/lib/use-authed-image";
 import { ArticleLinkContext } from "./article-image";
+import type { VideoQualityOption } from "./video-control-extras";
 
 /**
  * 正文里的 `<video>`。播放器换成 NextFlux 同款的 Video.js 10 for React
@@ -39,6 +40,16 @@ interface ArticleVideoProps extends React.VideoHTMLAttributes<HTMLVideoElement> 
   showSource?: boolean;
   /** 换源后自动继续播放（切换清晰度用）。 */
   autoPlay?: boolean;
+  /** 控制条里的清晰度选项（原生按钮，仅多档时显示）。 */
+  qualityOptions?: VideoQualityOption[];
+  qualityValue?: number;
+  onSelectQuality?: (qn: number) => void;
+  qualityAriaLabel?: string;
+  /** 控制条里的宽屏按钮。 */
+  wide?: boolean;
+  onToggleWide?: () => void;
+  wideLabel?: string;
+  exitWideLabel?: string;
 }
 
 const LazyArticleVideoPlayer = lazy(() =>
@@ -68,6 +79,14 @@ export function ArticleVideo({
   startTime,
   showSource = true,
   autoPlay,
+  qualityOptions,
+  qualityValue,
+  onSelectQuality,
+  qualityAriaLabel,
+  wide,
+  onToggleWide,
+  wideLabel,
+  exitWideLabel,
   className,
   children,
   onTimeUpdate,
@@ -141,6 +160,14 @@ export function ArticleVideo({
             startTime={startTime}
             autoPlay={autoPlay}
             onTimeUpdate={onTimeUpdate}
+            qualityOptions={qualityOptions}
+            qualityValue={qualityValue}
+            onSelectQuality={onSelectQuality}
+            qualityAriaLabel={qualityAriaLabel}
+            wide={wide}
+            onToggleWide={onToggleWide}
+            wideLabel={wideLabel}
+            exitWideLabel={exitWideLabel}
           />
         ) : (
           <div

@@ -67,7 +67,8 @@
     "player_mode_external": "Official player",
     "player_mode_mobile": "Mobile player",
     "wide": "Wide screen",
-    "exit_wide": "Exit wide screen"
+    "exit_wide": "Exit wide screen",
+    "quality": "Quality"
   },
   "actions": {
     "expand": "Expand",

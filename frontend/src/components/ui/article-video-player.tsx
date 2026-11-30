@@ -9,6 +9,8 @@ import type {
   ReactEventHandler,
 } from "react";
 import { useInViewNow } from "@/hooks/useInViewNow";
+import { VideoControlExtras } from "./video-control-extras";
+import type { VideoQualityOption } from "./video-control-extras";
 
 /**
  * 正文视频播放器（Video.js 10 for React，与 NextFlux 同一套）。
@@ -39,6 +41,14 @@ export interface ArticleVideoPlayerProps {
   /** 换源后自动继续播放。 */
   autoPlay?: boolean;
   onTimeUpdate?: ReactEventHandler<HTMLVideoElement>;
+  qualityOptions?: VideoQualityOption[];
+  qualityValue?: number;
+  onSelectQuality?: (qn: number) => void;
+  qualityAriaLabel?: string;
+  wide?: boolean;
+  onToggleWide?: () => void;
+  wideLabel?: string;
+  exitWideLabel?: string;
 }
 
 const skinStyle = {
@@ -159,6 +169,14 @@ function startMutedPreview(
 
 export function ArticleVideoPlayer({
   src,
+  qualityOptions,
+  qualityValue,
+  onSelectQuality,
+  qualityAriaLabel,
+  wide,
+  onToggleWide,
+  wideLabel,
+  exitWideLabel,
   poster,
   locale,
   startTime,
@@ -365,6 +383,17 @@ export function ArticleVideoPlayer({
           </VideoSkin>
         </VideoPlayer>
       </I18nProvider>
+      <VideoControlExtras
+        hostRef={containerRef}
+        qualityOptions={qualityOptions}
+        qualityValue={qualityValue}
+        onSelectQuality={onSelectQuality}
+        qualityAriaLabel={qualityAriaLabel}
+        wide={wide}
+        onToggleWide={onToggleWide}
+        wideLabel={wideLabel}
+        exitWideLabel={exitWideLabel}
+      />
     </div>
   );
 }

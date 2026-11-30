@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const requestMock = vi.fn();
@@ -9,6 +9,14 @@ vi.mock("@/api", () => ({
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: "zh" } }),
+}));
+
+let articleVideoProps: Record<string, unknown> = {};
+vi.mock("@/components/ui/article-video", () => ({
+  ArticleVideo: (props: Record<string, unknown>) => {
+    articleVideoProps = props;
+    return <div data-testid="article-video" />;
+  },
 }));
 
 import { BiliNativePlayer } from "@/components/video/BiliNativePlayer";
@@ -39,10 +47,15 @@ describe("BiliNativePlayer", () => {
       feedId: 2,
       qn: 112,
     });
-    expect(await screen.findByText("720P")).toBeTruthy();
+    expect(await screen.findByTestId("article-video")).toBeTruthy();
     expect(screen.getByText("video.bili_no_cookie_hint")).toBeTruthy();
+    expect(articleVideoProps.qualityValue).toBe(64);
+    expect(articleVideoProps.qualityOptions).toEqual([
+      { qn: 64, label: "720P" },
+      { qn: 32, label: "360P" },
+    ]);
 
-    fireEvent.click(screen.getByText("360P"));
+    (articleVideoProps.onSelectQuality as (qn: number) => void)(32);
     await waitFor(() => expect(requestMock).toHaveBeenCalledTimes(2));
     expect(JSON.parse(requestMock.mock.calls[1]![1].body as string).qn).toBe(32);
   });

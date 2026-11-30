@@ -219,6 +219,7 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
             )}
           >
             <div className="group/player relative">
+              {!(isBilibili && biliPlayer === "native") ? (
               <button
                 type="button"
                 onClick={() => setIsWide((value) => !value)}
@@ -229,6 +230,7 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
                 {isWide ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
                 <span>{isWide ? t("video.exit_wide") : t("video.wide")}</span>
               </button>
+              ) : null}
             {isDirect && directSrc ? (
               <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black">
                 <video
@@ -259,6 +261,8 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
                 entryUrl={entry.url}
                 feedId={entry.feedId}
                 poster={authedThumbnail}
+                wide={isWide}
+                onToggleWide={() => setIsWide((value) => !value)}
                 className="my-0"
               />
             ) : iframeSrc ? (

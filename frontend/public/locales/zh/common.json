@@ -67,7 +67,8 @@
     "player_mode_external": "官方播放器",
     "player_mode_mobile": "移动播放器",
     "wide": "宽屏",
-    "exit_wide": "退出宽屏"
+    "exit_wide": "退出宽屏",
+    "quality": "清晰度"
   },
   "actions": {
     "expand": "展开",
