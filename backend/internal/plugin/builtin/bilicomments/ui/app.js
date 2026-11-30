@@ -42,26 +42,32 @@
   var locale = "zh";
 
   // 分页状态：pn 当前页、total 总条数、loaded 已渲染条数；loading 防重复请求。
-  var state = { aid: "", pn: 0, total: 0, loaded: 0, loading: false, end: false, next: 0, offset: "", cookie: "", userCookie: "", url: "", buvidRetried: false };
+  // mode：2=最新、3=最热（两者匿名都能翻完，实测 2026-11）。
+  var state = { aid: "", pn: 0, total: 0, loaded: 0, loading: false, end: false, next: 0, offset: "", cookie: "", userCookie: "", url: "", mode: 2, buvidRetried: false };
   /** 设置折叠框里的 textarea；加载已存 Cookie 后要回填它（state 有值 ≠ 界面有值） */
   var cookieInput = null;
   var observer = null;
+  /** 滚动到底自动加载是否已绑定（只绑一次）。 */
+  var scrollBound = false;
+  /** 排序切换按钮：{ 2: 最新按钮, 3: 最热按钮 } */
+  var sortButtons = null;
 
   function setState(s) {
     appEl.setAttribute("data-state", s);
   }
 
-  // 登录 B 站（可选）：匿名接口对多数视频只回 3 条最新评论，登录 Cookie 能解锁更多。
+  // 登录 B 站（可选）：评论匿名即可完整加载（实测可翻完全部），登录真正的作用是让
+  // 应用内原生播放器拿到更高清晰度（匿名最高 720P，登录/VIP 档位更高），见 bilibili_play_service.go。
   function renderSettings() {
     if (appEl.querySelector(".kc-settings")) return;
     var details = make("details", "kc-settings");
-    var summary = make("summary", "kc-settings-summary", "登录 B 站（可选，可看到更多评论）");
+    var summary = make("summary", "kc-settings-summary", "登录 B 站（可选，解锁更高画质）");
     details.appendChild(summary);
     var body = make("div", "kc-settings-body");
     var hint = make(
       "p",
       "kc-settings-hint",
-      "粘贴浏览器里的 B 站 Cookie（需包含 SESSDATA）。只保存在本机插件数据里，仅随评论请求发往 bilibili.com。"
+      "登录只用于让应用内播放器拿到更高清晰度（匿名最高 720P），不会多出评论——评论匿名即可完整加载。可粘贴浏览器里的 B 站 Cookie（需包含 SESSDATA），只存本机插件数据，仅随请求发往 bilibili.com。"
     );
     var input = make("textarea", "kc-settings-input");
     input.rows = 2;
@@ -98,7 +104,7 @@
           state.userCookie = v;
           input.value = v;
           feedback.textContent = label;
-          if (state.url) load(state.url);
+          if (state.url) load(state.url, state.mode);
         })
         .catch(function () {
           feedback.textContent = "保存失败";
@@ -113,6 +119,39 @@
     });
     qrBtn.addEventListener("click", function () {
       openQrLogin(persist);
+    });
+  }
+
+  // 排序切换：最新(mode=2) / 最热(mode=3)。切换时从第 1 页重载。
+  function renderSortBar() {
+    if (appEl.querySelector(".kc-sort")) return;
+    var bar = make("div", "kc-sort");
+    var options = [
+      { mode: 2, label: "最新" },
+      { mode: 3, label: "最热" },
+    ];
+    sortButtons = {};
+    options.forEach(function (opt) {
+      var btn = make("button", "kc-sort-btn" + (state.mode === opt.mode ? " kc-sort-btn-active" : ""), opt.label);
+      btn.type = "button";
+      btn.setAttribute("data-mode", String(opt.mode));
+      btn.addEventListener("click", function () {
+        if (state.mode === opt.mode) return;
+        state.mode = opt.mode;
+        updateSortBar();
+        if (state.url) load(state.url, opt.mode);
+      });
+      sortButtons[opt.mode] = btn;
+      bar.appendChild(btn);
+    });
+    // 放在状态行与列表之间。
+    appEl.insertBefore(bar, listEl);
+  }
+
+  function updateSortBar() {
+    if (!sortButtons) return;
+    Object.keys(sortButtons).forEach(function (m) {
+      sortButtons[m].classList.toggle("kc-sort-btn-active", Number(m) === state.mode);
     });
   }
 
@@ -165,10 +204,15 @@
         if (!qr || !qr.image) throw new Error("empty qr");
         img.src = qr.image;
         status.textContent = "等待扫码…";
+        var pollBusy = false;
+        var pollFail = 0;
         timer = window.setInterval(function () {
+          if (pollBusy) return;
+          pollBusy = true;
           krss.biliLogin
             .poll(qr.qrcodeKey)
             .then(function (res) {
+              pollFail = 0;
               if (stopped) return;
               if (res.status === "scanned") {
                 status.textContent = "已扫码，请在手机上确认";
@@ -183,7 +227,18 @@
               }
             })
             .catch(function () {
-              status.textContent = "状态查询失败，请重试";
+              // 单次查询失败不再直接判死：网络抖动很常见，连续失败若干次才提示重试。
+              pollFail += 1;
+              if (!stopped) {
+                status.textContent =
+                  pollFail >= 5
+                    ? "状态查询失败，请关闭后重试"
+                    : "状态获取失败，正在重试…";
+              }
+              if (pollFail >= 5) stop();
+            })
+            .then(function () {
+              pollBusy = false;
             });
         }, 1500);
       })
@@ -401,6 +456,33 @@
     observer.observe(node);
   }
 
+  // 滚到底部附近就加载下一页。
+  // 比 IntersectionObserver 更可靠：iOS 跨域沙箱 iframe 里 IO 经常不触发、原生滚动也不派发
+  // touchmove，改成监听 scroll 位置作为「加载更多」的主通道，用户滑到底就会续上。
+  function maybeLoadMore() {
+    if (state.loading || state.end || !state.aid) return;
+    var remain = appEl.scrollHeight - appEl.scrollTop - appEl.clientHeight;
+    if (remain <= 240) loadPage(state.pn + 1);
+  }
+
+  function bindScrollLoad() {
+    if (scrollBound) return;
+    scrollBound = true;
+    var ticking = false;
+    appEl.addEventListener(
+      "scroll",
+      function () {
+        if (ticking) return;
+        ticking = true;
+        requestAnimationFrame(function () {
+          ticking = false;
+          maybeLoadMore();
+        });
+      },
+      { passive: true }
+    );
+  }
+
   function appendItems(replies) {
     replies.forEach(function (r) {
       listEl.appendChild(renderItem(r));
@@ -417,7 +499,9 @@
     var url =
       "https://api.bilibili.com/x/v2/reply/main?type=1&oid=" +
       encodeURIComponent(state.aid) +
-      "&mode=2&ps=20&next=" +
+      "&mode=" +
+      encodeURIComponent(String(state.mode || 2)) +
+      "&ps=20&next=" +
       encodeURIComponent(String(state.next || 0));
     if (state.offset) {
       url += "&pagination_str=" + encodeURIComponent(JSON.stringify({ offset: state.offset }));
@@ -462,6 +546,8 @@
         statusEl.textContent = state.total > 0 ? "评论 · " + formatCount(state.total) : "评论";
         state.loading = false;
         renderFooter();
+        // 首屏若一屏没填满（或已经贴底），继续补一页，避免「滑到底也不加载」。
+        window.setTimeout(maybeLoadMore, 60);
       })
       .catch(function () {
         state.loading = false;
@@ -474,8 +560,10 @@
       });
   }
 
-  function load(url) {
-    state = { aid: "", pn: 0, total: 0, loaded: 0, loading: false, end: false, next: 0, offset: "", cookie: "", userCookie: state.userCookie, url: url || "", buvidRetried: false };
+  function load(url, mode) {
+    var wantMode = mode === 3 ? 3 : 2;
+    state = { aid: "", pn: 0, total: 0, loaded: 0, loading: false, end: false, next: 0, offset: "", cookie: "", userCookie: state.userCookie, url: url || "", mode: wantMode, buvidRetried: false };
+    updateSortBar();
     if (observer) {
       observer.disconnect();
       observer = null;
@@ -584,8 +672,12 @@
         velocity = (y - lastY) / dt;
         lastY = y;
         lastT = now;
-        root.scrollTop = startTop - dy;
-        if (e.cancelable) e.preventDefault();
+        // 能取消（由我们完全接管）才手动改 scrollTop；不能取消说明浏览器在用原生 pan-y 滚动，
+        // 这时别再叠加手动位移，否则会双倍滚动。
+        if (e.cancelable) {
+          e.preventDefault();
+          root.scrollTop = startTop - dy;
+        }
       },
       { passive: false }
     );
@@ -616,6 +708,7 @@
 
   function boot() {
     enableTouchScroll();
+    bindScrollLoad();
     if (!krss || typeof krss.net !== "object") {
       // 没有 SDK（非沙箱直开）：给兜底，避免白屏。
       renderFallback("");
@@ -636,8 +729,9 @@
         applyTheme(p.theme);
         var url = p.entry && p.entry.url ? String(p.entry.url) : "";
         renderSettings();
+        renderSortBar();
         loadSavedCookie().then(function () {
-          load(url);
+          load(url, state.mode);
         });
       });
     } else {

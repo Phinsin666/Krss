@@ -48,6 +48,28 @@ func TestBilibiliLoginQRCodeAndPoll(t *testing.T) {
 	require.Equal(t, "SESSDATA=sess,1,abc; bili_jct=jct123; DedeUserID=42; DedeUserID__ckMd5=md5; sid=sid1", status.Cookie)
 }
 
+// TestBilibiliLoginPollSuccessViaSetCookie 覆盖「登录成功但 token 只在 Set-Cookie 里、
+// data.url 不带 query」的返回，必须仍能拼出完整 Cookie（否则前端会「扫码后状态获取失败」）。
+func TestBilibiliLoginPollSuccessViaSetCookie(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.SetCookie(w, &http.Cookie{Name: "SESSDATA", Value: "sess-x"})
+		http.SetCookie(w, &http.Cookie{Name: "bili_jct", Value: "jct-x"})
+		http.SetCookie(w, &http.Cookie{Name: "DedeUserID", Value: "99"})
+		http.SetCookie(w, &http.Cookie{Name: "buvid3", Value: "ignored"})
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"code": 0,
+			"data": map[string]any{"code": 0, "url": ""},
+		})
+	}))
+	defer server.Close()
+
+	svc := service.NewBilibiliLoginService(nil).WithPassportBase(server.URL)
+	status, err := svc.PollQRCode(context.Background(), "key-1")
+	require.NoError(t, err)
+	require.Equal(t, "success", status.Status)
+	require.Equal(t, "SESSDATA=sess-x; bili_jct=jct-x; DedeUserID=99", status.Cookie)
+}
+
 func TestBilibiliLoginPollExpired(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{

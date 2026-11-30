@@ -72,10 +72,36 @@ export function VideoControlExtras({
   const [target, setTarget] = useState<HTMLElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  // 挂载点：控制条里、全屏按钮前面的一个占位容器。
+  // 直接 portal 到 .video-controls-content 只会追加到末尾（排到全屏按钮右边），
+  // 所以这里自己插一个 holder 到 .media-fullscreen-button 之前，清晰度/宽屏就自然落在全屏前面。
+  const holderRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     let raf = 0;
     let observer: MutationObserver | null = null;
+
+    const ensureHolder = (host: HTMLElement): HTMLElement | null => {
+      const controls = host.querySelector<HTMLElement>(".video-controls-content");
+      if (!controls) return null;
+      let holder = holderRef.current;
+      if (!holder) {
+        holder = document.createElement("div");
+        holder.className = "video-control-extras-holder";
+        holder.style.display = "inline-flex";
+        holder.style.alignItems = "center";
+        holderRef.current = holder;
+      }
+      // 放到全屏按钮所在的同一个父节点、且紧挨其前；没有全屏按钮时退回控制条末尾。
+      const fullscreen = controls.querySelector<HTMLElement>(".media-fullscreen-button");
+      const parent: Node = fullscreen?.parentNode ?? controls;
+      const before: Node | null = fullscreen ?? null;
+      // 已经就位就不再插拔，避免 MutationObserver 因自己插入又触发、形成死循环。
+      if (holder.parentNode !== parent || holder.nextElementSibling !== before) {
+        parent.insertBefore(holder, before);
+      }
+      return holder;
+    };
 
     const find = () => {
       const host = hostRef.current;
@@ -83,9 +109,9 @@ export function VideoControlExtras({
         raf = requestAnimationFrame(find);
         return;
       }
-      const next = host.querySelector<HTMLElement>(".video-controls-content");
-      if (next) {
-        setTarget((current) => (current === next ? current : next));
+      const holder = ensureHolder(host);
+      if (holder) {
+        setTarget((current) => (current === holder ? current : holder));
         return;
       }
       raf = requestAnimationFrame(find);
@@ -95,8 +121,8 @@ export function VideoControlExtras({
     const host = hostRef.current;
     if (host && typeof MutationObserver !== "undefined") {
       observer = new MutationObserver(() => {
-        const next = host.querySelector<HTMLElement>(".video-controls-content");
-        if (next) setTarget((current) => (current === next ? current : next));
+        const holder = ensureHolder(host);
+        if (holder) setTarget((current) => (current === holder ? current : holder));
       });
       observer.observe(host, { childList: true, subtree: true });
     }
@@ -104,6 +130,9 @@ export function VideoControlExtras({
     return () => {
       cancelAnimationFrame(raf);
       observer?.disconnect();
+      const holder = holderRef.current;
+      if (holder && holder.parentNode) holder.parentNode.removeChild(holder);
+      holderRef.current = null;
     };
   }, [hostRef]);
 

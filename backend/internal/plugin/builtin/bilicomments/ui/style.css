@@ -35,11 +35,12 @@ body {
   position: absolute;
   inset: 0;
   overflow-y: auto;
-  /* 沙箱 iframe 里 iOS/安卓的触摸滚动经常被宿主页面截走或直接不生效；
-     这里关掉浏览器默认手势，由 app.js 的 touch 处理器手动拖动 scrollTop（见 enableTouchScroll）。 */
+  /* 沙箱 iframe 里 iOS/安卓的触摸滚动有时被宿主页面截走。这里用 pan-y 保留浏览器的
+     原生纵向滚动做兜底（万一 JS 的 touch 处理器在跨域 iframe 里收不到事件，原生仍能滚）；
+     app.js 的 enableTouchScroll 在能收到可取消的 touchmove 时仍会手动接管滚动与惯性。 */
   -webkit-overflow-scrolling: touch;
-  overscroll-behavior: none;
-  touch-action: none;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   padding: 14px 16px 18px;
 }
 
@@ -236,6 +237,38 @@ body {
 .kc-sentinel {
   width: 100%;
   height: 1px;
+}
+
+/* 排序切换：最新 / 最热 */
+.kc-sort {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.kc-sort-btn {
+  appearance: none;
+  border: 1px solid var(--kc-border, rgba(128, 128, 128, 0.28));
+  background: transparent;
+  color: var(--kc-muted, rgba(128, 128, 128, 0.95));
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.kc-sort-btn:hover {
+  color: var(--kc-fg, currentColor);
+  border-color: color-mix(in oklab, var(--kc-primary, #3b82f6) 40%, transparent);
+}
+
+.kc-sort-btn-active {
+  color: var(--kc-primary, #3b82f6);
+  border-color: color-mix(in oklab, var(--kc-primary, #3b82f6) 55%, transparent);
+  background: color-mix(in oklab, var(--kc-primary, #3b82f6) 12%, transparent);
 }
 
 /* 登录 B 站（可选）：折叠设置行 */
