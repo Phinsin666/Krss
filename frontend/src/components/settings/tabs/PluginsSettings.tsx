@@ -1,7 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { ComponentType } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertDialog, Button, Chip } from "@heroui/react";
-import { Puzzle, Upload } from "lucide-react";
+import {
+  AtSign,
+  Bell,
+  MessagesSquare,
+  Puzzle,
+  Rss,
+  SlidersHorizontal,
+  Upload,
+} from "lucide-react";
 import {
   fetchPlugins,
   rescanPlugins,
@@ -17,6 +26,14 @@ import { queryClient } from "@/lib/queryClient";
 import { HeroSwitch } from "@/components/ui/hero-switch";
 import { SectionCard } from "@/components/settings/settings-primitives";
 
+/** 内置插件的图标；只影响观感，未登记的（含所有外部插件）统一回落 Puzzle。 */
+const PLUGIN_ICONS: Record<string, ComponentType<{ className?: string }>> = {
+  bark: Bell,
+  rsshub: Rss,
+  bilicomments: MessagesSquare,
+  githubavatar: AtSign,
+};
+
 /**
  * 设置 → 插件（55-8）。
  *
@@ -27,8 +44,9 @@ import { SectionCard } from "@/components/settings/settings-primitives";
  * - 停用后设置段与自动化动作一并消失 —— 这里只管界面，动作失效由后端 dispatch 保证。
  *
  * 视觉上与「AI 设置 / 数据控制」同一套外壳：整页一张 SectionCard（图标 + 标题 +
- * 说明 + 右上角操作），插件清单用分隔线排成一张卡片列表，不再给每个插件套第二层边框，
- * 保持克制的操作态配色。
+ * 说明 + 右上角操作）。插件区**每个插件一张独立卡片**（卡头 = 图标/名称/徽标/说明 +
+ * 右侧开关与卸载），启用且有设置段的插件在卡头下方用一条分隔线接「选项」凹陷面板，
+ * 把该插件的选项圈在自己的卡片里，既不与卡头混淆，也不和相邻插件连成一片。
  */
 export function PluginsSettings() {
   const { t } = useTranslation();
@@ -196,54 +214,64 @@ export function PluginsSettings() {
             {t("common.loading")}
           </p>
         ) : (
-          <div className="divide-y divide-border/50">
+          <div className="space-y-3">
             {plugins.map((plugin) => {
               const Section = PLUGIN_SETTINGS_SECTIONS[plugin.id];
+              const Icon = PLUGIN_ICONS[plugin.id] ?? Puzzle;
               return (
-                <div key={plugin.id} className="px-1 py-3">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <h3 className="text-sm font-medium text-foreground">
-                          {plugin.name}
-                        </h3>
-                        {plugin.builtin && (
-                          <Chip
-                            size="sm"
-                            variant="tertiary"
-                            className="border border-border text-muted-foreground"
-                          >
-                            {t("plugins.builtin")}
-                          </Chip>
+                <div
+                  key={plugin.id}
+                  className="overflow-hidden rounded-xl border border-border/60 bg-card/40"
+                >
+                  {/* 卡头：图标 + 名称/徽标/版本/说明/错误 + 右侧开关与卸载 */}
+                  <div className="flex flex-wrap items-start justify-between gap-3 p-3.5">
+                    <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                      <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                        <Icon className="size-4" aria-hidden />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <h3 className="text-sm font-medium text-foreground">
+                            {plugin.name}
+                          </h3>
+                          {plugin.builtin && (
+                            <Chip
+                              size="sm"
+                              variant="tertiary"
+                              className="border border-border text-muted-foreground"
+                            >
+                              {t("plugins.builtin")}
+                            </Chip>
+                          )}
+                          {plugin.transport === "http" && (
+                            <Chip
+                              size="sm"
+                              variant="tertiary"
+                              className="border border-border text-muted-foreground"
+                            >
+                              {t("plugins.external")}
+                            </Chip>
+                          )}
+                          {plugin.version && (
+                            <span className="text-[11px] text-muted-foreground/70">
+                              v{plugin.version}
+                            </span>
+                          )}
+                        </div>
+
+                        {plugin.description && (
+                          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                            {plugin.description}
+                          </p>
                         )}
-                        {plugin.transport === "http" && (
-                          <Chip
-                            size="sm"
-                            variant="tertiary"
-                            className="border border-border text-muted-foreground"
-                          >
-                            {t("plugins.external")}
-                          </Chip>
-                        )}
-                        {plugin.version && (
-                          <span className="text-[11px] text-muted-foreground/70">
-                            v{plugin.version}
-                          </span>
+
+                        {/* 崩溃 / 起不来：宿主把原因写在 lastError 里，用户得一眼看见为什么点了没反应 */}
+                        {plugin.lastError && (
+                          <p className="mt-1 text-xs text-destructive">
+                            {plugin.lastError}
+                          </p>
                         )}
                       </div>
-
-                      {plugin.description && (
-                        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                          {plugin.description}
-                        </p>
-                      )}
-
-                      {/* 崩溃 / 起不来：宿主把原因写在 lastError 里，用户得一眼看见为什么点了没反应 */}
-                      {plugin.lastError && (
-                        <p className="mt-1 text-xs text-destructive">
-                          {plugin.lastError}
-                        </p>
-                      )}
                     </div>
 
                     <div className="flex shrink-0 flex-col items-end gap-2">
@@ -277,8 +305,13 @@ export function PluginsSettings() {
                     </div>
                   </div>
 
+                  {/* 卡体：该插件的选项圈在自己的卡片里，用分隔线 + 凹陷面板与卡头分开 */}
                   {plugin.enabled && Section && (
-                    <div className="mt-3 border-t border-border/50 pt-3">
+                    <div className="border-t border-border/60 bg-secondary/60 px-3.5 py-3">
+                      <div className="mb-2.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                        <SlidersHorizontal className="size-3.5" aria-hidden />
+                        <span>{t("plugins.options")}</span>
+                      </div>
                       <Section />
                     </div>
                   )}

@@ -1338,6 +1338,7 @@
     "enabled": "Enabled",
     "disabled": "Disabled",
     "settings": "Plugin settings",
+    "options": "Options",
     "test_action": "Send test",
     "test_ok": "Test succeeded",
     "test_failed": "Test failed",
