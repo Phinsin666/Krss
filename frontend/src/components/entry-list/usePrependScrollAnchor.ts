@@ -145,6 +145,8 @@ export function usePrependScrollAnchor({
   const lastScrollAtRef = useRef(0);
   /** 滚动停稳后的兜底检查（图片晚一帧加载也能接住） */
   const idleStabilizeTimer = useRef<number | null>(null);
+  /** 虚拟列表 prepend 后的短窗口残差校正帧（不锁帧，只补测量差） */
+  const settleFrameRef = useRef<number | null>(null);
   /** DEV 诊断去重：同样的 entries 摘要不反复打日志 */
   const entriesLogSigRef = useRef("");
 
@@ -173,15 +175,22 @@ export function usePrependScrollAnchor({
     }
     const viewportTop = surface.getViewportRect().top;
     const anchors: Anchor[] = [];
+    const clipped: Anchor[] = [];
     for (const item of root.querySelectorAll<HTMLElement>("[data-entry-id]")) {
-      if (anchors.length >= ANCHOR_CANDIDATES) break;
       const rect = item.getBoundingClientRect();
-      if (rect.bottom > viewportTop) {
-        const id = item.dataset.entryId;
-        if (id) anchors.push({ id, top: rect.top });
+      if (rect.bottom <= viewportTop) continue;
+      const id = item.dataset.entryId;
+      if (!id) continue;
+      // 优先用「顶边已经在视口内」的行：社交媒体卡片很高，顶边被裁掉的行在
+      // prepend 后容易换 index/被回收，锚点会失准（实测会多补约 190px）。
+      if (rect.top >= viewportTop - 0.5) {
+        if (anchors.length < ANCHOR_CANDIDATES) anchors.push({ id, top: rect.top });
+      } else if (clipped.length < ANCHOR_CANDIDATES) {
+        clipped.push({ id, top: rect.top });
       }
+      if (anchors.length >= ANCHOR_CANDIDATES && clipped.length >= ANCHOR_CANDIDATES) break;
     }
-    anchorsRef.current = anchors;
+    anchorsRef.current = anchors.length > 0 ? anchors : clipped;
   }, [contentRootRef, surface]);
 
   // 滚动 / 尺寸变化时保持「当前可见锚点」是最新的；没有这个，用户滚动后再刷新就会拿旧坐标补偿。
@@ -462,21 +471,53 @@ export function usePrependScrollAnchor({
       if (node) {
         const nextTop = node.getBoundingClientRect().top;
         delta = nextTop - chosen.top;
-        /* 这里不设上限：能进这个分支就说明 entries 头部真的新增了条目
-           （正文 pane 插入不改 entries，不会走到这里），delta 就是新条目撑起的真实高度，
-           按它补是对的。上限只用于 stabilize / startLock —— 那两处看不到 entries 变化，
-           才可能是「正文 pane 插进来」造成的假位移。 */
+        const locked: Anchor = { id: chosen.id, top: chosen.top };
+        anchorsRef.current = [locked, ...anchorsRef.current.filter((a) => a.id !== locked.id)];
         if (Math.abs(delta) >= 0.5) {
           compensatingRef.current = true;
           surface.scrollBy(delta);
           requestAnimationFrame(() => {
             compensatingRef.current = false;
           });
-          const locked: Anchor = { id: chosen.id, top: chosen.top };
-          anchorsRef.current = [locked, ...anchorsRef.current.filter((a) => a.id !== locked.id)];
-          // 提交后异步落下来的高度变化（图片/翻译）也拉回锚点；
-          // 虚拟列表（社媒）不要跨帧锁，只补这一次，见 holdAnchor 注释。
-          if (holdAnchor) startLock(locked);
+          if (holdAnchor) {
+            // 提交后异步落下来的高度变化（图片/翻译）也拉回锚点。
+            startLock(locked);
+          } else {
+            // 社媒：同步补完后再盯几帧，接住图片/尺寸异步变化；不锁帧、不跑 stabilize。
+            if (settleFrameRef.current !== null) {
+              cancelAnimationFrame(settleFrameRef.current);
+              settleFrameRef.current = null;
+            }
+            const viewportHeight = surface.getViewportRect().height;
+            const maxSettle = Math.max(
+              MAX_STABILIZE_MIN_PX,
+              viewportHeight * MAX_STABILIZE_VIEWPORT_FACTOR,
+            );
+            let framesLeft = 12;
+            let lastDrift = 0;
+            const settle = () => {
+              settleFrameRef.current = null;
+              if (!enabled) return;
+              if (pausedRef?.current || lockRef.current) {
+                if (--framesLeft > 0) settleFrameRef.current = requestAnimationFrame(settle);
+                return;
+              }
+              const anchorNode = findEntryNode(contentRootRef.current, locked.id);
+              if (anchorNode) {
+                const drift = anchorNode.getBoundingClientRect().top - locked.top;
+                if (Math.abs(drift) >= 0.5 && Math.abs(drift) <= maxSettle) {
+                  surface.scrollBy(drift);
+                  lastDrift = drift;
+                }
+              }
+              if (--framesLeft > 0) {
+                settleFrameRef.current = requestAnimationFrame(settle);
+              } else if (import.meta.env.DEV && import.meta.env.MODE !== "test") {
+                console.log("[krss-anchor] settle done", { anchorId: locked.id, lastDrift });
+              }
+            };
+            settleFrameRef.current = requestAnimationFrame(settle);
+          }
         }
       }
     }
@@ -490,6 +531,7 @@ export function usePrependScrollAnchor({
         anchorTop: chosen?.top ?? null,
         delta,
         scrollTop: scrolled,
+        holdAnchor,
       });
     }
 
