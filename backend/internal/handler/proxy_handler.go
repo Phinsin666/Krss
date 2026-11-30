@@ -59,6 +59,7 @@ func (h *ProxyHandler) RegisterRoutes(g *echo.Group) {
 	g.GET("/proxy/image/:encoded", h.ProxyImage)
 	if h.biliPlay != nil {
 		g.POST("/video/bilibili/playurl", h.BilibiliPlayURL)
+		g.POST("/video/bilibili/dash", h.BilibiliDash)
 	}
 	if h.biliLogin != nil {
 		g.POST("/video/bilibili/login/qrcode", h.BilibiliLoginQRCode)
@@ -100,6 +101,39 @@ func (h *ProxyHandler) BilibiliPlayURL(c echo.Context) error {
 			return Error(c, http.StatusBadRequest, "unsupported bilibili url")
 		}
 		logger.Warn("bilibili playurl failed", "module", "handler", "action", "request", "resource", "bilibili", "result", "failed", "error", err)
+		return Error(c, http.StatusBadGateway, "failed to resolve bilibili video")
+	}
+	return c.JSON(http.StatusOK, result)
+}
+
+// BilibiliDash godoc
+// @Summary Resolve a Bilibili DASH manifest (real 1080P) using the saved comment-plugin cookie
+// @Description Builds a single-representation on-demand MPD from Bilibili DASH streams (separate audio/video) so the player can reach 1080P, which the progressive fnval=1 url caps at 720P.
+// @Tags proxy
+// @Accept json
+// @Produce json
+// @Param body body bilibiliPlayRequest true "bilibili url and optional quality"
+// @Success 200 {object} service.BilibiliDashResult
+// @Failure 400 {object} errorResponse
+// @Failure 502 {object} errorResponse
+// @Router /api/video/bilibili/dash [post]
+func (h *ProxyHandler) BilibiliDash(c echo.Context) error {
+	if h.biliPlay == nil {
+		return Error(c, http.StatusNotImplemented, "bilibili play is not enabled")
+	}
+	var req bilibiliPlayRequest
+	if err := c.Bind(&req); err != nil {
+		return Error(c, http.StatusBadRequest, "invalid request body")
+	}
+	if strings.TrimSpace(req.URL) == "" {
+		return Error(c, http.StatusBadRequest, "url is required")
+	}
+	result, err := h.biliPlay.ResolveDash(c.Request().Context(), req.FeedID, req.URL, req.QN)
+	if err != nil {
+		if errors.Is(err, service.ErrBilibiliBadURL) {
+			return Error(c, http.StatusBadRequest, "unsupported bilibili url")
+		}
+		logger.Warn("bilibili dash failed", "module", "handler", "action", "request", "resource", "bilibili", "result", "failed", "error", err)
 		return Error(c, http.StatusBadGateway, "failed to resolve bilibili video")
 	}
 	return c.JSON(http.StatusOK, result)

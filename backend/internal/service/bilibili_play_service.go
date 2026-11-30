@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -188,6 +190,253 @@ func (s *BilibiliPlayService) Resolve(ctx context.Context, feedID int64, rawURL 
 		Options:      options,
 		CID:          view.Data.CID,
 		CookieUsed:   cookie != "",
+	}, nil
+}
+
+// BilibiliDashResult 是 DASH 播放所需的单档 MPD 与元信息。
+// MPD 里的 BaseURL 用的是站内相对路径（/api/proxy/image/...），前端渲染前补上 origin 再交给 DashVideo。
+type BilibiliDashResult struct {
+	MPD          string                  `json:"mpd"`
+	Quality      int                     `json:"quality"`
+	QualityLabel string                  `json:"qualityLabel"`
+	Options      []BilibiliQualityOption `json:"options"`
+	CID          int64                   `json:"cid"`
+	CookieUsed   bool                    `json:"cookieUsed"`
+	Duration     float64                 `json:"duration"`
+}
+
+type dashSegBase struct {
+	Initialization string `json:"Initialization"`
+	IndexRange     string `json:"indexRange"`
+}
+
+type dashVideoRep struct {
+	ID          int         `json:"id"`
+	BaseURL     string      `json:"baseUrl"`
+	Codecs      string      `json:"codecs"`
+	Width       int         `json:"width"`
+	Height      int         `json:"height"`
+	Bandwidth   int         `json:"bandwidth"`
+	MimeType    string      `json:"mimeType"`
+	SegmentBase dashSegBase `json:"SegmentBase"`
+	SegmentAlt  dashSegBase `json:"segment_base"`
+}
+
+type dashAudioRep struct {
+	ID          int         `json:"id"`
+	BaseURL     string      `json:"baseUrl"`
+	Codecs      string      `json:"codecs"`
+	Bandwidth   int         `json:"bandwidth"`
+	MimeType    string      `json:"mimeType"`
+	SegmentBase dashSegBase `json:"SegmentBase"`
+	SegmentAlt  dashSegBase `json:"segment_base"`
+}
+
+func (r dashVideoRep) segBase() dashSegBase {
+	if r.SegmentBase.Initialization != "" || r.SegmentBase.IndexRange != "" {
+		return r.SegmentBase
+	}
+	return r.SegmentAlt
+}
+
+func (r dashAudioRep) segBase() dashSegBase {
+	if r.SegmentBase.Initialization != "" || r.SegmentBase.IndexRange != "" {
+		return r.SegmentBase
+	}
+	return r.SegmentAlt
+}
+
+var mpdXMLReplacer = strings.NewReplacer(
+	"&", "&amp;",
+	"<", "&lt;",
+	">", "&gt;",
+	"\"", "&quot;",
+)
+
+func mpdEsc(value string) string { return mpdXMLReplacer.Replace(value) }
+
+// proxyBaseURL 把 B 站直链改写成站内媒体代理地址（带 Referer 的 Base64），与 ProxyImage 解码口径一致。
+func proxyBaseURL(raw, referer string) string {
+	enc := base64.URLEncoding.EncodeToString([]byte(raw))
+	if referer == "" {
+		return "/api/proxy/image/" + enc
+	}
+	ref := base64.URLEncoding.EncodeToString([]byte(referer))
+	return "/api/proxy/image/" + enc + "?ref=" + ref
+}
+
+// ResolveDash 用 DASH（fnval=16&platform=pc）取分离音视频流，合成一条单档 on-demand MPD，
+// 从而支持真 1080P（渐进式 fnval=1 被 B 站封顶 720P）。qn>可用档时回退到不高于 qn 的最高档。
+func (s *BilibiliPlayService) ResolveDash(ctx context.Context, feedID int64, rawURL string, qn int) (*BilibiliDashResult, error) {
+	bvid := ExtractBVID(rawURL)
+	if bvid == "" {
+		return nil, ErrBilibiliBadURL
+	}
+	client := s.clientFor(ctx, feedID)
+	cookie := s.savedCookie(ctx)
+
+	var view struct {
+		Code int `json:"code"`
+		Data struct {
+			CID int64 `json:"cid"`
+		} `json:"data"`
+	}
+	if err := s.getJSON(ctx, client, s.apiBase+"/x/web-interface/view?bvid="+url.QueryEscape(bvid), cookie, &view); err != nil {
+		return nil, err
+	}
+	if view.Code != 0 || view.Data.CID == 0 {
+		return nil, ErrBilibiliPlayFailed
+	}
+	if qn <= 0 {
+		qn = 112
+	}
+	playEndpoint := fmt.Sprintf("%s/x/player/playurl?bvid=%s&cid=%d&fnval=16&fnver=0&fourk=1&qn=%d&platform=pc&high_quality=1",
+		s.apiBase, url.QueryEscape(bvid), view.Data.CID, qn)
+	var play struct {
+		Code    int    `json:"code"`
+		Message string `json:"message"`
+		Data    struct {
+			Quality           int      `json:"quality"`
+			AcceptQuality     []int    `json:"accept_quality"`
+			AcceptDescription []string `json:"accept_description"`
+			Timelength        int64    `json:"timelength"`
+			Dash              struct {
+				Video []dashVideoRep `json:"video"`
+				Audio []dashAudioRep `json:"audio"`
+			} `json:"dash"`
+		} `json:"data"`
+	}
+	if err := s.getJSON(ctx, client, playEndpoint, cookie, &play); err != nil {
+		return nil, err
+	}
+	if play.Code != 0 || len(play.Data.Dash.Video) == 0 || len(play.Data.Dash.Audio) == 0 {
+		return nil, ErrBilibiliPlayFailed
+	}
+
+	// 每个清晰度档可能有多条 codec（avc1/hvc1），优先 avc1（兼容性更好）。
+	videoByQN := map[int]dashVideoRep{}
+	for _, rep := range play.Data.Dash.Video {
+		if rep.BaseURL == "" {
+			continue
+		}
+		existing, ok := videoByQN[rep.ID]
+		if !ok {
+			videoByQN[rep.ID] = rep
+			continue
+		}
+		if strings.HasPrefix(rep.Codecs, "avc1") && !strings.HasPrefix(existing.Codecs, "avc1") {
+			videoByQN[rep.ID] = rep
+		}
+	}
+	if len(videoByQN) == 0 {
+		return nil, ErrBilibiliPlayFailed
+	}
+
+	// 选档：精确命中 > 不高于 qn 的最高档 > 全部最高档。
+	chosenQN := 0
+	if _, ok := videoByQN[qn]; ok {
+		chosenQN = qn
+	} else {
+		for id := range videoByQN {
+			if id <= qn && id > chosenQN {
+				chosenQN = id
+			}
+		}
+		if chosenQN == 0 {
+			for id := range videoByQN {
+				if id > chosenQN {
+					chosenQN = id
+				}
+			}
+		}
+	}
+	video := videoByQN[chosenQN]
+
+	// 音频选码率最高的一档（同码率优先 30280，B 站常用高码率 AAC）。
+	audio := play.Data.Dash.Audio[0]
+	for _, rep := range play.Data.Dash.Audio[1:] {
+		if rep.BaseURL == "" {
+			continue
+		}
+		if rep.Bandwidth > audio.Bandwidth ||
+			(rep.Bandwidth == audio.Bandwidth && rep.ID == 30280 && audio.ID != 30280) {
+			audio = rep
+		}
+	}
+	if audio.BaseURL == "" {
+		return nil, ErrBilibiliPlayFailed
+	}
+
+	// 清晰度选项：accept_quality 与 dash 实际档位取交集，按 qn 降序，label 用 accept_description 同下标。
+	labelByQN := map[int]string{}
+	for i, q := range play.Data.AcceptQuality {
+		if i < len(play.Data.AcceptDescription) {
+			labelByQN[q] = play.Data.AcceptDescription[i]
+		}
+	}
+	optionQNs := make([]int, 0, len(videoByQN))
+	for id := range videoByQN {
+		if len(play.Data.AcceptQuality) > 0 {
+			if _, ok := labelByQN[id]; !ok {
+				continue
+			}
+		}
+		optionQNs = append(optionQNs, id)
+	}
+	if len(optionQNs) == 0 {
+		for id := range videoByQN {
+			optionQNs = append(optionQNs, id)
+		}
+	}
+	sort.Sort(sort.Reverse(sort.IntSlice(optionQNs)))
+	options := make([]BilibiliQualityOption, 0, len(optionQNs))
+	for _, id := range optionQNs {
+		options = append(options, BilibiliQualityOption{QN: id, Label: labelByQN[id]})
+	}
+	qualityLabel := labelByQN[chosenQN]
+
+	durationSec := float64(play.Data.Timelength) / 1000.0
+	referer := "https://www.bilibili.com/"
+	vSeg := video.segBase()
+	aSeg := audio.segBase()
+	videoCodecs := video.Codecs
+	if videoCodecs == "" {
+		videoCodecs = "avc1.64001f"
+	}
+	audioCodecs := audio.Codecs
+	if audioCodecs == "" {
+		audioCodecs = "mp4a.40.2"
+	}
+
+	var b strings.Builder
+	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>`)
+	b.WriteString(`<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" profiles="urn:mpeg:dash:profile:isoff-on-demand:2011" type="static"`)
+	fmt.Fprintf(&b, ` mediaPresentationDuration="PT%.3fS" minBufferTime="PT1.5S">`, durationSec)
+	b.WriteString(`<Period>`)
+	b.WriteString(`<AdaptationSet contentType="video" mimeType="video/mp4" segmentAlignment="true" startWithSAP="1">`)
+	fmt.Fprintf(&b, `<Representation id="%d" codecs="%s" width="%d" height="%d" bandwidth="%d">`,
+		video.ID, mpdEsc(videoCodecs), video.Width, video.Height, video.Bandwidth)
+	fmt.Fprintf(&b, `<BaseURL>%s</BaseURL>`, mpdEsc(proxyBaseURL(video.BaseURL, referer)))
+	fmt.Fprintf(&b, `<SegmentBase indexRange="%s" indexRangeExact="true"><Initialization range="%s"/></SegmentBase>`,
+		mpdEsc(vSeg.IndexRange), mpdEsc(vSeg.Initialization))
+	b.WriteString(`</Representation></AdaptationSet>`)
+	b.WriteString(`<AdaptationSet contentType="audio" mimeType="audio/mp4" segmentAlignment="true">`)
+	fmt.Fprintf(&b, `<Representation id="%d" codecs="%s" bandwidth="%d">`,
+		audio.ID, mpdEsc(audioCodecs), audio.Bandwidth)
+	fmt.Fprintf(&b, `<BaseURL>%s</BaseURL>`, mpdEsc(proxyBaseURL(audio.BaseURL, referer)))
+	fmt.Fprintf(&b, `<SegmentBase indexRange="%s" indexRangeExact="true"><Initialization range="%s"/></SegmentBase>`,
+		mpdEsc(aSeg.IndexRange), mpdEsc(aSeg.Initialization))
+	b.WriteString(`</Representation></AdaptationSet>`)
+	b.WriteString(`</Period></MPD>`)
+
+	return &BilibiliDashResult{
+		MPD:          b.String(),
+		Quality:      chosenQN,
+		QualityLabel: qualityLabel,
+		Options:      options,
+		CID:          view.Data.CID,
+		CookieUsed:   cookie != "",
+		Duration:     durationSec,
 	}, nil
 }
 

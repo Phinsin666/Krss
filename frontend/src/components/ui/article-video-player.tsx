@@ -1,7 +1,7 @@
 import "@videojs/react/video/skin.css";
 import { Video, VideoPlayer, VideoSkin } from "@videojs/react/video";
 import { I18nProvider } from "@videojs/react/i18n";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import type {
   CSSProperties,
   MouseEvent as ReactMouseEvent,
@@ -11,6 +11,14 @@ import type {
 import { useInViewNow } from "@/hooks/useInViewNow";
 import { VideoControlExtras } from "./video-control-extras";
 import type { VideoQualityOption } from "./video-control-extras";
+
+// DASH（1080P 需要）走 Video.js 官方的 dash-video 组件，内部用 dash.js + MSE 播分离音视频轨。
+// 懒加载：只有真正用到 DASH 的 B 站视频才把 dash.js 打进 chunk。
+const LazyDashVideo = lazy(() =>
+  import("@videojs/react/media/dash-video").then((mod) => ({
+    default: mod.DashVideo,
+  })),
+);
 
 /**
  * 正文视频播放器（Video.js 10 for React，与 NextFlux 同一套）。
@@ -41,6 +49,8 @@ export interface ArticleVideoPlayerProps {
   /** 换源后自动继续播放。 */
   autoPlay?: boolean;
   onTimeUpdate?: ReactEventHandler<HTMLVideoElement>;
+  onPlay?: ReactEventHandler<HTMLVideoElement>;
+  onPause?: ReactEventHandler<HTMLVideoElement>;
   qualityOptions?: VideoQualityOption[];
   qualityValue?: number;
   onSelectQuality?: (qn: number) => void;
@@ -49,6 +59,8 @@ export interface ArticleVideoPlayerProps {
   onToggleWide?: () => void;
   wideLabel?: string;
   exitWideLabel?: string;
+  /** 用 DASH（MPEG-DASH/MPD）播放：src 为 MPD 的 blob URL，交给 dash-video 组件。 */
+  dash?: boolean;
 }
 
 const skinStyle = {
@@ -182,6 +194,9 @@ export function ArticleVideoPlayer({
   startTime,
   autoPlay,
   onTimeUpdate,
+  onPlay,
+  onPause,
+  dash,
 }: ArticleVideoPlayerProps) {
   const { ref: containerRef, inView } = useInViewNow<HTMLDivElement>(
     PRELOAD_ROOT_MARGIN,
@@ -371,15 +386,32 @@ export function ArticleVideoPlayer({
             只影响原生 `<video>`，皮肤 Poster 拿不到。 */}
         <VideoPlayer poster={poster}>
           <VideoSkin className="article-video-skin" style={skinStyle}>
-            <Video
-              ref={videoRef}
-              src={src}
-              poster={poster}
-              playsInline
-              preload={preload}
-              onTimeUpdate={onTimeUpdate}
-              // 与 NextFlux 一致：不显示原生控件，用皮肤自带控制条
-            />
+            {dash ? (
+              <Suspense fallback={null}>
+                <LazyDashVideo
+                  ref={videoRef}
+                  src={src}
+                  poster={poster}
+                  playsInline
+                  preload={preload}
+                  onTimeUpdate={onTimeUpdate}
+                  onPlay={onPlay}
+                  onPause={onPause}
+                />
+              </Suspense>
+            ) : (
+              <Video
+                ref={videoRef}
+                src={src}
+                poster={poster}
+                playsInline
+                preload={preload}
+                onTimeUpdate={onTimeUpdate}
+                onPlay={onPlay}
+                onPause={onPause}
+                // 与 NextFlux 一致：不显示原生控件，用皮肤自带控制条
+              />
+            )}
           </VideoSkin>
         </VideoPlayer>
       </I18nProvider>

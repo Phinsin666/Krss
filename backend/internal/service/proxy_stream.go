@@ -114,7 +114,10 @@ func (s *proxyService) FetchMediaStream(ctx context.Context, mediaURL, refererUR
 		}, nil
 	}
 
-	contentType, body, err := streamContentType(resp)
+	// 中段 Range（start>0）无法靠嗅探前 512 字节判断类型（字节从盒子中间开始），
+	// 上游给的 application/octet-stream 也就没法当图片识别；此时直接信任上游声明，
+	// 否则 DASH 的 indexRange 请求会因「invalid image」被拒。
+	contentType, body, err := streamContentType(resp, hasRange && spec.start > 0)
 	if err != nil {
 		_ = resp.Body.Close()
 		return nil, err
@@ -214,10 +217,17 @@ func totalFromContentRange(value string) (int64, bool) {
 // 上游 header 可信（video/*、audio/*、image/*）就直接用，一个字节都不 Peek，
 // 首包延迟完全交给网络；只有 header 不可信（application/octet-stream 之类）
 // 才 Peek 512 字节嗅探 —— Peek 不消费数据，返回的 reader 仍从第一字节开始。
-func streamContentType(resp *http.Response) (string, io.Reader, error) {
+func streamContentType(resp *http.Response, rawOnPartial bool) (string, io.Reader, error) {
 	header := resp.Header.Get("Content-Type")
 	normalized := strings.ToLower(strings.TrimSpace(strings.Split(header, ";")[0]))
 	if isProxyableMediaType(normalized) {
+		return normalized, resp.Body, nil
+	}
+	if rawOnPartial {
+		// 分片从文件中间开始，嗅探必然失败：直接按二进制下发，交给播放器自己解析。
+		if normalized == "" {
+			normalized = "application/octet-stream"
+		}
 		return normalized, resp.Body, nil
 	}
 
