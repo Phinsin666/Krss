@@ -50,8 +50,8 @@ func TestBackupService_RoundTrip(t *testing.T) {
 	_, err = srcFeeds.Update(ctx, socialFeed)
 	require.NoError(t, err)
 
-	// 根级图片订阅
-	_, err = srcFeeds.Create(ctx, model.Feed{Title: "Pics", URL: "https://pics.example.com/rss", Type: "picture", SourceType: model.FeedSourceRSS})
+	// 根级图片订阅（R18：验证备份导出/导入保留该标记）
+	_, err = srcFeeds.Create(ctx, model.Feed{Title: "Pics", URL: "https://pics.example.com/rss", Type: "picture", SourceType: model.FeedSourceRSS, IsR18: true})
 	require.NoError(t, err)
 
 	// 父文件夹里的 MCP 订阅（带 mcp_config）
@@ -97,6 +97,15 @@ func TestBackupService_RoundTrip(t *testing.T) {
 	}
 	require.NotNil(t, exportedSocial.ProxyConfig)
 	require.Empty(t, exportedSocial.ProxyConfig.Password, "备份不落代理密码")
+
+	// R18 标记随导出保留
+	var exportedPics service.BackupFeed
+	for _, f := range doc.Feeds {
+		if f.URL == "https://pics.example.com/rss" {
+			exportedPics = f
+		}
+	}
+	require.True(t, exportedPics.IsR18, "导出保留 R18 标记")
 
 	// ---- 导入到空库 ----
 	dstDB := testutil.NewTestDB(t)
@@ -149,6 +158,7 @@ func TestBackupService_RoundTrip(t *testing.T) {
 
 	pics := byURL["https://pics.example.com/rss"]
 	require.Equal(t, "picture", pics.Type)
+	require.True(t, pics.IsR18, "导入保留 R18 标记")
 
 	mcp := byURL["mcp://mcp.example.com/sse"]
 	require.Equal(t, model.FeedSourceMCP, mcp.SourceType)
