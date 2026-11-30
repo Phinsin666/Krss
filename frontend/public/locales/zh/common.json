@@ -62,7 +62,10 @@
     "bili_play_native": "应用内播放（用登录 Cookie）",
     "bili_play_loading": "正在获取视频…",
     "bili_play_failed": "暂时无法播放，可切换官方播放器或去原站查看",
-    "bili_no_cookie_hint": "未配置 B 站 Cookie，匿名最多 720P"
+    "bili_no_cookie_hint": "未配置 B 站 Cookie，匿名最多 720P",
+    "player_mode_native": "应用内播放",
+    "player_mode_external": "官方播放器",
+    "player_mode_mobile": "移动播放器"
   },
   "actions": {
     "expand": "展开",

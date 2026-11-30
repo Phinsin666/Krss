@@ -1035,7 +1035,7 @@ export function AppearanceSettings() {
         </div>
       </SectionCard>
 
-      {/* 按视图设置 —— 每个视图（文章 / 图片 / 通知）独立控制 */}
+      {/* 按视图设置 —— 每个视图（文章 / 图片 / 通知 / 社交 / 视频）独立控制 */}
       <SectionCard
         icon={<LayoutGrid className="size-4" strokeWidth={1.75} />}
         title={t("appearance_view.title")}
@@ -1043,7 +1043,7 @@ export function AppearanceSettings() {
       >
         <div className="space-y-2.5">
           {(
-            ["article", "picture", "notification", "social"] as ContentType[]
+            ["article", "picture", "notification", "social", "video"] as ContentType[]
           ).map(
             (view) => (
               <div

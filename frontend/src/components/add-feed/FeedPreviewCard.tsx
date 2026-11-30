@@ -34,7 +34,7 @@ const VIEW_OPTIONS = [
   { value: "video" as ContentType, icon: VideoIcon },
 ];
 
-/** 视图选择：四个胶囊（对齐 Folo 的视图单选） */
+/** 视图选择：五个胶囊（对齐 Folo 的视图单选） */
 function ViewTypeSelector({
   value,
   onChange,

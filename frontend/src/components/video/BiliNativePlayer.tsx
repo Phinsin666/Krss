@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { SyntheticEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { request } from "@/api";
-import { getProxiedImageUrl } from "@/lib/image-proxy";
+import { ArticleVideo } from "@/components/ui/article-video";
 import { cn } from "@/lib/utils";
 
 interface BilibiliQualityOption {
@@ -34,19 +35,22 @@ interface BiliNativePlayerProps {
  */
 export function BiliNativePlayer({ entryUrl, feedId, poster, className }: BiliNativePlayerProps) {
   const { t } = useTranslation();
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const resumeAtRef = useRef(0);
-  const resumePlayRef = useRef(false);
+  const currentTimeRef = useRef(0);
+  const playingRef = useRef(false);
+  const [autoPlay, setAutoPlay] = useState(false);
   const [data, setData] = useState<BilibiliPlayResponse | null>(null);
   const [qn, setQn] = useState(112);
+  const [startAt, setStartAt] = useState(0);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
 
   const load = useCallback(
     async (nextQn: number, keepPosition: boolean) => {
-      const video = videoRef.current;
-      if (keepPosition && video) {
-        resumeAtRef.current = video.currentTime;
-        resumePlayRef.current = !video.paused;
+      if (keepPosition) {
+        setStartAt(currentTimeRef.current);
+        setAutoPlay(playingRef.current);
+      } else {
+        setStartAt(0);
+        setAutoPlay(false);
       }
       setStatus("loading");
       try {
@@ -72,33 +76,28 @@ export function BiliNativePlayer({ entryUrl, feedId, poster, className }: BiliNa
     void load(112, false);
   }, [load]);
 
-  const handleLoadedMetadata = () => {
-    const video = videoRef.current;
-    if (!video) return;
-    if (resumeAtRef.current > 0) {
-      video.currentTime = resumeAtRef.current;
-      resumeAtRef.current = 0;
-    }
-    if (resumePlayRef.current) {
-      resumePlayRef.current = false;
-      void video.play().catch(() => {
-        /* 浏览器策略拒绝时保持暂停，等用户点播放 */
-      });
-    }
+  const handleTimeUpdate = (event: SyntheticEvent<HTMLVideoElement>) => {
+    currentTimeRef.current = event.currentTarget.currentTime;
   };
 
   return (
     <div className={cn("relative aspect-video w-full overflow-hidden rounded-xl bg-black", className)}>
       {data ? (
-        <video
-          ref={videoRef}
-          className="size-full"
-          src={getProxiedImageUrl(data.url, "https://www.bilibili.com/")}
+        <ArticleVideo
+          src={data.url}
           poster={poster}
-          controls
-          playsInline
-          preload="metadata"
-          onLoadedMetadata={handleLoadedMetadata}
+          referer="https://www.bilibili.com/"
+          startTime={startAt}
+          autoPlay={autoPlay}
+          onTimeUpdate={handleTimeUpdate}
+          onPlay={() => {
+            playingRef.current = true;
+          }}
+          onPause={() => {
+            playingRef.current = false;
+          }}
+          showSource={false}
+          className="my-0"
         />
       ) : (
         <div className="flex size-full items-center justify-center text-sm text-white/70">

@@ -62,7 +62,10 @@
     "bili_play_native": "Play in app (uses saved cookie)",
     "bili_play_loading": "Loading video…",
     "bili_play_failed": "Can't play right now. Switch to the official player or open the original site.",
-    "bili_no_cookie_hint": "No Bilibili cookie configured; anonymous quality caps at 720P"
+    "bili_no_cookie_hint": "No Bilibili cookie configured; anonymous quality caps at 720P",
+    "player_mode_native": "In-app player",
+    "player_mode_external": "Official player",
+    "player_mode_mobile": "Mobile player"
   },
   "actions": {
     "expand": "Expand",

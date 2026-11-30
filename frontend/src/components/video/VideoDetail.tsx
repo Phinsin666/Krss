@@ -117,12 +117,13 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
   // B 站优先用官方外链播放器（带清晰度菜单）；加载不出来（白屏/被拒嵌）时回落到移动播放页。
   // external=官方外链（默认，有清晰度菜单）；mobile=移动播放页（白屏/拒嵌回落）；
   // native=应用内原生播放（后端用已保存 Cookie 换直链，才能真正用上登录态）。
-  const [biliPlayer, setBiliPlayer] = useState<BilibiliPlayerMode | "native">("external");
+  const [biliPlayer, setBiliPlayer] = useState<BilibiliPlayerMode | "native">("native");
   // 顶栏「原站」按钮：在当前详情里直接加载原网页（与正文栏同一套逻辑），不是跳新标签。
   const [showOriginalSite, setShowOriginalSite] = useState(false);
   const frameLoadedRef = useRef(false);
   useEffect(() => {
     setShowOriginalSite(false);
+    setBiliPlayer("native");
   }, [entryId]);
   const iframeSrc = entry?.url
     ? resolveIframeSrc(entry.url, extraHosts, {
@@ -297,31 +298,19 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
             )}
 
             <div className="mt-4 flex flex-wrap gap-2">
-              {isBilibili && !isDirect && biliPlayer !== "native" ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onPress={() =>
-                    setBiliPlayer((mode) => (mode === "external" ? "mobile" : "external"))
-                  }
-                >
-                  {biliPlayer === "external"
-                    ? t("video.player_switch_mobile")
-                    : t("video.player_switch_external")}
-                </Button>
-              ) : null}
               {isBilibili && !isDirect ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onPress={() =>
-                    setBiliPlayer((mode) => (mode === "native" ? "external" : "native"))
-                  }
-                >
-                  {biliPlayer === "native"
-                    ? t("video.player_switch_external")
-                    : t("video.bili_play_native")}
-                </Button>
+                <div className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-card/50 p-0.5">
+                  {(["native", "external", "mobile"] as const).map((mode) => (
+                    <Button
+                      key={mode}
+                      variant={biliPlayer === mode ? "secondary" : "ghost"}
+                      size="sm"
+                      onPress={() => setBiliPlayer(mode)}
+                    >
+                      {t(`video.player_mode_${mode}`)}
+                    </Button>
+                  ))}
+                </div>
               ) : null}
             </div>
 

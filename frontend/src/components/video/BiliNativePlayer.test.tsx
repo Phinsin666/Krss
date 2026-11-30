@@ -8,7 +8,7 @@ vi.mock("@/api", () => ({
 }));
 
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: "zh" } }),
 }));
 
 import { BiliNativePlayer } from "@/components/video/BiliNativePlayer";

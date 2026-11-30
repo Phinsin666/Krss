@@ -31,6 +31,14 @@ import { ArticleLinkContext } from "./article-image";
 interface ArticleVideoProps extends React.VideoHTMLAttributes<HTMLVideoElement> {
   src?: string;
   poster?: string;
+  /** 代理请求的 Referer（如 B 站 CDN 需要 https://www.bilibili.com/）。 */
+  referer?: string;
+  /** 起播位置（秒），切换清晰度时用来续播。 */
+  startTime?: number;
+  /** 是否显示底部「来源站点」药丸；直链来自第三方 CDN 时可关掉。 */
+  showSource?: boolean;
+  /** 换源后自动继续播放（切换清晰度用）。 */
+  autoPlay?: boolean;
 }
 
 const LazyArticleVideoPlayer = lazy(() =>
@@ -56,8 +64,13 @@ function getHttpHostname(url: string | undefined): string | undefined {
 export function ArticleVideo({
   src,
   poster,
+  referer,
+  startTime,
+  showSource = true,
+  autoPlay,
   className,
   children,
+  onTimeUpdate,
 }: ArticleVideoProps) {
   const articleUrl = useContext(ArticleLinkContext);
   const { i18n } = useTranslation();
@@ -79,13 +92,14 @@ export function ArticleVideo({
 
   const primarySrc = src || sourceChildren[0]?.src;
 
+  const proxyRef = referer ?? articleUrl;
   const proxiedSrc = useMemo(
-    () => (primarySrc ? getProxiedImageUrl(primarySrc, articleUrl) : undefined),
-    [primarySrc, articleUrl],
+    () => (primarySrc ? getProxiedImageUrl(primarySrc, proxyRef) : undefined),
+    [primarySrc, proxyRef],
   );
   const proxiedPoster = useMemo(
-    () => (poster ? getProxiedImageUrl(poster, articleUrl) : undefined),
-    [poster, articleUrl],
+    () => (poster ? getProxiedImageUrl(poster, proxyRef) : undefined),
+    [poster, proxyRef],
   );
 
   // 同源网页构建：直接透传代理地址（可流式 + Range 拖动）。
@@ -124,6 +138,9 @@ export function ArticleVideo({
             src={authedSrc}
             poster={authedPoster}
             locale={locale}
+            startTime={startTime}
+            autoPlay={autoPlay}
+            onTimeUpdate={onTimeUpdate}
           />
         ) : (
           <div
@@ -134,7 +151,7 @@ export function ArticleVideo({
         )}
       </Suspense>
 
-      {hostname && primarySrc && (
+      {showSource && hostname && primarySrc && (
         <div className="mt-2 flex justify-center">
           <a
             href={primarySrc}
