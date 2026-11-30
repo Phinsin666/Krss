@@ -1,8 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Button, TextArea } from "@heroui/react";
+import { Button, Modal, TextArea } from "@heroui/react";
 import { ApiError } from "@/api";
-import { fetchPluginSettings, savePluginSettings } from "@/plugins/api";
+import {
+  createBilibiliLoginQRCode,
+  fetchPluginSettings,
+  pollBilibiliLoginStatus,
+  savePluginSettings,
+  type BilibiliLoginQRCode,
+} from "@/plugins/api";
 import { useSettingsDirty } from "@/stores/settings-dirty-store";
 
 /**
@@ -25,6 +31,12 @@ export function BiliCommentsSettingsSection() {
     kind: "ok" | "error";
     text: string;
   } | null>(null);
+  const [qrLogin, setQrLogin] = useState<BilibiliLoginQRCode | null>(null);
+  const [qrOpen, setQrOpen] = useState(false);
+  const [qrLoading, setQrLoading] = useState(false);
+  const [qrStatus, setQrStatus] = useState<
+    "loading" | "not_scanned" | "scanned" | "expired" | "error"
+  >("loading");
 
   useEffect(() => {
     let alive = true;
@@ -42,6 +54,62 @@ export function BiliCommentsSettingsSection() {
       alive = false;
     };
   }, []);
+
+  const startQrLogin = useCallback(async () => {
+    setQrOpen(true);
+    setQrLoading(true);
+    setQrStatus("loading");
+    setQrLogin(null);
+    try {
+      const result = await createBilibiliLoginQRCode();
+      setQrLogin(result);
+      setQrStatus("not_scanned");
+    } catch {
+      setQrStatus("error");
+    } finally {
+      setQrLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!qrOpen || !qrLogin) return;
+    let alive = true;
+    let busy = false;
+    const timer = window.setInterval(async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        const result = await pollBilibiliLoginStatus(qrLogin.qrcodeKey);
+        if (!alive) return;
+        if (result.status === "success" && result.cookie) {
+          const values = await savePluginSettings(PLUGIN_ID, {
+            [COOKIE_KEY]: result.cookie,
+          });
+          if (!alive) return;
+          const stored = values[COOKIE_KEY] ?? "";
+          setCookie(stored);
+          setSavedCookie(stored);
+          setStatus({ kind: "ok", text: t("plugins.bili_comments.qr_success") });
+          setQrOpen(false);
+          setQrLogin(null);
+          return;
+        }
+        if (result.status === "expired") {
+          setQrStatus("expired");
+          return;
+        }
+        setQrStatus(result.status === "scanned" ? "scanned" : "not_scanned");
+      } catch {
+        if (alive) setQrStatus("error");
+      } finally {
+        busy = false;
+      }
+    }, 1500);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [qrOpen, qrLogin, t]);
 
   const isDirty = cookie.trim() !== savedCookie;
 
@@ -105,6 +173,14 @@ export function BiliCommentsSettingsSection() {
         >
           {t("actions.save")}
         </Button>
+        <Button
+          size="sm"
+          variant="secondary"
+          isDisabled={isSaving}
+          onPress={() => void startQrLogin()}
+        >
+          {t("plugins.bili_comments.qr_login")}
+        </Button>
         {status && (
           <span
             className={
@@ -117,6 +193,54 @@ export function BiliCommentsSettingsSection() {
           </span>
         )}
       </div>
+
+      <Modal>
+        <Modal.Backdrop isOpen={qrOpen} onOpenChange={(open) => !open && setQrOpen(false)}>
+          <Modal.Container>
+            <Modal.Dialog className="max-w-md">
+              <Modal.CloseTrigger />
+              <div className="text-sm font-medium">
+                {t("plugins.bili_comments.qr_title")}
+              </div>
+              <div className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                {t("plugins.bili_comments.qr_hint")}
+              </div>
+              <div className="mt-4 flex flex-col items-center gap-3">
+                {qrLogin ? (
+                  <img
+                    src={qrLogin.image}
+                    alt={t("plugins.bili_comments.qr_title")}
+                    className="size-56 rounded-lg bg-white p-2"
+                  />
+                ) : (
+                  <div className="flex size-56 items-center justify-center rounded-lg bg-muted text-xs text-muted-foreground">
+                    {t("video.bili_play_loading")}
+                  </div>
+                )}
+                <div className="text-xs text-muted-foreground">
+                  {qrLoading || qrStatus === "loading"
+                    ? t("video.bili_play_loading")
+                    : qrStatus === "scanned"
+                      ? t("plugins.bili_comments.qr_scanned")
+                      : qrStatus === "expired"
+                        ? t("plugins.bili_comments.qr_expired")
+                        : qrStatus === "error"
+                          ? t("plugins.bili_comments.qr_failed")
+                          : t("plugins.bili_comments.qr_not_scanned")}
+                </div>
+                <div className="text-center text-[11px] leading-relaxed text-muted-foreground">
+                  {t("plugins.bili_comments.qr_mobile_hint")}
+                </div>
+                {qrStatus === "expired" || qrStatus === "error" ? (
+                  <Button size="sm" variant="secondary" onPress={() => void startQrLogin()}>
+                    {t("plugins.bili_comments.qr_refresh")}
+                  </Button>
+                ) : null}
+              </div>
+            </Modal.Dialog>
+          </Modal.Container>
+        </Modal.Backdrop>
+      </Modal>
     </section>
   );
 }

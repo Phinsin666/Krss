@@ -65,7 +65,9 @@
     "bili_no_cookie_hint": "No Bilibili cookie configured; anonymous quality caps at 720P",
     "player_mode_native": "In-app player",
     "player_mode_external": "Official player",
-    "player_mode_mobile": "Mobile player"
+    "player_mode_mobile": "Mobile player",
+    "wide": "Wide screen",
+    "exit_wide": "Exit wide screen"
   },
   "actions": {
     "expand": "Expand",
@@ -1352,7 +1354,17 @@
       "description": "Paste your Bilibili cookie from the browser (must include SESSDATA). It is stored only in local settings and sent only with comment requests to bilibili.com. Bilibili login in RSSHub does not affect comments.",
       "saved": "Saved",
       "save_failed": "Failed to save",
-      "dirty_label": "Bilibili cookie"
+      "dirty_label": "Bilibili cookie",
+      "qr_login": "Scan to log in",
+      "qr_title": "Log in with Bilibili App",
+      "qr_hint": "Open Bilibili App → Me → Scan, then scan the QR code below. The cookie is saved automatically after login.",
+      "qr_mobile_hint": "On a phone you cannot scan your own screen: use another device, save the QR to Photos and pick it in Bilibili App, or paste the cookie directly.",
+      "qr_not_scanned": "Waiting for scan…",
+      "qr_scanned": "Scanned, please confirm on your phone",
+      "qr_expired": "QR code expired, please refresh",
+      "qr_success": "Login successful, cookie saved",
+      "qr_failed": "Failed to create QR code, please retry",
+      "qr_refresh": "Refresh QR code"
     }
   },
   "automation": {

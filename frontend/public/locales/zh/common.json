@@ -65,7 +65,9 @@
     "bili_no_cookie_hint": "未配置 B 站 Cookie，匿名最多 720P",
     "player_mode_native": "应用内播放",
     "player_mode_external": "官方播放器",
-    "player_mode_mobile": "移动播放器"
+    "player_mode_mobile": "移动播放器",
+    "wide": "宽屏",
+    "exit_wide": "退出宽屏"
   },
   "actions": {
     "expand": "展开",
@@ -1349,7 +1351,17 @@
       "description": "粘贴浏览器里的 B 站 Cookie（需包含 SESSDATA）。只保存在本机设置里，仅随评论请求发往 bilibili.com；RSSHub 的 B 站登录与评论无关。",
       "saved": "已保存",
       "save_failed": "保存失败",
-      "dirty_label": "B 站 Cookie"
+      "dirty_label": "B 站 Cookie",
+      "qr_login": "扫码登录",
+      "qr_title": "用哔哩哔哩 App 扫码登录",
+      "qr_hint": "打开手机哔哩哔哩 App → 我的 → 扫一扫，扫描下方二维码。登录成功后会自动保存 Cookie。",
+      "qr_mobile_hint": "手机端无法自己扫自己：可用另一台设备扫码，或先截图保存二维码再用 B 站 App 从相册识别；也可以直接粘贴 Cookie。",
+      "qr_not_scanned": "等待扫码…",
+      "qr_scanned": "已扫码，请在手机上确认登录",
+      "qr_expired": "二维码已过期，请刷新",
+      "qr_success": "扫码登录成功，Cookie 已保存",
+      "qr_failed": "二维码生成失败，请重试",
+      "qr_refresh": "刷新二维码"
     }
   },
   "automation": {

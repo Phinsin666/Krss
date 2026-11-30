@@ -299,3 +299,31 @@ export function exportPluginFiles(
     body: JSON.stringify({ files }),
   });
 }
+
+export interface BilibiliLoginQRCode {
+  url: string;
+  qrcodeKey: string;
+  image: string;
+}
+
+export interface BilibiliLoginStatus {
+  status: "not_scanned" | "scanned" | "success" | "expired";
+  cookie?: string;
+  message?: string;
+}
+
+/** 生成 B 站网页扫码登录二维码（图片为 data URL）。 */
+export function createBilibiliLoginQRCode(): Promise<BilibiliLoginQRCode> {
+  return request<BilibiliLoginQRCode>("/api/video/bilibili/login/qrcode", {
+    method: "POST",
+  });
+}
+
+/** 轮询扫码状态；success 时带可用 Cookie。 */
+export function pollBilibiliLoginStatus(
+  qrcodeKey: string,
+): Promise<BilibiliLoginStatus> {
+  return request<BilibiliLoginStatus>(
+    `/api/video/bilibili/login/qrcode?key=${encodeURIComponent(qrcodeKey)}`,
+  );
+}

@@ -21,7 +21,8 @@ import {
   type BilibiliPlayerMode,
 } from "@/components/ui/article-iframe";
 import { ClockIcon, UserIcon, VideoIcon } from "@/components/ui/icons";
-import { Play } from "lucide-react";
+import { Maximize2, Minimize2, Play } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { BiliNativePlayer } from "@/components/video/BiliNativePlayer";
 import { PluginPanel } from "@/plugins/PluginPanel";
 
@@ -120,9 +121,11 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
   const [biliPlayer, setBiliPlayer] = useState<BilibiliPlayerMode | "native">("native");
   // 顶栏「原站」按钮：在当前详情里直接加载原网页（与正文栏同一套逻辑），不是跳新标签。
   const [showOriginalSite, setShowOriginalSite] = useState(false);
+  const [isWide, setIsWide] = useState(false);
   const frameLoadedRef = useRef(false);
   useEffect(() => {
     setShowOriginalSite(false);
+    setIsWide(false);
     setBiliPlayer("native");
   }, [entryId]);
   const iframeSrc = entry?.url
@@ -209,7 +212,22 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
         ) : showOriginalSite && entry.url ? (
           <OriginalSiteView url={entry.url} reserveHeaderSpace={false} />
         ) : (
-          <div className="mx-auto w-full max-w-3xl px-4 py-4 sm:px-6">
+          <div
+            className={cn(
+              "mx-auto w-full px-4 py-4 sm:px-6",
+              isWide ? "max-w-none" : "max-w-3xl",
+            )}
+          >
+            <div className="group/player relative">
+              <button
+                type="button"
+                onClick={() => setIsWide((value) => !value)}
+                aria-label={isWide ? t("video.exit_wide") : t("video.wide")}
+                title={isWide ? t("video.exit_wide") : t("video.wide")}
+                className="absolute left-2 top-2 z-20 flex size-8 items-center justify-center rounded-full bg-black/55 text-white opacity-0 backdrop-blur-sm transition-opacity hover:bg-black/75 focus-visible:opacity-100 group-hover/player:opacity-100 [@media(hover:none)]:opacity-100"
+              >
+                {isWide ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
+              </button>
             {isDirect && directSrc ? (
               <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black">
                 <video
@@ -265,6 +283,7 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
                 <span className="relative text-xs">{t("video.no_thumbnail")}</span>
               </div>
             )}
+            </div>
 
             <h1 className="mt-4 text-lg font-semibold leading-snug text-foreground sm:text-xl">
               {displayTitle?.trim() || entry.title?.trim() || feed?.title || t("video.open_video")}

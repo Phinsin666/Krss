@@ -29,6 +29,7 @@ const svgContentSecurityPolicy = "default-src 'none'; style-src 'unsafe-inline';
 type ProxyHandler struct {
 	proxyService service.ProxyService
 	biliPlay     *service.BilibiliPlayService
+	biliLogin    *service.BilibiliLoginService
 }
 
 type ProxyHandlerOption func(*ProxyHandler)
@@ -37,6 +38,11 @@ type ProxyHandlerOption func(*ProxyHandler)
 // 没注入时接口不存在，老部署行为不变。
 func WithBilibiliPlay(biliPlay *service.BilibiliPlayService) ProxyHandlerOption {
 	return func(h *ProxyHandler) { h.biliPlay = biliPlay }
+}
+
+// WithBilibiliLogin 打开 B 站扫码登录接口。
+func WithBilibiliLogin(biliLogin *service.BilibiliLoginService) ProxyHandlerOption {
+	return func(h *ProxyHandler) { h.biliLogin = biliLogin }
 }
 
 func NewProxyHandler(proxyService service.ProxyService, opts ...ProxyHandlerOption) *ProxyHandler {
@@ -53,6 +59,10 @@ func (h *ProxyHandler) RegisterRoutes(g *echo.Group) {
 	g.GET("/proxy/image/:encoded", h.ProxyImage)
 	if h.biliPlay != nil {
 		g.POST("/video/bilibili/playurl", h.BilibiliPlayURL)
+	}
+	if h.biliLogin != nil {
+		g.POST("/video/bilibili/login/qrcode", h.BilibiliLoginQRCode)
+		g.GET("/video/bilibili/login/qrcode", h.BilibiliLoginPoll)
 	}
 }
 
@@ -223,4 +233,46 @@ func (h *ProxyHandler) handleServiceError(c echo.Context, err error) error {
 	default:
 		return Error(c, http.StatusInternalServerError, "Failed to fetch media")
 	}
+}
+
+// BilibiliLoginQRCode godoc
+// @Summary Create a Bilibili web login QR code
+// @Tags proxy
+// @Success 200 {object} service.BilibiliLoginQRCode
+// @Failure 502 {object} errorResponse
+// @Router /api/video/bilibili/login/qrcode [post]
+func (h *ProxyHandler) BilibiliLoginQRCode(c echo.Context) error {
+	if h.biliLogin == nil {
+		return Error(c, http.StatusNotImplemented, "bilibili login is not enabled")
+	}
+	result, err := h.biliLogin.CreateQRCode(c.Request().Context())
+	if err != nil {
+		logger.Warn("bilibili qrcode failed", "module", "handler", "action", "request", "resource", "bilibili", "result", "failed", "error", err)
+		return Error(c, http.StatusBadGateway, "failed to create bilibili qrcode")
+	}
+	return c.JSON(http.StatusOK, result)
+}
+
+// BilibiliLoginPoll godoc
+// @Summary Poll Bilibili web login QR code status
+// @Tags proxy
+// @Param key query string true "qrcode key"
+// @Success 200 {object} service.BilibiliLoginStatus
+// @Failure 400 {object} errorResponse
+// @Failure 502 {object} errorResponse
+// @Router /api/video/bilibili/login/qrcode [get]
+func (h *ProxyHandler) BilibiliLoginPoll(c echo.Context) error {
+	if h.biliLogin == nil {
+		return Error(c, http.StatusNotImplemented, "bilibili login is not enabled")
+	}
+	key := c.QueryParam("key")
+	if strings.TrimSpace(key) == "" {
+		return Error(c, http.StatusBadRequest, "key is required")
+	}
+	result, err := h.biliLogin.PollQRCode(c.Request().Context(), key)
+	if err != nil {
+		logger.Warn("bilibili qrcode poll failed", "module", "handler", "action", "request", "resource", "bilibili", "result", "failed", "error", err)
+		return Error(c, http.StatusBadGateway, "failed to poll bilibili qrcode")
+	}
+	return c.JSON(http.StatusOK, result)
 }

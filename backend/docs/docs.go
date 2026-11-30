@@ -1662,6 +1662,63 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/video/bilibili/login/qrcode": {
+            "get": {
+                "tags": [
+                    "proxy"
+                ],
+                "summary": "Poll Bilibili web login QR code status",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "qrcode key",
+                        "name": "key",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/krss_backend_internal_service.BilibiliLoginStatus"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.errorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.errorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "proxy"
+                ],
+                "summary": "Create a Bilibili web login QR code",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/krss_backend_internal_service.BilibiliLoginQRCode"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.errorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/video/bilibili/playurl": {
             "post": {
                 "description": "Backend-side Bilibili playurl resolution: the official iframe cannot receive our saved cookie (cross-origin), so logged-in quality needs a direct media url fetched here and played through the media proxy.",
@@ -8091,6 +8148,35 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "krss_backend_internal_service.BilibiliLoginQRCode": {
+            "type": "object",
+            "properties": {
+                "image": {
+                    "type": "string"
+                },
+                "qrcodeKey": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
+        "krss_backend_internal_service.BilibiliLoginStatus": {
+            "type": "object",
+            "properties": {
+                "cookie": {
+                    "type": "string"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "status": {
+                    "description": "not_scanned | scanned | success | expired",
                     "type": "string"
                 }
             }
