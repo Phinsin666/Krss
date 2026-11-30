@@ -35,6 +35,8 @@ describe("R18Blur", () => {
     // 内层模糊层存在，且带 blur(14px)
     const blurred = container.querySelector('[style*="blur(14px)"]');
     expect(blurred).not.toBeNull();
+    // 内层带 inert：键盘 Tab 不再能聚焦到里面被模糊的 <a>/<button>（React 19 原生布尔属性）
+    expect(blurred?.hasAttribute("inert")).toBe(true);
     // 徽标上的 R18 文案可见
     expect(screen.getByText("R18")).toBeTruthy();
     // 内容本身仍在（只是被模糊，不是移除）

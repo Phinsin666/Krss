@@ -48,6 +48,7 @@ export function R18Blur({
     <div className={cn("relative overflow-hidden", className)}>
       <div
         aria-hidden
+        inert
         className={cn("pointer-events-none select-none", fill && "h-full w-full")}
         style={{
           filter: "blur(14px)",
