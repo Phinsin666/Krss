@@ -351,14 +351,35 @@ func (s *BilibiliPlayService) ResolveDash(ctx context.Context, feedID int64, raw
 		}
 	}
 	video := videoByQN[chosenQN]
+	// 若选中的档没有 avc1（4K/高码率档 B 站常只给 hev1/av1，Chrome 无 HEVC 硬解时放不出），
+	// 回退到「不高于该档的最高 avc1 档」；没有更低档时取全库最高 avc1 档。宁可低一档也要能播。
+	if !strings.HasPrefix(video.Codecs, "avc1") {
+		fallbackQN := 0
+		for id, rep := range videoByQN {
+			if strings.HasPrefix(rep.Codecs, "avc1") && id <= chosenQN && id > fallbackQN {
+				fallbackQN = id
+			}
+		}
+		if fallbackQN == 0 {
+			for id, rep := range videoByQN {
+				if strings.HasPrefix(rep.Codecs, "avc1") && id > fallbackQN {
+					fallbackQN = id
+				}
+			}
+		}
+		if fallbackQN != 0 {
+			chosenQN = fallbackQN
+			video = videoByQN[fallbackQN]
+		}
+	}
 
 	// 音频选码率最高的一档（同码率优先 30280，B 站常用高码率 AAC）。
-	audio := play.Data.Dash.Audio[0]
-	for _, rep := range play.Data.Dash.Audio[1:] {
+	audio := dashAudioRep{}
+	for _, rep := range play.Data.Dash.Audio {
 		if rep.BaseURL == "" {
 			continue
 		}
-		if rep.Bandwidth > audio.Bandwidth ||
+		if audio.BaseURL == "" || rep.Bandwidth > audio.Bandwidth ||
 			(rep.Bandwidth == audio.Bandwidth && rep.ID == 30280 && audio.ID != 30280) {
 			audio = rep
 		}

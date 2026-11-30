@@ -129,3 +129,48 @@ func TestBilibiliPlayResolveDash_BuildsMPD(t *testing.T) {
 	encA := base64.URLEncoding.EncodeToString([]byte("https://cdn.example.com/a80.m4s"))
 	require.Contains(t, mpd, "/api/proxy/image/"+encA)
 }
+
+func TestBilibiliPlayResolveDash_FallbackToAvcAndSkipEmptyAudio(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/x/web-interface/view":
+			_, _ = w.Write([]byte(`{"code":0,"data":{"cid":43916333048}}`))
+		case "/x/player/playurl":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"code": 0,
+				"data": map[string]any{
+					"quality":            112,
+					"accept_quality":     []int{112, 80, 64},
+					"accept_description": []string{"1080P 高码率", "1080P 高清", "720P 高清"},
+					"timelength":         60000,
+					"dash": map[string]any{
+						"video": []map[string]any{
+							{"id": 112, "baseUrl": "https://cdn.example.com/v112-hvc.mp4", "codecs": "hvc1.1.6", "width": 1920, "height": 1080, "bandwidth": 3000000, "SegmentBase": map[string]string{"Initialization": "0-100", "indexRange": "101-200"}},
+							{"id": 80, "baseUrl": "https://cdn.example.com/v80-avc.mp4", "codecs": "avc1.640033", "width": 1920, "height": 1080, "bandwidth": 1600000, "SegmentBase": map[string]string{"Initialization": "0-917", "indexRange": "918-3321"}},
+							{"id": 64, "baseUrl": "https://cdn.example.com/v64-avc.mp4", "codecs": "avc1.4d401f", "width": 1280, "height": 720, "bandwidth": 800000, "SegmentBase": map[string]string{"Initialization": "0-10", "indexRange": "11-20"}},
+						},
+						"audio": []map[string]any{
+							{"id": 30216, "baseUrl": "", "codecs": "mp4a.40.2", "bandwidth": 999999},
+							{"id": 30280, "baseUrl": "https://cdn.example.com/a80.m4s", "codecs": "mp4a.40.2", "bandwidth": 92418, "SegmentBase": map[string]string{"Initialization": "0-836", "indexRange": "837-3216"}},
+						},
+					},
+				},
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	settings := newSettingsRepoStub()
+	require.NoError(t, settings.Set(context.Background(), "plugin.bilicomments.bili_cookie", "SESSDATA=abc"))
+	svc := service.NewBilibiliPlayService(settings, network.NewClientFactoryForTest(server.Client())).WithAPIBase(server.URL)
+
+	result, err := svc.ResolveDash(context.Background(), 7, "https://www.bilibili.com/video/BV18Jy6zoEFf", 112)
+	require.NoError(t, err)
+	// 112 档只有 hvc1，回退到最高的 avc1 档 80。
+	require.Equal(t, 80, result.Quality)
+	require.Contains(t, result.MPD, `codecs="avc1.640033"`)
+	// 第一路音频 baseUrl 为空应被跳过，选 30280。
+	require.Contains(t, result.MPD, `id="30280"`)
+}

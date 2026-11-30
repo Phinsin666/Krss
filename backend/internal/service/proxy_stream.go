@@ -223,12 +223,10 @@ func streamContentType(resp *http.Response, rawOnPartial bool) (string, io.Reade
 	if isProxyableMediaType(normalized) {
 		return normalized, resp.Body, nil
 	}
-	if rawOnPartial {
-		// 分片从文件中间开始，嗅探必然失败：直接按二进制下发，交给播放器自己解析。
-		if normalized == "" {
-			normalized = "application/octet-stream"
-		}
-		return normalized, resp.Body, nil
+	if rawOnPartial && (normalized == "" || normalized == "application/octet-stream") {
+		// 分片从文件中间开始，嗅探必然失败：只在「上游未给出明确类型」时按二进制下发，
+		// 交给播放器自己解析；若上游报了 text/html 之类仍然走下面的嗅探拒绝，避免把非媒体内容透传出去。
+		return "application/octet-stream", resp.Body, nil
 	}
 
 	br := bufio.NewReaderSize(resp.Body, 512)
