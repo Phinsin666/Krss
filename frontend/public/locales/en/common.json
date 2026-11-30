@@ -328,6 +328,7 @@
   "entry": {
     "r18_badge": "R18",
     "r18_hint": "Click to view",
+    "r18_hidden": "Hidden content",
     "toc": "Contents",
     "toc_sections": "sections",
     "previous": "Previous",
@@ -1210,8 +1211,8 @@
     "picture_wall_hint": "drag to explore",
     "picture_wall_no_webgl": "WebGL unavailable — plain grid instead",
     "picture_wall_empty": "No photos to lay out yet",
-    "picture_wall_r18_hidden": "R18 photos are hidden on the wall — open an entry to view",
-    "picture_hover_r18_hidden": "R18 items are hidden in this layout — open an entry to view",
+    "picture_wall_r18_hidden": "Some photos are hidden on the wall — open an entry to view",
+    "picture_hover_r18_hidden": "Some items are hidden in this layout — open an entry to view",
     "article_layout": "Layout",
     "article_layout_list": "Traditional three-column",
     "article_layout_inoreader": "Inoreader list",

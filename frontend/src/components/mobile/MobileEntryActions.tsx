@@ -127,7 +127,7 @@ export function MobileEntryActions({
       : submenu === "type"
         ? t("actions.change_type")
         : r18
-          ? t("entry.r18_badge")
+          ? t("entry.r18_hidden")
           : entry.title || t("entry.untitled");
 
   return (

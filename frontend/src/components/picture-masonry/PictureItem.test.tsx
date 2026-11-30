@@ -133,9 +133,10 @@ describe("PictureItem 图片尺寸记录", () => {
     expect(containerRatio(container)).toBe(1);
   });
 
-  it("R18 订阅命中时显示 R18 徽标", () => {
+  it("R18 订阅命中时整卡模糊且不显示文字标识", () => {
     r18State.value = true;
-    render(<PictureItem entry={entry} feed={feed} />);
-    expect(screen.getByText("entry.r18_badge")).toBeTruthy();
+    const { container } = render(<PictureItem entry={entry} feed={feed} />);
+    expect(container.querySelector('[style*="blur(20px)"]')).not.toBeNull();
+    expect(screen.queryByText("entry.r18_badge")).toBeNull();
   });
 });

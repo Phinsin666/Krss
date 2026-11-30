@@ -90,7 +90,7 @@ export function ArticleRowsListRow({
         >
       <RowQuickActions entry={entry} className="self-center" />
       <UnreadIndicator unread={isUnread} count={feedUnreadCount} className="shrink-0">
-      <R18Blur active={r18} showBadge={false}>
+      <R18Blur active={r18}>
       <div className="relative size-16 shrink-0 overflow-hidden rounded-md bg-muted">
         {thumbnail ? (
           <AuthedImage

@@ -233,14 +233,15 @@ describe("ArticlePlainListRow（文章「Inoreader列表」= inoreader）", () =
     expect(screen.getByText("automation.exception_entry")).toBeTruthy();
   });
 
-  it("R18 订阅命中时显示 R18 徽标", () => {
+  it("R18 订阅命中时整卡模糊且不显示文字标识", () => {
     r18State.value = true;
-    render(
+    const { container } = render(
       <ArticlePlainListRow
         entry={makeEntry({ id: "r18-1", title: "R18 标题" })}
         feed={makeFeed({})}
       />,
     );
-    expect(screen.getByText("entry.r18_badge")).toBeTruthy();
+    expect(container.querySelector('[style*="blur(20px)"]')).not.toBeNull();
+    expect(screen.queryByText("entry.r18_badge")).toBeNull();
   });
 });
