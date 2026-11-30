@@ -23,6 +23,8 @@ import { UnreadIndicator, unreadRowClass } from "./unread-indicator";
 import { useMarkAsRead } from "@/hooks/useEntries";
 import { deferEntryRemoval } from "./deferred-removal";
 import { useUISettingKey } from "@/hooks/useUISettings";
+import { useIsR18 } from "@/hooks/useIsR18";
+import { R18Blur } from "@/components/r18/R18Blur";
 import { useTranslationStore } from "@/stores/translation-store";
 import { resolveEntryAutoTranslate } from "@/lib/auto-translate";
 import {
@@ -160,6 +162,7 @@ const TimelineCard = memo(function TimelineCard({
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const [isClipped, setIsClipped] = useState(false);
   const unreadStyle = useUISettingKey("unreadStyle");
+  const r18 = useIsR18(entry.feedId);
   const showIcon = feed?.iconPath && !iconError;
   const isUnread = !entry.read;
 
@@ -301,6 +304,7 @@ const TimelineCard = memo(function TimelineCard({
         >
           <Ripple hoverOpacity={0} pressedOpacity={0.05} duration={100} />
 
+          <R18Blur active={r18}>
           {/* 来源行：favicon + 源名 + 计数（同桶多条时）+ 静音/星标 */}
           <div className="relative flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
             <UnreadIndicator unread={isUnread} count={feedUnreadCount}>
@@ -502,6 +506,7 @@ const TimelineCard = memo(function TimelineCard({
               )}
             </>
           )}
+          </R18Blur>
         </div>
       </ContextMenuTrigger>
       <EntryContextMenuContent

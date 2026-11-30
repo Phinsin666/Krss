@@ -13,6 +13,8 @@ import { useTranslation } from "react-i18next";
 import { ImageOff } from "lucide-react";
 import { getEntryImages } from "@/lib/extract-images";
 import { collectWallPhotos, WALL_MAX_TILES } from "@/lib/picture-wall";
+import { useUISettingKey } from "@/hooks/useUISettings";
+import { R18Blur } from "@/components/r18/R18Blur";
 import type { Entry, Feed } from "@/types/api";
 
 /** three.js 只在开这一档时加载 */
@@ -36,6 +38,11 @@ function WallSpinner() {
 
 export function PictureWall({ items, className }: PictureWallProps) {
   const { t } = useTranslation();
+  /* 照片墙是 WebGL 图集，无法按单张照片判断/模糊 —— 只要当前这批照片里有
+     任何一张来自 R18 订阅，就把整面墙作为一块模糊（详见交付说明的「待确认」项）。 */
+  const r18Protection = useUISettingKey("r18Protection");
+  const hasR18 =
+    r18Protection && items.some(({ feed }) => feed?.isR18 === true);
 
   const photos = useMemo(() => {
     const urls: string[] = [];
@@ -57,6 +64,7 @@ export function PictureWall({ items, className }: PictureWallProps) {
       data-picture-wall-max={WALL_MAX_TILES}
       className={className ?? "h-full w-full"}
     >
+      <R18Blur active={hasR18} fill className="h-full w-full">
       {photos.length === 0 ? (
         <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-black text-white/40">
           <ImageOff className="size-16" strokeWidth={1.5} />
@@ -73,6 +81,7 @@ export function PictureWall({ items, className }: PictureWallProps) {
           />
         </Suspense>
       )}
+      </R18Blur>
     </div>
   );
 }

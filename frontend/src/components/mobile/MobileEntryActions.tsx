@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { useMarkAsRead, useMarkAsStarred } from "@/hooks/useEntries";
 import { useFeeds } from "@/hooks/useFeeds";
+import { useIsR18 } from "@/hooks/useIsR18";
 import { useFeedMenuActions } from "@/hooks/useFeedMenuActions";
 import { useUnmuteEntry, useCreateFilterException } from "@/hooks/useFilters";
 import { useUISettingKey } from "@/hooks/useUISettings";
@@ -70,6 +71,8 @@ export function MobileEntryActions({
   const [submenu, setSubmenu] = useState<FeedSubmenu>(null);
 
   const feed = entry ? feeds.find((item) => item.id === entry.feedId) : undefined;
+  /* R18 保护：长按弹出的操作面板标题会泄露被模糊条目的标题 —— 命中 R18 时用中性标签替代 */
+  const r18 = useIsR18(entry?.feedId);
   const readAction = entry ? readToggleAction(!entry.read) : null;
   const siteUrl = useMemo(
     () =>
@@ -123,7 +126,9 @@ export function MobileEntryActions({
       ? t("actions.move_to_folder")
       : submenu === "type"
         ? t("actions.change_type")
-        : entry.title || t("entry.untitled");
+        : r18
+          ? t("entry.r18_badge")
+          : entry.title || t("entry.untitled");
 
   return (
     <MobileActionSheet

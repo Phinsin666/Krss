@@ -9,6 +9,8 @@ import {
 } from "@/components/ui/context-menu";
 import { useFeedMenuActions } from "@/hooks/useFeedMenuActions";
 import { useUISettingKey } from "@/hooks/useUISettings";
+import { useIsR18 } from "@/hooks/useIsR18";
+import { R18Blur } from "@/components/r18/R18Blur";
 import { getEntryImages } from "@/lib/extract-images";
 import { formatRelativeTime } from "@/lib/date-utils";
 import { cn } from "@/lib/utils";
@@ -52,6 +54,7 @@ export function ArticleRowsListRow({
   const { t } = useTranslation();
   const unreadStyle = useUISettingKey("unreadStyle");
   const feedMenu = useFeedMenuActions();
+  const r18 = useIsR18(entry.feedId);
   const feedMenuFolders = useMemo(
     () =>
       feed
@@ -87,6 +90,7 @@ export function ArticleRowsListRow({
         >
       <RowQuickActions entry={entry} className="self-center" />
       <UnreadIndicator unread={isUnread} count={feedUnreadCount} className="shrink-0">
+      <R18Blur active={r18} showBadge={false}>
       <div className="relative size-16 shrink-0 overflow-hidden rounded-md bg-muted">
         {thumbnail ? (
           <AuthedImage
@@ -102,11 +106,14 @@ export function ArticleRowsListRow({
           </div>
         )}
       </div>
+      </R18Blur>
       </UnreadIndicator>
       <div className="flex min-w-0 flex-1 flex-col justify-center gap-1">
+        <R18Blur active={r18}>
         <div className="line-clamp-2 text-sm font-medium leading-snug text-foreground">
           {entry.title || entry.url || ""}
         </div>
+        </R18Blur>
         <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
           {feed && (
             <FeedAvatar

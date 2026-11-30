@@ -8,6 +8,8 @@ import {
 import { useFeedMenuActions } from "@/hooks/useFeedMenuActions";
 import { useMobileLongPress } from "@/hooks/useMobileLongPress";
 import { useUISettingKey } from "@/hooks/useUISettings";
+import { useIsR18 } from "@/hooks/useIsR18";
+import { R18Blur } from "@/components/r18/R18Blur";
 import { formatRelativeTime } from "@/lib/date-utils";
 import { cn } from "@/lib/utils";
 import type { Entry, Feed } from "@/types/api";
@@ -64,6 +66,7 @@ export function ArticlePlainListRow({
   const articleMobileFullTitle = useUISettingKey("articleMobileFullTitle");
   const comfortable = articleListRowHeight === "comfortable";
   const feedMenu = useFeedMenuActions();
+  const r18 = useIsR18(entry.feedId);
   const feedMenuFolders = useMemo(
     () =>
       feed
@@ -123,6 +126,7 @@ export function ArticlePlainListRow({
             )}
           </UnreadIndicator>
           <div className="min-w-0 flex-1">
+            <R18Blur active={r18}>
             <span
               className={cn(
                 "block text-foreground",
@@ -141,6 +145,7 @@ export function ArticlePlainListRow({
                 {meta}
               </span>
             )}
+            </R18Blur>
           </div>
           {meta && (
             <span

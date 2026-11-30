@@ -106,6 +106,8 @@
     "auto_readability_description": "Automatically switch to reader mode when viewing articles",
     "mark_read_on_scroll": "Mark read on scroll",
     "mark_read_on_scroll_description": "Mark entries as read after they scroll past the top of the list; individual views can override this in Appearance → Per-view settings",
+    "r18_protection": "R18 Protection",
+    "r18_protection_description": "When on, entries from feeds marked as R18 are blurred as a whole card in lists and previews; opening an entry shows the article and full-size images clearly.",
     "fallback_ua": "Fallback User-Agent",
     "fallback_ua_description": "Leave empty to disable",
     "fallback_ua_placeholder": "e.g. Mozilla/5.0 (Windows NT 10.0; Win64; x64) ...",
@@ -319,9 +321,13 @@
     "view_preview_hint": "Real entries",
     "view_preview_empty": "No entries to preview yet",
     "view_preview_no_image": "No images in the first few entries — this feed may be empty in the pictures view",
-    "auto_grouped": "Grouped by site domain into “{{name}}” ({{count}} feeds)"
+    "auto_grouped": "Grouped by site domain into “{{name}}” ({{count}} feeds)",
+    "r18_content": "R18 content",
+    "r18_content_description": "This feed's entries are blurred as a whole card in lists and previews; only opening one shows it clearly"
   },
   "entry": {
+    "r18_badge": "R18",
+    "r18_hint": "Click to view",
     "toc": "Contents",
     "toc_sections": "sections",
     "previous": "Previous",
@@ -936,6 +942,8 @@
     "reader_mode": "Article view",
     "reader_mode_on": "Reader",
     "reader_mode_off": "Original",
+    "r18_content": "R18 content",
+    "r18_content_description": "When on, this feed's entries are blurred as a whole card in lists and previews, and become clear only when opened",
     "filter_all": "All",
     "filter_custom": "Customized {{count}}",
     "filter_plain": "Plain",

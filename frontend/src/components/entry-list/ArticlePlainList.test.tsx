@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ArticlePlainListRow } from "./ArticlePlainList";
 import type { Entry, Feed } from "@/types/api";
 
+vi.mock("@/hooks/useIsR18", () => ({ useIsR18: () => false }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));

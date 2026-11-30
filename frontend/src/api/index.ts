@@ -476,6 +476,7 @@ export async function createFeed(payload: {
   folderId?: string;
   title?: string;
   type?: ContentType;
+  isR18?: boolean;
 }): Promise<Feed> {
   return request<Feed>("/api/feeds", {
     method: "POST",
@@ -523,6 +524,7 @@ export async function updateFeedAI(
     autoTranslate?: boolean | null;
     autoSummary?: boolean | null;
     readerMode?: boolean | null;
+    isR18?: boolean | null;
   },
 ): Promise<Feed> {
   return request<Feed>(`/api/feeds/${id}/ai`, {

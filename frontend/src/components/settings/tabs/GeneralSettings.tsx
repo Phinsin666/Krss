@@ -4,7 +4,7 @@ import { useSettingsDirty } from "@/stores/settings-dirty-store";
 import { useQueryClient } from "@tanstack/react-query";
 import { updateGeneralSettings } from "@/api";
 import { cn } from "@/lib/utils";
-import { BookOpenText, Languages, ScrollText, Wrench } from "lucide-react";
+import { BookOpenText, Languages, ScrollText, ShieldAlert, Wrench } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
@@ -57,6 +57,8 @@ export function GeneralSettings() {
   } = useScrollReadSetting();
   /** 20-3：滚过的条目先别消失（默认开，见 useScrollMarkRead 的 deferRemoval） */
   const scrollReadDeferRemoval = useUISettingKey("scrollReadDeferRemoval");
+  /** R18 保护（默认开）：开启后 R18 订阅条目在列表/预览里整卡模糊，详情清晰 */
+  const r18Protection = useUISettingKey("r18Protection");
 
   /**
    * 12-7：本页只有「后备 UA」是要点保存的（其余开关是即时写入），
@@ -246,6 +248,24 @@ export function GeneralSettings() {
             />
           </SettingRow>
         </div>
+      </SectionCard>
+
+      {/* R18 保护：开启后属于 R18 订阅的条目在列表/预览里整卡模糊，详情与灯箱仍清晰 */}
+      <SectionCard
+        icon={<ShieldAlert className="size-4" strokeWidth={1.75} />}
+        title={t("settings.r18_protection")}
+        description={t("settings.r18_protection_description")}
+        action={
+          <Switch
+            className="shrink-0"
+            checked={r18Protection}
+            onCheckedChange={(checked) =>
+              setUISetting("r18Protection", checked)
+            }
+          />
+        }
+      >
+        {null}
       </SectionCard>
 
       {/* 正文视频：白名单 / 未知站点点击加载；直接视频文件无需配置 */}
