@@ -74,6 +74,9 @@
     var clearBtn = make("button", "kc-settings-clear", "清除");
     clearBtn.type = "button";
     var feedback = make("span", "kc-settings-feedback", "");
+    var qrBtn = make("button", "kc-settings-qr", "扫码登录");
+    qrBtn.type = "button";
+    actions.appendChild(qrBtn);
     actions.appendChild(save);
     actions.appendChild(clearBtn);
     actions.appendChild(feedback);
@@ -108,6 +111,85 @@
     clearBtn.addEventListener("click", function () {
       persist("", "已清除");
     });
+    qrBtn.addEventListener("click", function () {
+      openQrLogin(persist);
+    });
+  }
+
+  // 扫码登录：二维码与轮询都由宿主代劳（插件 iframe 不能联网），插件只负责展示。
+  function openQrLogin(onLoggedIn) {
+    if (!krss || !krss.biliLogin) {
+      window.alert("当前环境不支持扫码登录");
+      return;
+    }
+    var overlay = make("div", "kc-qr-overlay");
+    var modal = make("div", "kc-qr-modal");
+    var title = make("div", "kc-qr-title", "扫码登录 B 站");
+    var hint = make(
+      "p",
+      "kc-qr-hint",
+      "用另一台设备扫码，或截图后用 B 站 App 从相册识别；成功后会自动保存登录 Cookie。"
+    );
+    var img = make("img", "kc-qr-img");
+    img.alt = "B 站登录二维码";
+    var status = make("p", "kc-qr-status", "二维码生成中…");
+    var close = make("button", "kc-qr-close", "关闭");
+    close.type = "button";
+    modal.appendChild(title);
+    modal.appendChild(hint);
+    modal.appendChild(img);
+    modal.appendChild(status);
+    modal.appendChild(close);
+    overlay.appendChild(modal);
+    document.body.appendChild(overlay);
+
+    var timer = null;
+    var stopped = false;
+    function stop() {
+      stopped = true;
+      if (timer) {
+        window.clearInterval(timer);
+        timer = null;
+      }
+    }
+    function dismiss() {
+      stop();
+      if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+    }
+    close.addEventListener("click", dismiss);
+
+    krss.biliLogin
+      .start()
+      .then(function (qr) {
+        if (stopped) return;
+        if (!qr || !qr.image) throw new Error("empty qr");
+        img.src = qr.image;
+        status.textContent = "等待扫码…";
+        timer = window.setInterval(function () {
+          krss.biliLogin
+            .poll(qr.qrcodeKey)
+            .then(function (res) {
+              if (stopped) return;
+              if (res.status === "scanned") {
+                status.textContent = "已扫码，请在手机上确认";
+              } else if (res.status === "expired") {
+                status.textContent = "二维码已过期，请关闭后重试";
+                stop();
+              } else if (res.status === "success") {
+                status.textContent = "登录成功，正在保存…";
+                stop();
+                onLoggedIn(res.cookie || "", "已保存登录 Cookie");
+                dismiss();
+              }
+            })
+            .catch(function () {
+              status.textContent = "状态查询失败，请重试";
+            });
+        }, 1500);
+      })
+      .catch(function () {
+        status.textContent = "二维码生成失败，请稍后重试";
+      });
   }
 
   function applyTheme(theme) {

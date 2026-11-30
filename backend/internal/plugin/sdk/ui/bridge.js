@@ -16,12 +16,14 @@
  *               plugin:ui.confirm                 {id, title, body}
  *               plugin:navigate                   {viewId|entryId}
  *               plugin:net.get                    {id, url, method?, headers?, body?}
+ *               plugin:bili.login.start|poll      {id, key?}
  *   宿主 → 插件  host:init                         {version, pluginId, permissions, locale, theme, entry?, view?}
  *               host:data.result                  {id, value?, error?}
  *               host:entries.result               {id, entry?, error?}
  *               host:confirm.result               {id, confirmed, error?}
  *               host:settings.result              {id, values?, error?}
  *               host:net.result                   {id, status?, headers?, body?, error?}
+ *               host:bili.login.result            {id, result?, error?}
  *               host:export.result                {id, error?}
  *               host:event                        {…}（selection 等主动事件，v1 尚未发出）
  *
@@ -107,6 +109,11 @@
       waiter.resolve(payload.values || {});
       return;
     }
+    if (type === "host:bili.login.result") {
+      // B 站扫码登录：{url, qrcodeKey, image} 或 {status, cookie?, message?}
+      waiter.resolve(payload.result || {});
+      return;
+    }
     if (type === "host:net.result") {
       // 代抓回执：{status, headers, body}（错误已在上面按 payload.error reject 掉）。
       waiter.resolve({
@@ -159,6 +166,10 @@
     return request("plugin:settings." + action, payload);
   }
 
+  function biliLoginRequest(action, payload) {
+    return request("plugin:bili.login." + action, payload || {});
+  }
+
   function requireText(name, value) {
     var text = value === undefined || value === null ? "" : String(value);
     if (!text) throw new Error(name + " 不能为空");
@@ -204,6 +215,16 @@
           key: requireText("key", key),
           value: typeof value === "string" ? value : JSON.stringify(value)
         });
+      }
+    },
+
+    /** B 站扫码登录：宿主代调扫码接口，插件只显示二维码与轮询状态。需 network 权限 */
+    biliLogin: {
+      start: function () {
+        return biliLoginRequest("start", {});
+      },
+      poll: function (key) {
+        return biliLoginRequest("poll", { key: requireText("key", key) });
       }
     },
 

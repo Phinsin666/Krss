@@ -72,7 +72,7 @@ export function PluginPanel({ surface, entry }: PluginPanelProps) {
           className="mt-6 rounded-xl border border-border/60 bg-card/50 p-4"
         >
           {/* 标题由插件面板自己渲染（如「评论 · 242,569」），宿主不再重复画一层 */}
-          <div className="h-[480px] w-full overflow-hidden rounded-lg">
+          <div className="h-[70vh] max-h-[640px] min-h-[360px] w-full overflow-hidden rounded-lg sm:h-[480px] sm:max-h-none sm:min-h-0">
             <SandboxFrame
               pluginId={it.plugin}
               page={it.page}

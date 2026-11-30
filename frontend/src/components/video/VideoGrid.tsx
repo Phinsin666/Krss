@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { EntryListHeader } from "@/components/entry-list/EntryListHeader";
 import { MobileDocumentHeader } from "@/components/layout/MobileDocumentHeader";
 import { useEntryListScrollSurface } from "@/components/entry-list/scroll-surface";
+import { useViewRefresh } from "@/hooks/useViewRefresh";
 import { VideoIcon } from "@/components/ui/icons";
 import { VideoCard } from "./VideoCard";
 import type { ContentType, Entry, Feed } from "@/types/api";
@@ -71,6 +72,8 @@ export function VideoGrid({
 
   const { data: feeds = [] } = useFeeds();
   const { data: folders = [] } = useFolders();
+  const { onRefresh, isRefreshing, refreshTotal, refreshCompleted } =
+    useViewRefresh(selection, contentType);
   const { data: unreadCounts } = useUnreadCounts();
   const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading } =
     useEntriesInfinite({ ...params, unreadOnly });
@@ -162,6 +165,10 @@ export function VideoGrid({
           onToggleUnreadOnly={onToggleUnreadOnly}
           onMarkAllRead={onMarkAllRead}
           scrollToTopScope="video"
+          onRefresh={onRefresh}
+          isRefreshing={isRefreshing}
+          refreshTotal={refreshTotal}
+          refreshCompleted={refreshCompleted}
           isMobile={isMobile}
           onMenuClick={onMenuClick}
           isTablet={isTablet}

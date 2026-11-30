@@ -11,10 +11,11 @@
  *   host→plugin  host:entries.result  {id, entry?, error?}
  *   host→plugin  host:confirm.result  {id, confirmed}
  *   host→plugin  host:net.result      {id, status?, headers?, body?, error?}
+ *   host→plugin  host:bili.login.result {id, result?, error?}
  *   host→plugin  host:export.result   {id, error}（v1 不做导出）
  *   plugin→host  plugin:ready | plugin:data.get|set|list|remove | plugin:settings.get|set
  *                | plugin:entries.get | plugin:ui.toast | plugin:ui.confirm | plugin:navigate
- *                | plugin:net.get | plugin:export
+ *                | plugin:net.get | plugin:bili.login.start|poll | plugin:export
  *
  * 三条硬规矩：
  *   1. **只认自己那个 iframe**：`event.source === frameWindow`，否则整条丢掉（连回执都不发 ——
@@ -28,11 +29,13 @@ import { getEntry } from "@/api";
 import { showToast } from "@/stores/toast-store";
 import type { Entry } from "@/types/api";
 import {
+  createBilibiliLoginQRCode,
   deletePluginData,
   fetchPluginData,
   fetchPluginNet,
   fetchPluginSettings,
   listPluginData,
+  pollBilibiliLoginStatus,
   putPluginData,
   savePluginSettings,
 } from "./api";
@@ -516,6 +519,43 @@ export function createPluginBridge(options: PluginBridgeOptions): PluginBridge {
     }
   }
 
+  /**
+   * B 站网页扫码登录（评论面板里也能直接登录）。
+   *
+   * 插件 iframe 拿不到宿主 API，也生成不了二维码；由宿主代它调现有扫码接口，
+   * 把 `{url, qrcodeKey, image(data URL)}` 与轮询结果原样回给插件。
+   * 只认 `network` 权限（与评论代抓同一档），没有就不打接口。
+   */
+  async function handleBiliLogin(
+    action: "start" | "poll",
+    payload: Record<string, unknown>,
+    id: string,
+  ): Promise<void> {
+    if (!can("network")) {
+      post("host:bili.login.result", {
+        id,
+        error: "permission denied: network",
+      });
+      return;
+    }
+    try {
+      const outcome =
+        action === "start"
+          ? await withTimeout(createBilibiliLoginQRCode(), timeoutMs)
+          : await withTimeout(
+              pollBilibiliLoginStatus(str(payload.key)),
+              timeoutMs,
+            );
+      if (!outcome.ok) {
+        post("host:bili.login.result", { id, error: outcome.error });
+        return;
+      }
+      post("host:bili.login.result", { id, result: outcome.value });
+    } catch (error) {
+      post("host:bili.login.result", { id, error: errorMessage(error) });
+    }
+  }
+
   function handleMessage(event: MessageEvent): void {
     const frame = frameWindow();
     // ① 只认自己那个 iframe：别的窗口（含宿主自己的 top）发来的 plugin:* 是想冒充插件
@@ -557,6 +597,12 @@ export function createPluginBridge(options: PluginBridgeOptions): PluginBridge {
         return;
       case "plugin:net.get":
         void handleNet(payload, id);
+        return;
+      case "plugin:bili.login.start":
+        void handleBiliLogin("start", payload, id);
+        return;
+      case "plugin:bili.login.poll":
+        void handleBiliLogin("poll", payload, id);
         return;
       case "plugin:ui.toast":
         toast(str(payload.message));

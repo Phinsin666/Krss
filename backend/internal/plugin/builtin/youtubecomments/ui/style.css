@@ -33,6 +33,9 @@ body {
 .kc-root {
   height: 100%;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   padding: 14px 16px 18px;
 }
 
