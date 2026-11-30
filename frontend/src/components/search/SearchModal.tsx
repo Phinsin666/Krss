@@ -4,6 +4,8 @@ import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { searchEntries } from "@/api";
 import { useFeeds } from "@/hooks/useFeeds";
+import { useUISettingKey } from "@/hooks/useUISettings";
+import { R18Blur } from "@/components/r18/R18Blur";
 import { useFolders } from "@/hooks/useFolders";
 import { useCategoryActions } from "@/hooks/useCategoryState";
 import { useMarkAsRead } from "@/hooks/useEntries";
@@ -37,6 +39,7 @@ export function SearchModal({ open, onOpenChange }: SearchModalProps) {
   const isMobile = useIsMobile();
   const { selectEntry, selectFeed } = useSelection();
   const { data: feeds } = useFeeds();
+  const r18Protection = useUISettingKey("r18Protection");
   const { data: folders } = useFolders();
   const { mutate: markAsRead } = useMarkAsRead();
 
@@ -45,12 +48,16 @@ export function SearchModal({ open, onOpenChange }: SearchModalProps) {
    * 订阅卡片已经有本地列表（NextFlux 也是本地过滤名称/地址），顺手建个查表。
    */
   const feedById = useMemo(() => {
-    const map = new Map<string, { title: string; iconPath?: string; folderId?: string }>();
+    const map = new Map<
+      string,
+      { title: string; iconPath?: string; folderId?: string; isR18: boolean }
+    >();
     for (const feed of feeds ?? []) {
       map.set(feed.id, {
         title: feed.title,
         iconPath: feed.iconPath,
         folderId: feed.folderId,
+        isR18: feed.isR18 === true,
       });
     }
     return map;
@@ -264,9 +271,17 @@ export function SearchModal({ open, onOpenChange }: SearchModalProps) {
                         size={20}
                         rounded="circle"
                       />
+                      <R18Blur
+                        active={
+                          r18Protection &&
+                          feedById.get(entry.feedId)?.isR18 === true
+                        }
+                        className="min-w-0 flex-1 truncate"
+                      >
                       <span className="min-w-0 flex-1 truncate">
                         {entry.title || entry.url || entry.id}
                       </span>
+                      </R18Blur>
                       {/* 来源名标签：条目只带 feedId，命中后要能一眼看出「来自哪个订阅」 */}
                       {feedById.get(entry.feedId)?.title ? (
                         <span className="shrink-0 rounded-[4px] border border-border/60 bg-secondary/40 px-1.5 py-px text-[11px] font-medium leading-4 text-muted-foreground">

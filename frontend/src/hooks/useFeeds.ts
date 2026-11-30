@@ -88,11 +88,13 @@ export function useUpdateFeedAI() {
       autoTranslate?: boolean | null;
       autoSummary?: boolean | null;
       readerMode?: boolean | null;
+      isR18?: boolean | null;
     }) =>
       updateFeedAI(payload.id, {
         autoTranslate: payload.autoTranslate,
         autoSummary: payload.autoSummary,
         readerMode: payload.readerMode,
+        isR18: payload.isR18,
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["feeds"] });

@@ -29,6 +29,8 @@ export interface Feed {
   autoSummary?: boolean | null;
   /** 正文打开方式：true=阅读模式 false=原文 空=跟随全局（订阅级覆盖） */
   readerMode?: boolean | null;
+  /** R18 内容标记：该订阅的条目在列表/预览里会被整卡模糊（详情仍清晰） */
+  isR18?: boolean;
   /** 代理覆盖（14 批）：inherit = 跟随文件夹链 → 全局 / proxy = 走代理 / direct = 直连 */
   proxyMode?: ProxyMode;
   /** 订阅单独指定的一套代理（密码是掩码）；缺省 = 用全局那套 */

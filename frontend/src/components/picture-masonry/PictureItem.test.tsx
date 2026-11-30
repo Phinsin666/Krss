@@ -10,6 +10,7 @@ const setDimension = vi.hoisted(() =>
 );
 const markFailed = vi.hoisted(() => vi.fn());
 
+vi.mock("@/hooks/useIsR18", () => ({ useIsR18: () => false }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));

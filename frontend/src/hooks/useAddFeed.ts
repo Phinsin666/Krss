@@ -21,6 +21,8 @@ export interface SubscribeOptions {
   folderName?: string;
   title?: string;
   targetFolderType?: ContentType;
+  /** R18 内容：订阅后该源条目在列表/预览里整卡模糊 */
+  isR18?: boolean;
 }
 
 interface UseAddFeedReturn {
@@ -199,6 +201,7 @@ export function useAddFeed(
           folderId,
           title: options.title,
           type: feedType,
+          isR18: options.isR18,
         });
         await queryClient.invalidateQueries({ queryKey: ["feeds"] });
         await queryClient.invalidateQueries({ queryKey: ["entries"] });

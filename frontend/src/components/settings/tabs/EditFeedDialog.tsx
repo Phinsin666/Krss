@@ -11,6 +11,7 @@ import { useUpdateFeed, useUpdateFeedAI } from "@/hooks/useFeeds";
 import { copyToClipboard } from "@/stores/toast-store";
 import { useUpdateFeedProxy, useProxySources } from "@/hooks/useProxySources";
 import { TriStateControl } from "@/components/ui/tri-state-control";
+import { Switch } from "@/components/ui/switch";
 import { ProxyEffectiveLine } from "@/components/settings/ProxyEffectiveLine";
 import {
   GroupLabel,
@@ -71,6 +72,8 @@ export function EditFeedDialog({
   const [autoTranslate, setAutoTranslate] = useState<boolean | null>(null);
   const [autoSummary, setAutoSummary] = useState<boolean | null>(null);
   const [readerMode, setReaderMode] = useState<boolean | null>(null);
+  // R18 内容标记：该订阅条目在列表/预览里整卡模糊（详情仍清晰）
+  const [r18, setR18] = useState(false);
   // 14 批：代理覆盖（三态）+ 保存后回显的实际生效结果
   const [proxyMode, setProxyMode] = useState<ProxyMode>("inherit");
   const [effective, setEffective] = useState<ProxyEffective | null>(null);
@@ -96,6 +99,7 @@ export function EditFeedDialog({
       setAutoTranslate(feed.autoTranslate ?? null);
       setAutoSummary(feed.autoSummary ?? null);
       setReaderMode(feed.readerMode ?? null);
+      setR18(feed.isR18 ?? false);
       setProxyMode(feed.proxyMode ?? "inherit");
       setEffective(null);
       setError(null);
@@ -176,6 +180,7 @@ export function EditFeedDialog({
         autoTranslate,
         autoSummary,
         readerMode,
+        isR18: r18,
       });
       // 代理覆盖：只发 mode（config 不动 —— 「单独指定哪套」在设置→网络的「按来源覆盖」里管）
       const proxyResult = await updateFeedProxy.mutateAsync({
@@ -498,6 +503,13 @@ export function EditFeedDialog({
                   onLabel={t("feeds.reader_mode_on")}
                   offLabel={t("feeds.reader_mode_off")}
                 />
+              </SettingRow>
+              {/* R18 内容：开启后该订阅的条目在列表/预览里整卡模糊，点开详情才清晰 */}
+              <SettingRow
+                label={t("feeds.r18_content")}
+                hint={t("feeds.r18_content_description")}
+              >
+                <Switch checked={r18} onCheckedChange={setR18} />
               </SettingRow>
               {/* 代理（14 批）：跟随上级（文件夹链 → 全局）/ 走代理 / 直连；下面直接显示这一条实际会怎么走 */}
               <SettingRow label={t("proxy.override_label")}>

@@ -13,6 +13,7 @@ import { useTranslation } from "react-i18next";
 import { ImageOff } from "lucide-react";
 import { getEntryImages } from "@/lib/extract-images";
 import { collectWallPhotos, WALL_MAX_TILES } from "@/lib/picture-wall";
+import { useUISettingKey } from "@/hooks/useUISettings";
 import type { Entry, Feed } from "@/types/api";
 
 /** three.js 只在开这一档时加载 */
@@ -36,16 +37,25 @@ function WallSpinner() {
 
 export function PictureWall({ items, className }: PictureWallProps) {
   const { t } = useTranslation();
+  /* 照片墙是 WebGL 图集，单张照片无法各挂一层模糊 —— 为避免把同墙里非 R18 的
+     照片一起糊掉，这里改为「把 R18 订阅的照片整批剔除、不进图集」，既不会泄露
+     R18，也不会误伤普通照片。被剔除的数量用于空墙时的提示文案。 */
+  const r18Protection = useUISettingKey("r18Protection");
 
-  const photos = useMemo(() => {
+  const { photos, hiddenCount } = useMemo(() => {
     const urls: string[] = [];
-    for (const { entry } of items) {
+    let hidden = 0;
+    for (const { entry, feed } of items) {
+      if (r18Protection && feed?.isR18) {
+        hidden += 1;
+        continue;
+      }
       urls.push(
         ...getEntryImages(entry.thumbnailUrl, entry.content, entry.url ?? undefined),
       );
     }
-    return collectWallPhotos(urls);
-  }, [items]);
+    return { photos: collectWallPhotos(urls), hiddenCount: hidden };
+  }, [items, r18Protection]);
 
   /* 照片集变了就重挂载画廊（图集要整块重做；见 art-gallery.tsx 的 ready 注释） */
   const sceneKey = useMemo(() => photos.join("|"), [photos]);
@@ -60,7 +70,11 @@ export function PictureWall({ items, className }: PictureWallProps) {
       {photos.length === 0 ? (
         <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-black text-white/40">
           <ImageOff className="size-16" strokeWidth={1.5} />
-          <p className="text-sm">{t("appearance_view.picture_wall_empty")}</p>
+          <p className="text-sm">
+            {hiddenCount > 0
+              ? t("appearance_view.picture_wall_r18_hidden")
+              : t("appearance_view.picture_wall_empty")}
+          </p>
         </div>
       ) : (
         <Suspense fallback={<WallSpinner />}>

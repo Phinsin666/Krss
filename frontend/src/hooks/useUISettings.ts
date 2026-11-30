@@ -172,6 +172,13 @@ interface UISettings {
   entryColWidth: number;
   sidebarVisible: boolean;
   /**
+   * R18 保护（跨设备同步的全局开关，默认开）：
+   * 开启时，属于 R18 订阅的条目在【所有列表视图 + 悬停/长按预览】里整卡模糊
+   * （缩略图/标题/摘要都看不清），点开详情正文与图片灯箱仍然清晰。
+   * 关闭时一律不模糊。判定见 `hooks/useIsR18.ts`。
+   */
+  r18Protection: boolean;
+  /**
    * 图片视图的排布（28-7 收敛为两档；31-1 增「照片墙」一档）：
    *  - grid = 网格（合并了原先的「瀑布流」与「网格」，具体样式看 gridStyle）
    *  - hover = 悬停大图
@@ -848,6 +855,8 @@ export const defaultUISettings: UISettings = {
   },
   // 正文工具栏：默认七项全可见，顺序 = 现有渲染顺序
   entryToolbar: defaultEntryToolbar(),
+  // R18 保护：默认开启（跨设备同步，不进 DEVICE_SCOPED_UI_KEYS）
+  r18Protection: true,
 };
 
 /**

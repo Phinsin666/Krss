@@ -40,6 +40,7 @@ vi.mock("@/lib/image-dimensions-db", () => ({
   saveDimension: vi.fn(() => Promise.resolve()),
 }));
 
+vi.mock("@/hooks/useIsR18", () => ({ useIsR18: () => false }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, options?: Record<string, unknown>) => {

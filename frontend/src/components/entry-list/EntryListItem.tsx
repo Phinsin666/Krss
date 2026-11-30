@@ -30,6 +30,8 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { useUISettingKey } from "@/hooks/useUISettings";
+import { useIsR18 } from "@/hooks/useIsR18";
+import { R18Blur } from "@/components/r18/R18Blur";
 import {
   UnreadIndicator,
   unreadRowClass,
@@ -681,6 +683,7 @@ export const EntryListItemBase = forwardRef<HTMLDivElement, EntryListItemProps>(
     const isLargeImage = cardImageSize === "large";
     const showThumbnail =
       cardImageSize !== "none" && Boolean(thumbnail) && !imageError;
+    const r18 = useIsR18(entry.feedId);
 
     // ── 社交媒体视图（对齐 Folo 的 SocialMediaItem）──────────────────────
     // 头像在左、作者行在右；正文纯文字（图片抽到下面的缩略图行）；
@@ -813,6 +816,7 @@ export const EntryListItemBase = forwardRef<HTMLDivElement, EntryListItemProps>(
               </UnreadIndicator>
 
               <div className="ml-2 min-w-0 flex-1">
+                <R18Blur active={r18}>
                 {/* 作者行：源名 · @handle · 时间（Folo 这里 select-none，拖选只作用于正文） */}
                 <div className="flex select-none flex-wrap items-center gap-x-1 leading-6">
                   <span
@@ -1100,6 +1104,7 @@ export const EntryListItemBase = forwardRef<HTMLDivElement, EntryListItemProps>(
                     </span>
                   )}
                 </div>
+                </R18Blur>
               </div>
             </div>
           </ContextMenuTrigger>
@@ -1229,6 +1234,7 @@ export const EntryListItemBase = forwardRef<HTMLDivElement, EntryListItemProps>(
 
             {/* 24-7：第二行标题摘要 + 右侧缩略图（固定 76×76、object-cover、
                 相对标题摘要块垂直居中 —— 不等高，避免压扁/裁切） */}
+            <R18Blur active={r18}>
             <div
               className={cn(
                 isLargeImage ? "mt-3 flex flex-col gap-3" : "mt-1.5 flex items-center gap-3",
@@ -1331,6 +1337,7 @@ export const EntryListItemBase = forwardRef<HTMLDivElement, EntryListItemProps>(
               </div>
             )}
             </div>
+            </R18Blur>
 
           </div>
         </ContextMenuTrigger>

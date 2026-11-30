@@ -17,6 +17,7 @@ import { resetDeferredRemovals } from "./deferred-removal";
  * `data-preview-visible="false"` 藏起；换条目只换 entry，DOM 节点不变。
  */
 
+vi.mock("@/hooks/useIsR18", () => ({ useIsR18: () => false }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string) => key,

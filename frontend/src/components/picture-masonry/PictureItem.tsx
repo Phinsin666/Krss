@@ -2,6 +2,8 @@ import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Play } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useIsR18 } from "@/hooks/useIsR18";
+import { R18Blur } from "@/components/r18/R18Blur";
 import { apiUrl } from "@/lib/server-url";
 import { useAuthedImageUrl } from "@/lib/use-authed-image";
 import { getEntryImages } from "@/lib/extract-images";
@@ -64,6 +66,7 @@ export const PictureItem = memo(function PictureItem({
   const showIcon = feed?.iconPath && !iconError;
   /* 52-4：底部来源行的图标 + 源名可点（行为与文章卡片同一份） */
   const { sourceProps } = useEntrySourceJump(feed, onSelectFeedFromEntry);
+  const r18 = useIsR18(entry.feedId);
 
   /**
    * 缓存命中的图片不会再触发 onLoad（浏览器直接给 complete=true），
@@ -119,6 +122,7 @@ export const PictureItem = memo(function PictureItem({
         className="cursor-pointer overflow-hidden bg-card shadow-sm transition-shadow hover:shadow-md"
         onClick={handleClick}
       >
+        <R18Blur active={r18}>
         {/* Image container with aspect ratio */}
         <div
           className="relative overflow-hidden bg-secondary"
@@ -193,6 +197,7 @@ export const PictureItem = memo(function PictureItem({
             </>
           )}
         </div>
+        </R18Blur>
       </div>
     </div>
   );
