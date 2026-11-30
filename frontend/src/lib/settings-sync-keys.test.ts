@@ -10,7 +10,7 @@ import { spyOnStorageWrites } from "@/test/storage-write-spy";
  *
  * 这里守的是另一头：链路上任何一环漏接（比如 `setUISetting` 忘了调 `markUiSettingsChanged`），
  * `changedKeys` 就会是空的，本机新改的值推不上去 —— 那时下面的断言会挂。
- *   setUISetting → markUiSettingsChanged → flushSettings → takeChangedUiKeys
+ *   setUISetting → markUiSettingsChanged → flushSettings → snapshotChangedUiKeys
  *                → buildSettingsPayload → mergeUiPackage
  */
 type UISettingsModule = typeof import("@/hooks/useUISettings");

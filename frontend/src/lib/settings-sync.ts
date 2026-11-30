@@ -199,22 +199,25 @@ async function flushSettings(): Promise<void> {
   try {
     // 写前先取：另一台设备的尺寸档、以及别的组的最新值都在这一份里
     const remote = await getUISettings();
-    const remoteSharedEmpty =
-      !remote?.ui || Object.keys(remote.ui.shared ?? {}).length === 0;
     const payload = buildSettingsPayload(
       remote,
       collectLocalValues(),
       sending,
       sentUiKeys,
     );
-    if (Object.keys(payload).length === 0) return;
+    if (Object.keys(payload).length === 0) {
+      // 没有任何可推的值（理论上不该发生）：把这次排队的组放回去，等下一轮再试，
+      // 避免「脏标记还在、changedGroups 却不含该组」这种永久僵持。
+      for (const key of sending) pending.add(key);
+      return;
+    }
     await putUISettings(payload);
-    // 推成功才清键表：服务端 shared 本来就空时这次整份都是本地基线，全清；
-    // 否则只清这次真正推上去的那几个键（不误伤排队中的新改动）。
-    if (remoteSharedEmpty) clearChangedUiKeys();
-    else if (sentUiKeys.length > 0) clearChangedUiKeys(sentUiKeys);
-    // 这几组这次推上去了，从「待推送组」里移除
-    removeChangedGroups(sending);
+    // 推成功才清键表：只清「这次快照里」的键；推送期间新改的键不在快照里，不会被误清。
+    if (sentUiKeys.length > 0) clearChangedUiKeys(sentUiKeys);
+    // 这几组这次推上去了，从「待推送组」移除；但若推送 await 期间又改了同一组
+    // （新 pending 里还有它，addChangedGroup 早返回没重新登记），必须保留，
+    // 否则 changedGroups 会空、脏标记被误清，下次启动就漏推或退化成「四组全推」覆盖别设备。
+    removeChangedGroups([...sending].filter((key) => !pending.has(key)));
     // 只有「没有新改动在排队」且「所有改动组都已推上去」才算真正对齐、清掉脏标记；
     // 否则留给下一轮 flush 去清（避免刚把新改动的脏标记误清掉，或漏推别的组）。
     if (pending.size === 0 && changedGroups.size === 0) clearDirtyFlag();
@@ -227,14 +230,22 @@ async function flushSettings(): Promise<void> {
 }
 
 /**
- * 启动补推时决定推哪几组：首次迁移（服务端一条都没存过）→ 四组全推（当基线）；
- * 否则只推「本机改过还没推上去」的那几组（changedGroups 来自持久化）—— 避免把别的设备
- * 刚改的主题/语言/侧栏按本地旧缓存覆盖。changedGroups 意外为空则退回全推（宁多推不丢）。
+ * 启动补推时决定推哪几组，并返回真正 seed 进 pending 的组：
+ * - 首次迁移（服务端一条都没存过）→ 四组全推（当基线）；
+ * - 否则只推「本机改过还没推上去」的那几组（changedGroups 来自持久化）；
+ * - changedGroups 意外为空但还有改过的 ui 键 → 只补 ui（组记录丢了、键还在）；
+ * - 两者都空 → 真的没有改动记录（典型：上次启动拉取失败被误标脏）→ 什么都不推，
+ *   交给调用方按「服务端为准」处理，**绝不**退回「四组全推」，否则会用本地旧缓存
+ *   覆盖另一台设备刚改的主题/语言/侧栏。
  */
-function seedPendingForRecovery(seedAll: boolean): void {
-  const keys: SettingsGroupKey[] =
-    seedAll || changedGroups.size === 0 ? ALL_GROUP_KEYS : [...changedGroups];
+function seedPendingForRecovery(seedAll: boolean): SettingsGroupKey[] {
+  let keys: SettingsGroupKey[];
+  if (seedAll) keys = [...ALL_GROUP_KEYS];
+  else if (changedGroups.size > 0) keys = [...changedGroups];
+  else if (changedUiKeys.size > 0) keys = ["ui"];
+  else keys = [];
   for (const key of keys) pending.add(key);
+  return keys;
 }
 
 /**
@@ -249,8 +260,10 @@ export async function initSettingsSync(): Promise<void> {
 
   if (active) {
     if (isDirtyFlag()) {
-      seedPendingForRecovery(false);
-      await flushSettings();
+      const seeded = seedPendingForRecovery(false);
+      if (seeded.length > 0) await flushSettings();
+      // 假脏（无任何改动记录）：直接清掉，避免空推/全推
+      else clearDirtyFlag();
     }
     return;
   }
@@ -258,10 +271,27 @@ export async function initSettingsSync(): Promise<void> {
   try {
     const remote = await getUISettings();
 
-    if (remote.empty || isDirtyFlag()) {
+    if (remote.empty) {
+      // 首次迁移：服务端一条都没存过，把本地这份当基线推上去
       active = true;
-      seedPendingForRecovery(remote.empty);
+      seedPendingForRecovery(true);
       await flushSettings();
+      return;
+    }
+
+    if (isDirtyFlag()) {
+      active = true;
+      const seeded = seedPendingForRecovery(false);
+      if (seeded.length === 0) {
+        // 假脏（典型：上次启动拉取失败被误标脏，其实没有改动记录）→ 以服务端为准，
+        // 不推空、更不推全，避免覆盖别的设备的设置
+        applyRemote(remote);
+        clearDirtyFlag();
+        clearChangedUiKeys();
+        clearChangedGroups();
+      } else {
+        await flushSettings();
+      }
       return;
     }
 
@@ -271,8 +301,9 @@ export async function initSettingsSync(): Promise<void> {
     clearChangedGroups();
     active = true;
   } catch (error) {
-    // 拉不到就维持「未启用」：本地照旧可用，改动进脏标记，下次再试
-    markDirtyFlag();
+    // 拉不到就维持「未启用」：本地照旧可用。只有确实有未推的改动时才标脏，
+    // 否则「网络失败 → 假脏 → 下次成功启动四组全推」会覆盖别的设备的设置。
+    if (changedGroups.size > 0 || changedUiKeys.size > 0) markDirtyFlag();
     notifySettingsSyncFailed(error);
   }
 }

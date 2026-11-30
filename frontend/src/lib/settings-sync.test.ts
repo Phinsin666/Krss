@@ -14,7 +14,7 @@ import type {
   UISettingsTheme,
 } from "@/types/settings";
 import { SETTINGS_SYNC_FAILED_EVENT } from "./settings-saved";
-import { LS_KEYS, readLocalValue } from "./settings-storage";
+import { LS_KEYS, readLocalValue, writeLocalValue } from "./settings-storage";
 import {
   SETTINGS_FLUSH_DEBOUNCE_MS,
   buildSettingsPayload,
@@ -27,6 +27,7 @@ import {
   registerSettingsGroup,
   resetSettingsSyncForTests,
   scheduleSettingsFlush,
+  snapshotChangedGroups,
   type SettingsGroupValues,
 } from "./settings-sync";
 
@@ -336,14 +337,34 @@ describe("initSettingsSync：首次迁移 vs 服务端为准", () => {
     expect(readLocalValue(LS_KEYS.settingsDirty)).toBeNull();
   });
 
-  it("拉不到服务端（网络错）→ 不启用同步、留脏标记、事件可订阅", async () => {
+  it("拉不到服务端（网络错）→ 不启用同步、事件可订阅；无真实改动不标脏（B2）", async () => {
     mockedGetUISettings.mockRejectedValue(new Error("network down"));
     const onFailed = vi.fn();
     window.addEventListener(SETTINGS_SYNC_FAILED_EVENT, onFailed);
 
     await initSettingsSync();
 
+    // 没有真实改动记录 → 不标脏（否则下次启动会把本地旧缓存四组全推、覆盖别设备）
+    expect(readLocalValue(LS_KEYS.settingsDirty)).toBeNull();
+    expect(onFailed).toHaveBeenCalledTimes(1);
+    window.removeEventListener(SETTINGS_SYNC_FAILED_EVENT, onFailed);
+  });
+
+  it("拉不到服务端但确有未推改动 → 保留脏标记，等下次重试", async () => {
+    // 先造一笔真实改动（离线时 scheduleSettingsFlush 只标脏、不发请求）
+    mockedGetAuthToken.mockReturnValue(null);
+    local.lang = "zh";
+    scheduleSettingsFlush("ui.lang");
     expect(readLocalValue(LS_KEYS.settingsDirty)).toBe("1");
+
+    mockedGetAuthToken.mockReturnValue("token");
+    mockedGetUISettings.mockRejectedValue(new Error("network down"));
+    const onFailed = vi.fn();
+    window.addEventListener(SETTINGS_SYNC_FAILED_EVENT, onFailed);
+
+    await initSettingsSync();
+
+    expect(readLocalValue(LS_KEYS.settingsDirty)).toBe("1"); // 确有改动 → 保留脏
     expect(onFailed).toHaveBeenCalledTimes(1);
     window.removeEventListener(SETTINGS_SYNC_FAILED_EVENT, onFailed);
   });
@@ -514,6 +535,76 @@ describe("改动即置脏 + 卸载兜底（iPad 切走丢失修复）", () => {
     expect(p.ui?.shared?.cardPreviewLines).toBe(5); // 改过的 ui 推上去
     expect(p.theme).toBeUndefined(); // 没改过的主题不覆盖服务端
     expect(readLocalValue(LS_KEYS.settingsDirty)).toBeNull();
+  });
+
+  it("上次启动拉取失败被误标脏（没有任何改动记录）→ 下次启动以服务端为准，绝不四组全推（B2 回归）", async () => {
+    // 磁盘上只剩脏标记，但没有任何改动键/组记录（旧逻辑 catch 无条件标脏会留下这种状态）
+    writeLocalValue(LS_KEYS.settingsDirty, "1");
+    expect(snapshotChangedGroups()).toEqual([]);
+
+    mockedGetUISettings.mockResolvedValue(serverRemote());
+    mockedPutUISettings.mockClear();
+
+    await initSettingsSync();
+
+    // 不推任何东西 —— 尤其不能四组全推，把本地旧缓存盖到别的设备刚改的主题/语言/侧栏
+    expect(mockedPutUISettings).not.toHaveBeenCalled();
+    // 以服务端为准：本地被服务端值覆盖
+    expect(local.theme).toEqual(serverRemote().theme);
+    expect(local.lang).toBe("en");
+    // 脏标记清掉，不留僵持
+    expect(readLocalValue(LS_KEYS.settingsDirty)).toBeNull();
+  });
+
+  it("启动拉取失败但没有真实改动时不标脏（避免下次误判脏、四组全推，B2 回归）", async () => {
+    mockedGetUISettings.mockRejectedValueOnce(new Error("network down"));
+
+    await expect(initSettingsSync()).resolves.toBeUndefined();
+
+    // 没有任何改动记录 → 不该留下脏标记
+    expect(readLocalValue(LS_KEYS.settingsDirty)).toBeNull();
+  });
+
+  it("推送 await 期间又改了同一组 → 该组保留待推送，重启后只补推它（B2 时序竞态回归）", async () => {
+    await initSettingsSync(); // empty → 首次推送，active=true
+    mockedGetUISettings.mockResolvedValue(serverRemote());
+
+    let resolvePut: (value: UISettingsResponse) => void = () => {};
+    mockedPutUISettings.mockImplementation(
+      () =>
+        new Promise<UISettingsResponse>((resolve) => {
+          resolvePut = resolve;
+        }),
+    );
+
+    local.lang = "zh";
+    const flushing = flushSettingsNow();
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    expect(mockedPutUISettings).toHaveBeenCalledTimes(1);
+
+    // PUT 还在飞的时候，用户又改了同一组（lang）—— addChangedGroup 会因该组已在集合里而早返回
+    local.lang = "fr";
+    scheduleSettingsFlush("ui.lang");
+    resolvePut(emptyRemote());
+    await flushing;
+
+    // 关键：这一组必须仍在待推送集合里，脏标记也还在（否则重启就漏推 fr，或退化成四组全推）
+    expect(snapshotChangedGroups()).toContain("ui.lang");
+    expect(readLocalValue(LS_KEYS.settingsDirty)).toBe("1");
+
+    // 模拟重启
+    resetSettingsSyncForTests();
+    registerFakeGroups();
+    mockedGetUISettings.mockResolvedValue(serverRemote());
+    mockedPutUISettings.mockReset();
+    mockedPutUISettings.mockResolvedValue(emptyRemote());
+
+    await initSettingsSync();
+
+    expect(mockedPutUISettings).toHaveBeenCalledTimes(1);
+    const p = sentPayload();
+    expect(p.lang).toBe("fr"); // 补推最新值
+    expect(p.theme).toBeUndefined(); // 只补推改过的组，不四组全推
   });
 
   it("pagehide 触发兜底 flush，把待写入改动推上去", async () => {
