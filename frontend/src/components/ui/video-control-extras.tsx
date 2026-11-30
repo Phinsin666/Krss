@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { createPortal } from "react-dom";
+import { QualityIcon } from "@videojs/react/icons";
 import { cn } from "@/lib/utils";
 
 export interface VideoQualityOption {
@@ -21,27 +22,31 @@ interface VideoControlExtrasProps {
   exitWideLabel?: string;
 }
 
-function MaximizeIcon() {
+/**
+ * 「宽屏」图标：一块屏幕 + 左右箭头。
+ *
+ * 不是全屏的四个角（那会和旁边的全屏按钮撞脸），也不再用斜向的双箭头：
+ * 宽屏是「横向变宽」，就用左右方向的箭头明确表达。宽屏已开启时箭头朝内，表示可以收回。
+ */
+function WideIcon({ active }: { active?: boolean }) {
   return (
-    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3" />
-    </svg>
-  );
-}
-
-function MinimizeIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M8 3v3a2 2 0 0 1-2 2H3M16 3v3a2 2 0 0 0 2 2h3M8 21v-3a2 2 0 0 0-2-2H3M16 21v-3a2 2 0 0 1 2-2h3" />
-    </svg>
-  );
-}
-
-function HdIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-      <rect x="3" y="6" width="18" height="12" rx="2" />
-      <path d="M7 10v4M7 12h2.5M9.5 10v4M13 10v4h1.4a2 2 0 0 0 0-4H13" strokeLinecap="round" />
+    <svg
+      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="3" y="5.5" width="18" height="13" rx="2" />
+      {active ? (
+        <path d="M9.8 12H5.6M7.3 10.2 5.5 12l1.8 1.8M14.2 12h4.2M16.7 10.2 18.5 12l-1.8 1.8" />
+      ) : (
+        <path d="M7.4 12H4.2M5.9 10.2 4.1 12l1.8 1.8M16.6 12h3.2M18.1 10.2 19.9 12l-1.8 1.8" />
+      )}
     </svg>
   );
 }
@@ -133,7 +138,7 @@ export function VideoControlExtras({
             title={qualityAriaLabel}
             onClick={toggleMenu}
           >
-            <HdIcon />
+            <QualityIcon className="size-[18px]" aria-hidden="true" />
           </button>
           {menuOpen ? (
             <div
@@ -175,7 +180,7 @@ export function VideoControlExtras({
           title={wide ? exitWideLabel : wideLabel}
           onClick={onToggleWide}
         >
-          {wide ? <MinimizeIcon /> : <MaximizeIcon />}
+          <WideIcon active={wide} />
         </button>
       ) : null}
     </>,

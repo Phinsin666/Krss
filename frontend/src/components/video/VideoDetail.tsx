@@ -21,9 +21,10 @@ import {
   type BilibiliPlayerMode,
 } from "@/components/ui/article-iframe";
 import { ClockIcon, UserIcon, VideoIcon } from "@/components/ui/icons";
-import { Maximize2, Minimize2, Play } from "lucide-react";
+import { Maximize2, Minimize2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BiliNativePlayer } from "@/components/video/BiliNativePlayer";
+import { ArticleVideo } from "@/components/ui/article-video";
 import { PluginPanel } from "@/plugins/PluginPanel";
 
 interface VideoDetailProps {
@@ -36,7 +37,7 @@ interface VideoDetailProps {
  * 视频详情：顶部播放器 + 元信息 + 简介 + 原站链接 + 稳定评论挂载容器。
  *
  * 播放器口径：
- * - 直链视频（isDirectVideoUrl）→ 原生 <video controls>（直链不需要媒体代理/鉴权 blob）；
+ * - 直链视频（isDirectVideoUrl）→ 统一交给正文已有的 Video.js（ArticleVideo），不再自己写 <video>；
  * - bilibili / youtube 等 → 复用 article-iframe 的 resolveIframeSrc + ArticleIframe（既有内嵌逻辑，别重造）；
  * - 都没有 → 缩略图占位 + 提示。
  */
@@ -101,17 +102,6 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
   );
 
   const isDirect = Boolean(entry?.url && isDirectVideoUrl(entry.url));
-  const directVideoRef = useRef<HTMLVideoElement | null>(null);
-  // 首次播放前盖一个大播放键：移动端原生 controls 的点击热区在部分机型/浏览器里点不动，
-  // 盖一层整块可点的按钮，点一下就用 video.play()（用户手势内）起播，起播后自动撤掉。
-  const [hasStarted, setHasStarted] = useState(false);
-  const playDirect = () => {
-    const video = directVideoRef.current;
-    if (!video) return;
-    void video.play().catch(() => {
-      /* 自动播放策略拒绝时保持盖层，等用户再点 */
-    });
-  };
   const directSrc = entry?.url
     ? toAbsoluteUrl(entry.url, entry.url) ?? undefined
     : undefined;
@@ -219,7 +209,7 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
             )}
           >
             <div className="group/player relative">
-              {!(isBilibili && biliPlayer === "native") ? (
+              {!isDirect && !(isBilibili && biliPlayer === "native") ? (
               <button
                 type="button"
                 onClick={() => setIsWide((value) => !value)}
@@ -232,30 +222,16 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
               </button>
               ) : null}
             {isDirect && directSrc ? (
-              <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black">
-                <video
-                  ref={directVideoRef}
-                  className="size-full"
-                  src={directSrc}
-                  poster={authedThumbnail}
-                  controls
-                  playsInline
-                  preload="metadata"
-                  onPlay={() => setHasStarted(true)}
-                />
-                {!hasStarted && (
-                  <button
-                    type="button"
-                    onClick={playDirect}
-                    aria-label={t("video.play")}
-                    className="absolute inset-0 flex items-center justify-center bg-black/10 transition-colors hover:bg-black/20"
-                  >
-                    <span className="flex size-16 items-center justify-center rounded-full bg-black/55 text-white shadow-lg backdrop-blur-sm">
-                      <Play className="ml-0.5 size-7 fill-current" />
-                    </span>
-                  </button>
-                )}
-              </div>
+              <ArticleVideo
+                src={directSrc}
+                poster={authedThumbnail}
+                showSource={false}
+                wide={isWide}
+                onToggleWide={() => setIsWide((value) => !value)}
+                wideLabel={t("video.wide")}
+                exitWideLabel={t("video.exit_wide")}
+                className="my-0"
+              />
             ) : isBilibili && biliPlayer === "native" && entry.url ? (
               <BiliNativePlayer
                 entryUrl={entry.url}

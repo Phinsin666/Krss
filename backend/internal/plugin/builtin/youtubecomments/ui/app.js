@@ -492,7 +492,91 @@
       });
   }
 
+  /**
+   * 沙箱 iframe 内的触摸滚动兜底。
+   *
+   * 实测：桌面滚轮能滚 `.kc-root`，但移动端在 iframe 里的原生 touch 滚动会被宿主页面吞掉
+   * （手指滑动页面不动）。这里自己接管单指上下滑动，直接改 scrollTop，并做一点惯性。
+   * 点击/链接不受影响：位移小于 4px 时不拦截，也不改 scrollTop。
+   */
+  function enableTouchScroll() {
+    var root = document.getElementById("app");
+    if (!root) return;
+    var tracking = false;
+    var startY = 0;
+    var startTop = 0;
+    var lastY = 0;
+    var lastT = 0;
+    var velocity = 0;
+    var moved = false;
+    var momentum = 0;
+
+    function stopMomentum() {
+      if (momentum) {
+        cancelAnimationFrame(momentum);
+        momentum = 0;
+      }
+    }
+
+    root.addEventListener(
+      "touchstart",
+      function (e) {
+        if (e.touches.length !== 1) return;
+        stopMomentum();
+        tracking = true;
+        moved = false;
+        startY = lastY = e.touches[0].clientY;
+        startTop = root.scrollTop;
+        lastT = Date.now();
+        velocity = 0;
+      },
+      { passive: true }
+    );
+
+    root.addEventListener(
+      "touchmove",
+      function (e) {
+        if (!tracking || e.touches.length !== 1) return;
+        var y = e.touches[0].clientY;
+        var dy = y - startY;
+        if (!moved && Math.abs(dy) < 4) return;
+        moved = true;
+        var now = Date.now();
+        var dt = Math.max(1, now - lastT);
+        velocity = (y - lastY) / dt;
+        lastY = y;
+        lastT = now;
+        root.scrollTop = startTop - dy;
+        if (e.cancelable) e.preventDefault();
+      },
+      { passive: false }
+    );
+
+    function endTouch() {
+      if (!tracking) return;
+      tracking = false;
+      if (!moved) return;
+      var v = velocity * 16;
+      if (Math.abs(v) < 0.4) return;
+      function step() {
+        v *= 0.95;
+        var before = root.scrollTop;
+        root.scrollTop = before - v;
+        if (root.scrollTop === before || Math.abs(v) < 0.4) {
+          momentum = 0;
+          return;
+        }
+        momentum = requestAnimationFrame(step);
+      }
+      momentum = requestAnimationFrame(step);
+    }
+
+    root.addEventListener("touchend", endTouch, { passive: true });
+    root.addEventListener("touchcancel", endTouch, { passive: true });
+  }
+
   function boot() {
+    enableTouchScroll();
     if (!krss || typeof krss.net !== "object") {
       renderFallback("");
       return;
