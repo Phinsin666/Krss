@@ -17,7 +17,7 @@ import {
   BackIcon,
   CircleOutlineIcon,
   CircleFilledIcon,
-  CheckCheckIcon,
+  CheckCircleIcon,
   FileTextIcon,
   MarkAboveReadIcon,
   MenuIcon,
@@ -326,7 +326,7 @@ export function EntryListHeader({
             {onMarkAboveVisibleRead ? (
               <MarkAboveReadIcon className="size-4" />
             ) : (
-              <CheckCheckIcon className="size-4" />
+              <CheckCircleIcon className="size-4" />
             )}
           </button>
           <button
@@ -367,7 +367,7 @@ export function EntryListHeader({
           ) : null}
           {onMarkAboveVisibleRead ? (
             <MobileActionSheetItem
-              icon={<CheckCheckIcon className="size-5" />}
+              icon={<CheckCircleIcon className="size-5" />}
               label={t("entry.mark_all_read")}
               onClick={() => {
                 setMoreOpen(false);
@@ -686,7 +686,7 @@ export function EntryListHeader({
             </ContextMenuTrigger>
             <ContextMenuContent>
               <ContextMenuItem onClick={onMarkAllRead}>
-                <CheckCheckIcon className="size-4 shrink-0 text-muted-foreground" />
+                <CheckCircleIcon className="size-4 shrink-0 text-muted-foreground" />
                 {t("entry.mark_all_read")}
               </ContextMenuItem>
             </ContextMenuContent>
@@ -698,7 +698,7 @@ export function EntryListHeader({
             title={t("entry.mark_all_read")}
             className="flex size-8 items-center justify-center rounded-full transition-colors duration-200 hover:bg-item-hover active:scale-95"
           >
-            <CheckCheckIcon className="size-4" />
+            <CheckCircleIcon className="size-4" />
           </button>
         )}
         {/* 56-15：列表工具栏的插件挂点（`entry.list.toolbar`）。插在宿主按钮之后 ——
