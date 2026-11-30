@@ -42,7 +42,33 @@
     "picture": "Pictures",
     "notification": "Notifications",
     "social": "Social",
+    "video": "Videos",
     "nav_label": "Content types"
+  },
+  "video": {
+    "select_video": "Select a video to start watching",
+    "back": "Back",
+    "open_video": "Open video",
+    "play_preview": "Play preview",
+    "view_on_original": "View on the original site",
+    "comments": "Comments",
+    "comments_placeholder": "Comments will appear here soon.",
+    "view_comments_on_original": "View comments on the original site",
+    "no_thumbnail": "No thumbnail",
+    "play": "Play",
+    "player_switch_mobile": "Player blank? Switch to mobile player",
+    "player_switch_external": "Switch to official player",
+    "bili_login_hint": "Sign in on bilibili.com to unlock higher quality",
+    "bili_play_native": "Play in app (uses saved cookie)",
+    "bili_play_loading": "Loading video…",
+    "bili_play_failed": "Can't play right now. Switch to the official player or open the original site.",
+    "bili_no_cookie_hint": "No Bilibili cookie configured; anonymous quality caps at 720P",
+    "player_mode_native": "In-app player",
+    "player_mode_external": "Official player",
+    "player_mode_mobile": "Mobile player",
+    "wide": "Wide screen",
+    "exit_wide": "Exit wide screen",
+    "quality": "Quality"
   },
   "actions": {
     "expand": "Expand",
@@ -983,10 +1009,12 @@
     "all_pictures": "All Pictures",
     "all_notifications": "All Notifications",
     "all_social": "All Social",
+    "all_videos": "All Videos",
     "starred": "Starred",
     "feed": "Feed",
     "folder": "Folder",
     "no_articles": "No articles",
+    "no_videos": "No videos",
     "back_to_top": "Back to top"
   },
   "update": {
@@ -1321,7 +1349,24 @@
     },
     "plugin_view_badge": "Plugin view",
     "plugin_view_exit": "Exit plugin view",
-    "plugin_view_empty": "No entries in this view"
+    "plugin_view_empty": "No entries in this view",
+    "bili_comments": {
+      "label": "Bilibili cookie (optional, for more comments)",
+      "description": "Paste your Bilibili cookie from the browser (must include SESSDATA). It is stored only in local settings and sent only with comment requests to bilibili.com. Bilibili login in RSSHub does not affect comments.",
+      "saved": "Saved",
+      "save_failed": "Failed to save",
+      "dirty_label": "Bilibili cookie",
+      "qr_login": "Scan to log in",
+      "qr_title": "Log in with Bilibili App",
+      "qr_hint": "Open Bilibili App → Me → Scan, then scan the QR code below. The cookie is saved automatically after login.",
+      "qr_mobile_hint": "On a phone you cannot scan your own screen: use another device, save the QR to Photos and pick it in Bilibili App, or paste the cookie directly.",
+      "qr_not_scanned": "Waiting for scan…",
+      "qr_scanned": "Scanned, please confirm on your phone",
+      "qr_expired": "QR code expired, please refresh",
+      "qr_success": "Login successful, cookie saved",
+      "qr_failed": "Failed to create QR code, please retry",
+      "qr_refresh": "Refresh QR code"
+    }
   },
   "automation": {
     "title": "Automation",

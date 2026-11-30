@@ -709,19 +709,19 @@ func TestFilterService_ViewContentTypesAndIcon(t *testing.T) {
 		Name:         "只在文章和图片下显示",
 		Kind:         model.FilterKindView,
 		ScopeType:    model.FilterScopeAll,
-		ContentTypes: []string{"article", "picture", "article", "不存在的类型"},
+		ContentTypes: []string{"article", "picture", "video", "article", "不存在的类型"},
 		Icon:         "emoji:🔥",
 		Conditions:   []model.FilterCondition{{Field: model.FilterFieldTitle, Operator: model.FilterOpContains, Value: "x"}},
 	})
 	require.NoError(t, err)
-	// 去重 + 只留白名单内
-	require.Equal(t, []string{"article", "picture"}, view.ContentTypes)
+	// 去重 + 只留白名单内（video 已在白名单内）
+	require.Equal(t, []string{"article", "picture", "video"}, view.ContentTypes)
 	require.Equal(t, "emoji:🔥", view.Icon)
 
 	reloaded, err := fixture.service.List(ctx)
 	require.NoError(t, err)
 	require.Len(t, reloaded, 1)
-	require.Equal(t, []string{"article", "picture"}, reloaded[0].ContentTypes)
+	require.Equal(t, []string{"article", "picture", "video"}, reloaded[0].ContentTypes)
 	require.Equal(t, "emoji:🔥", reloaded[0].Icon)
 
 	// 图标只在视图上有意义：规则带图标要被清掉；不认识的图标前缀也要拒

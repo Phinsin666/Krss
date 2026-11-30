@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => ({
   putPluginData: vi.fn(),
   listPluginData: vi.fn(),
   deletePluginData: vi.fn(),
+  fetchPluginSettings: vi.fn(),
+  savePluginSettings: vi.fn(),
   getEntry: vi.fn(),
   showToast: vi.fn(),
 }));
@@ -24,6 +26,8 @@ vi.mock("./api", () => ({
   putPluginData: mocks.putPluginData,
   listPluginData: mocks.listPluginData,
   deletePluginData: mocks.deletePluginData,
+  fetchPluginSettings: mocks.fetchPluginSettings,
+  savePluginSettings: mocks.savePluginSettings,
 }));
 
 vi.mock("@/api", () => ({
@@ -67,6 +71,39 @@ function setup(
 describe("createPluginBridge", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("plugin:settings.get 需要 settings 权限，并按插件 id 读自己的设置", async () => {
+    mocks.fetchPluginSettings.mockResolvedValue({ bili_cookie: "x" });
+    const { bridge, frame } = setup({ permissions: ["settings"] });
+    bridge.handleMessage(
+      pluginMessage("plugin:settings.get", { id: "s1" }, frame.win),
+    );
+    await waitFor(() =>
+      expect(frame.postMessage).toHaveBeenCalledWith(
+        {
+          type: "host:settings.result",
+          payload: { id: "s1", values: { bili_cookie: "x" } },
+        },
+        "*",
+      ),
+    );
+    expect(mocks.fetchPluginSettings).toHaveBeenCalledWith("annotate");
+
+    const denied = setup({ permissions: [] });
+    denied.bridge.handleMessage(
+      pluginMessage("plugin:settings.get", { id: "s2" }, denied.frame.win),
+    );
+    await waitFor(() =>
+      expect(denied.frame.postMessage).toHaveBeenCalledWith(
+        {
+          type: "host:settings.result",
+          payload: { id: "s2", error: "permission denied: settings" },
+        },
+        "*",
+      ),
+    );
+    expect(mocks.fetchPluginSettings).toHaveBeenCalledTimes(1);
   });
 
   afterEach(() => {
@@ -192,4 +229,5 @@ describe("createPluginBridge", () => {
       { timeout: 2000 },
     );
   });
+
 });

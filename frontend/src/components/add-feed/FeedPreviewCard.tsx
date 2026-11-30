@@ -10,6 +10,7 @@ import {
   ImageIcon,
   BellIcon,
   SocialIcon,
+  VideoIcon,
 } from "@/components/ui/icons";
 import { ViewPreviewEntries } from "./ViewPreviewEntries";
 import type { FeedPreview, Folder, ContentType } from "@/types/api";
@@ -30,9 +31,10 @@ const VIEW_OPTIONS = [
   { value: "picture" as ContentType, icon: ImageIcon },
   { value: "notification" as ContentType, icon: BellIcon },
   { value: "social" as ContentType, icon: SocialIcon },
+  { value: "video" as ContentType, icon: VideoIcon },
 ];
 
-/** 视图选择：四个胶囊（对齐 Folo 的视图单选） */
+/** 视图选择：五个胶囊（对齐 Folo 的视图单选） */
 function ViewTypeSelector({
   value,
   onChange,
@@ -132,6 +134,22 @@ const getTypeIcon = (type: ContentType) => {
             strokeLinejoin="round"
             strokeWidth={2}
             d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8z"
+          />
+        </svg>
+      );
+    case "video":
+      return (
+        <svg
+          className="size-3 text-muted-foreground"
+          fill="none"
+          stroke="currentColor"
+          viewBox="0 0 24 24"
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth={2}
+            d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"
           />
         </svg>
       );

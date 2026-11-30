@@ -9,7 +9,12 @@ export interface RouteState {
 }
 
 function parseContentType(value: string | null): ContentType {
-  if (value === "picture" || value === "notification" || value === "social") {
+  if (
+    value === "picture" ||
+    value === "notification" ||
+    value === "social" ||
+    value === "video"
+  ) {
     return value;
   }
   return "article";

@@ -22,6 +22,9 @@ const (
 	SurfaceSettingsSection    Surface = "settings.section"
 	SurfaceAppCommand         Surface = "app.command"
 	SurfaceViewToolbar        Surface = "view.toolbar"
+	// SurfaceEntryDetailFooter 条目详情页底部的「富面板」挂点（视频评论区从这挂）。
+	// 与其它「按钮/菜单项」挂点不同：这里的贡献带 Page，渲染成沙箱 iframe 面板，不带 Action。
+	SurfaceEntryDetailFooter Surface = "entry.detail.footer"
 )
 
 var Surfaces = []Surface{
@@ -34,6 +37,7 @@ var Surfaces = []Surface{
 	SurfaceSettingsSection,
 	SurfaceAppCommand,
 	SurfaceViewToolbar,
+	SurfaceEntryDetailFooter,
 }
 
 func IsSupportedSurface(s Surface) bool {
@@ -85,6 +89,17 @@ type Contribution struct {
 	Fields    []Field  `json:"fields,omitempty"`
 	Selection string   `json:"selection"`
 	Refresh   []string `json:"refresh,omitempty"`
+
+	// Page 富面板挂点（entry.detail.footer）的 HTML 入口，相对 `/api/plugins/:id/ui/`。
+	// 声明了 Page 的贡献必须是富面板 surface（见 registry.sanitizeContributions），
+	// 否则丢弃 —— 防止把 iframe 面板塞进按钮 / 右键菜单。
+	Page string `json:"page,omitempty"`
+	// Match 主机后缀匹配（如 bilibili.com / youtube.com）：前端按当前条目 URL 的 host 过滤，
+	// 空 = 不限制。只对带 Page 的富面板有意义。
+	Match string `json:"match,omitempty"`
+	// Permissions 由宿主在聚合时注入该插件声明的 Meta.Permissions（与 View.Permissions 同口径），
+	// 前端据此建沙箱 bridge（缺了 network / data 之类会 permission denied）。
+	Permissions []string `json:"permissions,omitempty"`
 }
 
 type ContributionsProvider interface {

@@ -1,0 +1,653 @@
+/* B 站评论面板。
+ *
+ * 运行在沙箱 iframe 里：自身不能联网，出网一律走 krss.net（宿主代理，需 network 权限）。
+ * 取数接口（匿名可用，无需 wbi 签名，实测 2026-11）：
+ *   x/web-interface/view?bvid=  → data.aid
+ *   x/v2/reply/main?type=1&oid=<aid>&mode=2&ps=20&next=<cursor> → data.replies + data.cursor
+ *   （老接口 x/v2/reply 未登录只回 3 条热评、翻不动，故用 reply/main 游标分页）
+ * 安全：正文一律 textContent 写入，绝不拼 innerHTML，避免 XSS。
+ */
+(function () {
+  "use strict";
+
+  var krss = window.krss;
+  var appEl = document.getElementById("app");
+  var statusEl = document.getElementById("status");
+  var listEl = document.getElementById("list");
+  var footerEl = document.getElementById("footer");
+
+  // 实测完整 Chrome UA 会被 B 站风控（-352）；简短的 Mozilla/5.0 反而稳定返回评论。
+  var BILI_UA = "Mozilla/5.0";
+
+  // B 站接口对无 buvid 的请求会偶发 -352 风控；先领一对匿名 buvid 放进 Cookie。
+  // 只用于插件自身的匿名请求，绝不带宿主登录态。
+  function biliHeaders() {
+    var h = { referer: "https://www.bilibili.com/", "user-agent": BILI_UA };
+    var parts = [];
+    if (state.cookie) parts.push(state.cookie);
+    if (state.userCookie) parts.push(state.userCookie);
+    if (parts.length) h.cookie = parts.join("; ");
+    return h;
+  }
+
+  // 用户在面板里粘贴的 B 站 Cookie（含 SESSDATA）。只存本机插件数据，
+  // 只随代抓请求发往 bilibili.com，宿主不会读取也不会外传。
+  function normalizeCookie(raw) {
+    return String(raw || "")
+      .replace(/^\s*cookie\s*:\s*/i, "")
+      .replace(/[\r\n]+/g, "; ")
+      .trim();
+  }
+
+  var locale = "zh";
+
+  // 分页状态：pn 当前页、total 总条数、loaded 已渲染条数；loading 防重复请求。
+  var state = { aid: "", pn: 0, total: 0, loaded: 0, loading: false, end: false, next: 0, offset: "", cookie: "", userCookie: "", url: "", buvidRetried: false };
+  /** 设置折叠框里的 textarea；加载已存 Cookie 后要回填它（state 有值 ≠ 界面有值） */
+  var cookieInput = null;
+  var observer = null;
+
+  function setState(s) {
+    appEl.setAttribute("data-state", s);
+  }
+
+  // 登录 B 站（可选）：匿名接口对多数视频只回 3 条最新评论，登录 Cookie 能解锁更多。
+  function renderSettings() {
+    if (appEl.querySelector(".kc-settings")) return;
+    var details = make("details", "kc-settings");
+    var summary = make("summary", "kc-settings-summary", "登录 B 站（可选，可看到更多评论）");
+    details.appendChild(summary);
+    var body = make("div", "kc-settings-body");
+    var hint = make(
+      "p",
+      "kc-settings-hint",
+      "粘贴浏览器里的 B 站 Cookie（需包含 SESSDATA）。只保存在本机插件数据里，仅随评论请求发往 bilibili.com。"
+    );
+    var input = make("textarea", "kc-settings-input");
+    input.rows = 2;
+    input.placeholder = "SESSDATA=...; bili_jct=...";
+    input.value = state.userCookie || "";
+    cookieInput = input;
+    var actions = make("div", "kc-settings-actions");
+    var save = make("button", "kc-settings-save", "保存并刷新");
+    save.type = "button";
+    var clearBtn = make("button", "kc-settings-clear", "清除");
+    clearBtn.type = "button";
+    var feedback = make("span", "kc-settings-feedback", "");
+    var qrBtn = make("button", "kc-settings-qr", "扫码登录");
+    qrBtn.type = "button";
+    actions.appendChild(qrBtn);
+    actions.appendChild(save);
+    actions.appendChild(clearBtn);
+    actions.appendChild(feedback);
+    body.appendChild(hint);
+    body.appendChild(input);
+    body.appendChild(actions);
+    details.appendChild(body);
+    appEl.insertBefore(details, statusEl);
+
+    function persist(value, label) {
+      var v = normalizeCookie(value);
+      if (!krss || !krss.settings) {
+        feedback.textContent = "当前环境不支持保存";
+        return;
+      }
+      krss.settings
+        .set("bili_cookie", v)
+        .then(function () {
+          state.userCookie = v;
+          input.value = v;
+          feedback.textContent = label;
+          if (state.url) load(state.url);
+        })
+        .catch(function () {
+          feedback.textContent = "保存失败";
+        });
+    }
+
+    save.addEventListener("click", function () {
+      persist(input.value, "已保存");
+    });
+    clearBtn.addEventListener("click", function () {
+      persist("", "已清除");
+    });
+    qrBtn.addEventListener("click", function () {
+      openQrLogin(persist);
+    });
+  }
+
+  // 扫码登录：二维码与轮询都由宿主代劳（插件 iframe 不能联网），插件只负责展示。
+  function openQrLogin(onLoggedIn) {
+    if (!krss || !krss.biliLogin) {
+      window.alert("当前环境不支持扫码登录");
+      return;
+    }
+    var overlay = make("div", "kc-qr-overlay");
+    var modal = make("div", "kc-qr-modal");
+    var title = make("div", "kc-qr-title", "扫码登录 B 站");
+    var hint = make(
+      "p",
+      "kc-qr-hint",
+      "用另一台设备扫码，或截图后用 B 站 App 从相册识别；成功后会自动保存登录 Cookie。"
+    );
+    var img = make("img", "kc-qr-img");
+    img.alt = "B 站登录二维码";
+    var status = make("p", "kc-qr-status", "二维码生成中…");
+    var close = make("button", "kc-qr-close", "关闭");
+    close.type = "button";
+    modal.appendChild(title);
+    modal.appendChild(hint);
+    modal.appendChild(img);
+    modal.appendChild(status);
+    modal.appendChild(close);
+    overlay.appendChild(modal);
+    document.body.appendChild(overlay);
+
+    var timer = null;
+    var stopped = false;
+    function stop() {
+      stopped = true;
+      if (timer) {
+        window.clearInterval(timer);
+        timer = null;
+      }
+    }
+    function dismiss() {
+      stop();
+      if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+    }
+    close.addEventListener("click", dismiss);
+
+    krss.biliLogin
+      .start()
+      .then(function (qr) {
+        if (stopped) return;
+        if (!qr || !qr.image) throw new Error("empty qr");
+        img.src = qr.image;
+        status.textContent = "等待扫码…";
+        timer = window.setInterval(function () {
+          krss.biliLogin
+            .poll(qr.qrcodeKey)
+            .then(function (res) {
+              if (stopped) return;
+              if (res.status === "scanned") {
+                status.textContent = "已扫码，请在手机上确认";
+              } else if (res.status === "expired") {
+                status.textContent = "二维码已过期，请关闭后重试";
+                stop();
+              } else if (res.status === "success") {
+                status.textContent = "登录成功，正在保存…";
+                stop();
+                onLoggedIn(res.cookie || "", "已保存登录 Cookie");
+                dismiss();
+              }
+            })
+            .catch(function () {
+              status.textContent = "状态查询失败，请重试";
+            });
+        }, 1500);
+      })
+      .catch(function () {
+        status.textContent = "二维码生成失败，请稍后重试";
+      });
+  }
+
+  function applyTheme(theme) {
+    if (!theme) return;
+    var root = document.documentElement;
+    Object.keys(theme).forEach(function (k) {
+      var v = theme[k];
+      if (typeof v === "string" && v) root.style.setProperty(k, v);
+    });
+  }
+
+  function clear(node) {
+    while (node.firstChild) node.removeChild(node.firstChild);
+  }
+
+  function make(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = String(text);
+    return n;
+  }
+
+  function formatCount(n) {
+    var num = Number(n) || 0;
+    try {
+      return new Intl.NumberFormat(locale === "en" ? "en-US" : "zh-CN").format(num);
+    } catch (e) {
+      return String(num);
+    }
+  }
+
+  function formatTime(sec) {
+    var t = Number(sec);
+    if (!t || t <= 0) return "";
+    var ms = t * 1000;
+    var diff = Date.now() - ms;
+    var min = 60 * 1000;
+    var hour = 60 * min;
+    var day = 24 * hour;
+    if (diff < min) return "刚刚";
+    if (diff < hour) return Math.floor(diff / min) + " 分钟前";
+    if (diff < day) return Math.floor(diff / hour) + " 小时前";
+    if (diff < 30 * day) return Math.floor(diff / day) + " 天前";
+    var d = new Date(ms);
+    var pad = function (x) {
+      return x < 10 ? "0" + x : "" + x;
+    };
+    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+  }
+
+  // 从条目 URL 解析 BV 号或 av 号；解析不到返回 null。
+  function parseBili(url) {
+    if (!url) return null;
+    var s = String(url);
+    var bv = s.match(/BV[0-9A-Za-z]{10}/);
+    var av = s.match(/\/av(\d+)/i) || s.match(/[?&]aid=(\d+)/);
+    var out = { bvid: bv ? bv[0] : "", aid: av ? av[1] : "" };
+    if (!out.bvid && !out.aid) return null;
+    return out;
+  }
+
+  function getJSON(url, opts) {
+    return krss.net.get(url, opts || {}).then(function (res) {
+      if (!res || res.status < 200 || res.status >= 300) {
+        throw new Error("http " + (res && res.status));
+      }
+      try {
+        return JSON.parse(res.body);
+      } catch (e) {
+        throw new Error("bad json");
+      }
+    });
+  }
+
+  function renderSkeleton() {
+    clear(listEl);
+    clear(footerEl);
+    statusEl.textContent = "评论加载中…";
+    setState("loading");
+    for (var i = 0; i < 5; i++) {
+      var li = make("li", "kc-item kc-skeleton");
+      li.appendChild(make("div", "kc-avatar kc-sk-block"));
+      var body = make("div", "kc-body");
+      body.appendChild(make("div", "kc-sk-line kc-sk-40"));
+      body.appendChild(make("div", "kc-sk-line kc-sk-90"));
+      body.appendChild(make("div", "kc-sk-line kc-sk-70"));
+      li.appendChild(body);
+      listEl.appendChild(li);
+    }
+  }
+
+  function makeLink(url, text) {
+    var a = make("a", "kc-link", text);
+    a.href = url || "#";
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    return a;
+  }
+
+  function renderFallback(url) {
+    clear(listEl);
+    clear(footerEl);
+    setState("error");
+    statusEl.textContent = "暂时取不到评论";
+    var wrap = make("div", "kc-fallback");
+    wrap.appendChild(make("span", null, "可以前往原站查看完整评论。"));
+    wrap.appendChild(makeLink(url, "去原站查看"));
+    listEl.appendChild(wrap);
+  }
+
+  function renderItem(r) {
+    var member = r.member || {};
+    var li = make("li", "kc-item");
+
+    var avatar = make("img", "kc-avatar");
+    avatar.alt = "";
+    avatar.loading = "lazy";
+    avatar.referrerPolicy = "no-referrer";
+    if (member.avatar) {
+      avatar.src = member.avatar;
+    } else {
+      avatar.classList.add("kc-avatar-empty");
+    }
+    avatar.addEventListener("error", function () {
+      avatar.classList.add("kc-avatar-empty");
+      avatar.removeAttribute("src");
+    });
+
+    var body = make("div", "kc-body");
+
+    var head = make("div", "kc-head");
+    head.appendChild(make("span", "kc-name", member.uname || "匿名用户"));
+    var meta = make("span", "kc-meta");
+    var t = formatTime(r.ctime);
+    if (t) meta.appendChild(make("span", "kc-time", t));
+    var like = Number(r.like) || 0;
+    if (like > 0) meta.appendChild(make("span", "kc-like", "赞 " + formatCount(like)));
+    head.appendChild(meta);
+    body.appendChild(head);
+
+    var content = make("div", "kc-content");
+    var msg = r.content && r.content.message ? String(r.content.message) : "";
+    content.textContent = msg;
+    body.appendChild(content);
+
+    li.appendChild(avatar);
+    li.appendChild(body);
+    return li;
+  }
+
+  function footerLink(url, text) {
+    var wrap = make("div", "kc-more");
+    if (url) wrap.appendChild(makeLink(url, text));
+    footerEl.appendChild(wrap);
+  }
+
+  function renderFooter() {
+    clear(footerEl);
+    if (state.loading) {
+      footerEl.appendChild(make("div", "kc-more kc-more-loading", "加载中…"));
+      return;
+    }
+    if (!state.end && state.loaded < state.total) {
+      var wrap = make("div", "kc-more");
+      var btn = make("button", "kc-more-btn", "加载更多（已显示 " + formatCount(state.loaded) + " / " + formatCount(state.total) + "）");
+      btn.type = "button";
+      btn.addEventListener("click", function () {
+        loadPage(state.pn + 1);
+      });
+      wrap.appendChild(btn);
+      // 滚动到这块时自动加载下一页（触屏/滚轮都适用）。
+      var sentinel = make("div", "kc-sentinel");
+      wrap.appendChild(sentinel);
+      footerEl.appendChild(wrap);
+      observeSentinel(sentinel);
+    } else {
+      var endText = "";
+      if (state.loaded > 0) {
+        endText = "已显示全部 " + formatCount(state.loaded) + " 条评论";
+        if (state.total > state.loaded) {
+          endText += "（共 " + formatCount(state.total) + " 条，其余请去原站查看）";
+        }
+      }
+      footerEl.appendChild(make("div", "kc-more kc-more-end", endText));
+    }
+    if (state.url) {
+      var linkWrap = make("div", "kc-more");
+      linkWrap.appendChild(makeLink(state.url, "去 B 站查看全部评论"));
+      footerEl.appendChild(linkWrap);
+    }
+  }
+
+  function observeSentinel(node) {
+    if (typeof IntersectionObserver !== "function") return;
+    if (observer) observer.disconnect();
+    observer = new IntersectionObserver(
+      function (entries) {
+        for (var i = 0; i < entries.length; i += 1) {
+          if (entries[i].isIntersecting) {
+            observer.disconnect();
+            observer = null;
+            loadPage(state.pn + 1);
+            return;
+          }
+        }
+      },
+      { root: appEl, rootMargin: "120px" }
+    );
+    observer.observe(node);
+  }
+
+  function appendItems(replies) {
+    replies.forEach(function (r) {
+      listEl.appendChild(renderItem(r));
+    });
+  }
+
+  function loadPage(pn) {
+    if (state.loading || !state.aid) return;
+    state.loading = true;
+    if (state.loaded === 0) renderSkeleton();
+    renderFooter();
+    // 新版评论主接口：无需 wbi 签名，游标分页（老接口 x/v2/reply 未登录只回前 3 条热评，翻不动）。
+    //   mode=3 热门评论 / 2 最新评论；首页 next=0，之后带上一页 cursor.next + pagination_str.offset。
+    var url =
+      "https://api.bilibili.com/x/v2/reply/main?type=1&oid=" +
+      encodeURIComponent(state.aid) +
+      "&mode=2&ps=20&next=" +
+      encodeURIComponent(String(state.next || 0));
+    if (state.offset) {
+      url += "&pagination_str=" + encodeURIComponent(JSON.stringify({ offset: state.offset }));
+    }
+    getJSON(url, { headers: biliHeaders() })
+      .then(function (rep) {
+        if (rep && rep.code === -352 && !state.buvidRetried) {
+          state.buvidRetried = true;
+          state.loading = false;
+          ensureBuvid().then(function () {
+            loadPage(pn);
+          });
+          return;
+        }
+        if (!rep || rep.code !== 0 || !rep.data) throw new Error("reply failed");
+        var replies = Array.isArray(rep.data.replies) ? rep.data.replies : [];
+        var cursor = rep.data.cursor || {};
+        if (pn === 1) {
+          clear(listEl);
+          setState("ready");
+        }
+        if (typeof cursor.all_count === "number" && cursor.all_count > 0) {
+          state.total = cursor.all_count;
+        }
+        state.pn = pn;
+        if (cursor.next === 0 || cursor.is_end === true) state.end = true;
+        state.next = typeof cursor.next === "number" ? cursor.next : 0;
+        state.offset =
+          cursor.pagination_reply && cursor.pagination_reply.next_offset
+            ? String(cursor.pagination_reply.next_offset)
+            : "";
+        if (replies.length === 0) {
+          if (pn > 1) state.end = true;
+        } else {
+          state.loaded += replies.length;
+          appendItems(replies);
+        }
+        if (state.total === 0) state.total = state.loaded;
+        if (state.loaded === 0) {
+          listEl.appendChild(make("div", "kc-empty", "还没有评论，去原站抢个沙发吧。"));
+        }
+        statusEl.textContent = state.total > 0 ? "评论 · " + formatCount(state.total) : "评论";
+        state.loading = false;
+        renderFooter();
+      })
+      .catch(function () {
+        state.loading = false;
+        if (state.loaded === 0) {
+          renderFallback(state.url);
+        } else {
+          state.end = true;
+          renderFooter();
+        }
+      });
+  }
+
+  function load(url) {
+    state = { aid: "", pn: 0, total: 0, loaded: 0, loading: false, end: false, next: 0, offset: "", cookie: "", userCookie: state.userCookie, url: url || "", buvidRetried: false };
+    if (observer) {
+      observer.disconnect();
+      observer = null;
+    }
+    renderSkeleton();
+    var ids = parseBili(url);
+    if (!ids) {
+      renderFallback(url);
+      return;
+    }
+    var start = function () {
+      if (ids.aid) {
+        state.aid = ids.aid;
+        loadPage(1);
+        return;
+      }
+      getJSON("https://api.bilibili.com/x/web-interface/view?bvid=" + encodeURIComponent(ids.bvid), {
+        headers: biliHeaders(),
+      })
+        .then(function (view) {
+          if (!view || view.code !== 0 || !view.data || !view.data.aid) throw new Error("view failed");
+          state.aid = String(view.data.aid);
+          loadPage(1);
+        })
+        .catch(function () {
+          renderFallback(url);
+        });
+    };
+    // 默认不带 buvid：实测带匿名 buvid 的 reply/main 只回 3 条且 is_end=true；
+    // 只有偶发 -352 风控时才领匿名 buvid 重试一次。
+    start();
+  }
+
+  function ensureBuvid() {
+    return getJSON("https://api.bilibili.com/x/frontend/finger/spi", { headers: { "user-agent": BILI_UA } })
+      .then(function (spi) {
+        if (spi && spi.code === 0 && spi.data && spi.data.b_3) {
+          state.cookie = "buvid3=" + spi.data.b_3 + (spi.data.b_4 ? "; buvid4=" + spi.data.b_4 : "");
+        }
+      })
+      .catch(function () {});
+  }
+
+  function loadSavedCookie() {
+    if (!krss || !krss.settings) return Promise.resolve();
+    return krss.settings
+      .get()
+      .then(function (values) {
+        state.userCookie = normalizeCookie(values && values.bili_cookie);
+        if (cookieInput) cookieInput.value = state.userCookie;
+      })
+      .catch(function () {});
+  }
+
+  /**
+   * 沙箱 iframe 内的触摸滚动兜底。
+   *
+   * 实测：桌面滚轮能滚 `.kc-root`，但移动端在 iframe 里的原生 touch 滚动会被宿主页面吞掉
+   * （手指滑动页面不动）。这里自己接管单指上下滑动，直接改 scrollTop，并做一点惯性。
+   * 点击/链接不受影响：位移小于 4px 时不拦截，也不改 scrollTop。
+   */
+  function enableTouchScroll() {
+    var root = document.getElementById("app");
+    if (!root) return;
+    var tracking = false;
+    var startY = 0;
+    var startTop = 0;
+    var lastY = 0;
+    var lastT = 0;
+    var velocity = 0;
+    var moved = false;
+    var momentum = 0;
+
+    function stopMomentum() {
+      if (momentum) {
+        cancelAnimationFrame(momentum);
+        momentum = 0;
+      }
+    }
+
+    root.addEventListener(
+      "touchstart",
+      function (e) {
+        if (e.touches.length !== 1) return;
+        stopMomentum();
+        tracking = true;
+        moved = false;
+        startY = lastY = e.touches[0].clientY;
+        startTop = root.scrollTop;
+        lastT = Date.now();
+        velocity = 0;
+      },
+      { passive: true }
+    );
+
+    root.addEventListener(
+      "touchmove",
+      function (e) {
+        if (!tracking || e.touches.length !== 1) return;
+        var y = e.touches[0].clientY;
+        var dy = y - startY;
+        if (!moved && Math.abs(dy) < 4) return;
+        moved = true;
+        var now = Date.now();
+        var dt = Math.max(1, now - lastT);
+        velocity = (y - lastY) / dt;
+        lastY = y;
+        lastT = now;
+        root.scrollTop = startTop - dy;
+        if (e.cancelable) e.preventDefault();
+      },
+      { passive: false }
+    );
+
+    function endTouch() {
+      if (!tracking) return;
+      tracking = false;
+      if (!moved) return;
+      // 惯性：按最后一帧速度衰减，滚动到边界或速度足够小就停。
+      var v = velocity * 16;
+      if (Math.abs(v) < 0.4) return;
+      function step() {
+        v *= 0.95;
+        var before = root.scrollTop;
+        root.scrollTop = before - v;
+        if (root.scrollTop === before || Math.abs(v) < 0.4) {
+          momentum = 0;
+          return;
+        }
+        momentum = requestAnimationFrame(step);
+      }
+      momentum = requestAnimationFrame(step);
+    }
+
+    root.addEventListener("touchend", endTouch, { passive: true });
+    root.addEventListener("touchcancel", endTouch, { passive: true });
+  }
+
+  function boot() {
+    enableTouchScroll();
+    if (!krss || typeof krss.net !== "object") {
+      // 没有 SDK（非沙箱直开）：给兜底，避免白屏。
+      renderFallback("");
+      return;
+    }
+    try {
+      krss.ready();
+    } catch (e) {
+      /* 忽略：握手失败不影响渲染 */
+    }
+    if (typeof krss.onInit === "function") {
+      var initialized = false;
+      krss.onInit(function (p) {
+        if (initialized) return; // 宿主会因 onLoad + ready 各发一次 host:init，只认第一次
+        initialized = true;
+        p = p || {};
+        locale = p.locale || "zh";
+        applyTheme(p.theme);
+        var url = p.entry && p.entry.url ? String(p.entry.url) : "";
+        renderSettings();
+        loadSavedCookie().then(function () {
+          load(url);
+        });
+      });
+    } else {
+      renderFallback("");
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot);
+  } else {
+    boot();
+  }
+})();

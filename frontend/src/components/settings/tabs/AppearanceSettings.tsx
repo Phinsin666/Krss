@@ -70,6 +70,7 @@ import {
   BellIcon,
   EyeOffIcon,
   SocialIcon,
+  VideoIcon,
 } from "@/components/ui/icons";
 import type { ContentType } from "@/types/api";
 
@@ -78,6 +79,7 @@ const defaultContentTypes: ContentType[] = [
   "picture",
   "notification",
   "social",
+  "video",
 ];
 
 /** 色块上的骨架条该用深色还是浅色（按底色亮度判断） */
@@ -468,7 +470,8 @@ export function AppearanceSettings() {
         item === "article" ||
         item === "picture" ||
         item === "notification" ||
-        item === "social",
+        item === "social" ||
+        item === "video",
     );
   }, [appearanceSettings]);
 
@@ -560,6 +563,10 @@ export function AppearanceSettings() {
       social: {
         label: t("content_type.social"),
         icon: <SocialIcon className="size-4" />,
+      },
+      video: {
+        label: t("content_type.video"),
+        icon: <VideoIcon className="size-4" />,
       },
     }),
     [t],
@@ -1028,7 +1035,7 @@ export function AppearanceSettings() {
         </div>
       </SectionCard>
 
-      {/* 按视图设置 —— 每个视图（文章 / 图片 / 通知）独立控制 */}
+      {/* 按视图设置 —— 每个视图（文章 / 图片 / 通知 / 社交 / 视频）独立控制 */}
       <SectionCard
         icon={<LayoutGrid className="size-4" strokeWidth={1.75} />}
         title={t("appearance_view.title")}
@@ -1036,7 +1043,7 @@ export function AppearanceSettings() {
       >
         <div className="space-y-2.5">
           {(
-            ["article", "picture", "notification", "social"] as ContentType[]
+            ["article", "picture", "notification", "social", "video"] as ContentType[]
           ).map(
             (view) => (
               <div

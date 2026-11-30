@@ -20,9 +20,11 @@ import (
 	"krss/backend/internal/handler"
 	transport "krss/backend/internal/http"
 	"krss/backend/internal/plugin"
-	"krss/backend/internal/plugin/builtin/bark"           // 内置插件：Bark 推送（55-12）
-	_ "krss/backend/internal/plugin/builtin/githubavatar" // 内置插件：GitHub 订阅显示账号头像
-	"krss/backend/internal/plugin/builtin/rsshub"         // 内置插件：RSSHub 适配（55-18）
+	"krss/backend/internal/plugin/builtin/bark"              // 内置插件：Bark 推送（55-12）
+	_ "krss/backend/internal/plugin/builtin/bilicomments"    // 内置插件：B 站视频评论面板
+	_ "krss/backend/internal/plugin/builtin/githubavatar"    // 内置插件：GitHub 订阅显示账号头像
+	"krss/backend/internal/plugin/builtin/rsshub"            // 内置插件：RSSHub 适配（55-18）
+	_ "krss/backend/internal/plugin/builtin/youtubecomments" // 内置插件：YouTube 视频评论面板
 	"krss/backend/internal/repository"
 	"krss/backend/internal/scheduler"
 	"krss/backend/internal/service"
@@ -155,7 +157,9 @@ func main() {
 	importTaskService := service.NewImportTaskService()
 	opmlHandler := handler.NewOPMLHandler(opmlService, importTaskService)
 	iconHandler := handler.NewIconHandler(iconService)
-	proxyHandler := handler.NewProxyHandler(proxyService)
+	bilibiliPlayService := service.NewBilibiliPlayService(settingsRepo, clientFactory)
+	bilibiliLoginService := service.NewBilibiliLoginService(clientFactory)
+	proxyHandler := handler.NewProxyHandler(proxyService, handler.WithBilibiliPlay(bilibiliPlayService), handler.WithBilibiliLogin(bilibiliLoginService))
 	settingsHandler := handler.NewSettingsHandler(settingsService, clientFactory, proxySourceService)
 	proxySourceHandler := handler.NewProxySourceHandler(proxySourceService)
 	aiHandler := handler.NewAIHandler(aiService)
@@ -179,7 +183,9 @@ func main() {
 		// 界面直调（56-5）要按选择补条目/订阅/规则明细；只读 GetByID，走现成仓储。
 		service.WithInvokeRepos(entryRepo, feedRepo, filterRepo),
 		// 插件专属数据（56-19）：/api/plugins/:id/data/... 的存储。
-		service.WithPluginDataRepo(pluginDataRepo))
+		service.WithPluginDataRepo(pluginDataRepo),
+		// 评论插件代抓复用统一出网客户端：按条目所属订阅解析代理（订阅→文件夹→全局，含智能档）。
+		service.WithPluginNetOutboundClient(clientFactory))
 	// 启动即装载：表里没有的内置插件补进行（bark/rsshub 默认开 ⇒ 老实例行为零变化；demo 默认关），
 	// 同时扫一遍插件目录把外部插件拉起来（Catalog 链上就带 ensureExternal）。
 	if _, err := pluginService.Catalog(context.Background()); err != nil {

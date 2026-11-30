@@ -31,14 +31,26 @@ type UIAssets interface {
 // PermissionUICustom 声明「我有自定义界面」；没有它不许访问 /ui/。
 const PermissionUICustom = "ui:custom"
 
+// PermissionSettings 声明「我要读写自己的插件设置」（plugin:settings.get/set）。
+// 插件页面里改的设置与 设置→插件 里那张卡片是同一份值（键 plugin.<id>.<key>）。
+const PermissionSettings = "settings"
+
+// PermissionData 声明「我要用插件专属 KV 存储」（plugin:data.get/set/list/remove）。
+// 评论插件用它保存用户自己粘贴的第三方 Cookie（如 B 站 SESSDATA）。
+const PermissionData = "data"
+
+// PermissionNetwork 声明「我要宿主代抓网络」；没有它调用 POST /api/plugins/:id/net 一律 403。
+// 沙箱 iframe（opaque origin + CSP connect-src 'none'）自己不能联网，评论插件靠这条让宿主代抓。
+const PermissionNetwork = "network"
+
 // UISandboxCSP 沙箱界面的内容安全策略。
 //
 // 为什么这里**不绑定 origin**（不用 'self'，也不写死某个 host）：
-//   1. 沙箱 iframe 是 `sandbox="allow-scripts"`（不给 allow-same-origin）⇒ 文档是 opaque origin，
-//      CSP 的 'self' 匹配的是「文档自己的源」，一个源都匹配不到，插件自己的 `./bridge.js` 会被拦，
-//      页面永远停在「加载中」；
-//   2. 写死「服务它的那个 host」在开发态必错：前端 :5174 经 vite 代理到后端 :8082，
-//      文档 URL 在 :5174 而后端只看得见 :8082，源对不上照样被拦。
+//  1. 沙箱 iframe 是 `sandbox="allow-scripts"`（不给 allow-same-origin）⇒ 文档是 opaque origin，
+//     CSP 的 'self' 匹配的是「文档自己的源」，一个源都匹配不到，插件自己的 `./bridge.js` 会被拦，
+//     页面永远停在「加载中」；
+//  2. 写死「服务它的那个 host」在开发态必错：前端 :5174 经 vite 代理到后端 :8082，
+//     文档 URL 在 :5174 而后端只看得见 :8082，源对不上照样被拦。
 //
 // 所以策略按「允许加载、禁止出网」来定：脚本/样式/图片不限来源（插件本来就能带自己的代码），
 // 但 `connect-src 'none'` 掐掉 fetch/XHR/WebSocket、`form-action`/`base-uri 'none'` 掐掉外发通道。

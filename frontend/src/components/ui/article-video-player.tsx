@@ -1,13 +1,16 @@
 import "@videojs/react/video/skin.css";
 import { Video, VideoPlayer, VideoSkin } from "@videojs/react/video";
 import { I18nProvider } from "@videojs/react/i18n";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   CSSProperties,
   MouseEvent as ReactMouseEvent,
   PointerEvent as ReactPointerEvent,
+  ReactEventHandler,
 } from "react";
 import { useInViewNow } from "@/hooks/useInViewNow";
+import { VideoControlExtras } from "./video-control-extras";
+import type { VideoQualityOption } from "./video-control-extras";
 
 /**
  * 正文视频播放器（Video.js 10 for React，与 NextFlux 同一套）。
@@ -33,6 +36,19 @@ export interface ArticleVideoPlayerProps {
   poster?: string;
   /** 语言包：'zh-CN' | 'en'，交给播放器翻译控件 aria-label / tooltip */
   locale: string;
+  /** 起播位置（秒），切换清晰度时续播。 */
+  startTime?: number;
+  /** 换源后自动继续播放。 */
+  autoPlay?: boolean;
+  onTimeUpdate?: ReactEventHandler<HTMLVideoElement>;
+  qualityOptions?: VideoQualityOption[];
+  qualityValue?: number;
+  onSelectQuality?: (qn: number) => void;
+  qualityAriaLabel?: string;
+  wide?: boolean;
+  onToggleWide?: () => void;
+  wideLabel?: string;
+  exitWideLabel?: string;
 }
 
 const skinStyle = {
@@ -153,13 +169,72 @@ function startMutedPreview(
 
 export function ArticleVideoPlayer({
   src,
+  qualityOptions,
+  qualityValue,
+  onSelectQuality,
+  qualityAriaLabel,
+  wide,
+  onToggleWide,
+  wideLabel,
+  exitWideLabel,
   poster,
   locale,
+  startTime,
+  autoPlay,
+  onTimeUpdate,
 }: ArticleVideoPlayerProps) {
   const { ref: containerRef, inView } = useInViewNow<HTMLDivElement>(
     PRELOAD_ROOT_MARGIN,
   );
   const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  // 切清晰度后视频源会换，给播放器一个续播起点（只在有值时设置一次）。
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !startTime || startTime <= 0) return;
+    const seek = () => {
+      if (Number.isFinite(video.duration) && startTime < video.duration) {
+        video.currentTime = startTime;
+      }
+    };
+    if (video.readyState >= 1) seek();
+    video.addEventListener("loadedmetadata", seek);
+    return () => video.removeEventListener("loadedmetadata", seek);
+  }, [src, startTime]);
+
+  // 换源后续播：浏览器会拦截无手势的非静音自动播放，
+  // 先静音起播、播起来再恢复音量，保证切清晰度后不会停在暂停态。
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !autoPlay) return;
+    let cancelled = false;
+    const start = () => {
+      if (cancelled) return;
+      const wasMuted = video.muted;
+      const play = video.play();
+      if (play && typeof play.catch === "function") {
+        play.catch(() => {
+          if (cancelled) return;
+          video.muted = true;
+          video
+            .play()
+            .then(() => {
+              video.muted = wasMuted;
+            })
+            .catch(() => {
+              video.muted = wasMuted;
+            });
+        });
+      }
+    };
+    if (video.readyState >= 3) start();
+    else video.addEventListener("canplay", start, { once: true });
+    return () => {
+      cancelled = true;
+      video.removeEventListener("canplay", start);
+    };
+  }, [src, autoPlay]);
+
   const sessionRef = useRef<PreviewSession | null>(null);
   const [hovering, setHovering] = useState(false);
 
@@ -302,11 +377,23 @@ export function ArticleVideoPlayer({
               poster={poster}
               playsInline
               preload={preload}
+              onTimeUpdate={onTimeUpdate}
               // 与 NextFlux 一致：不显示原生控件，用皮肤自带控制条
             />
           </VideoSkin>
         </VideoPlayer>
       </I18nProvider>
+      <VideoControlExtras
+        hostRef={containerRef}
+        qualityOptions={qualityOptions}
+        qualityValue={qualityValue}
+        onSelectQuality={onSelectQuality}
+        qualityAriaLabel={qualityAriaLabel}
+        wide={wide}
+        onToggleWide={onToggleWide}
+        wideLabel={wideLabel}
+        exitWideLabel={exitWideLabel}
+      />
     </div>
   );
 }

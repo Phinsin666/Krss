@@ -1,0 +1,219 @@
+import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Play } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { apiUrl } from "@/lib/server-url";
+import { useAuthedImageUrl } from "@/lib/use-authed-image";
+import { getProxiedImageUrl, toAbsoluteUrl } from "@/lib/image-proxy";
+import { formatRelativeTime } from "@/lib/date-utils";
+import { isDirectVideoUrl } from "@/lib/video-embed";
+import { FeedIcon } from "@/components/ui/feed-icon";
+import { VideoIcon } from "@/components/ui/icons";
+import { useEntrySourceJump } from "@/components/entry-list/entry-source-jump";
+import { canHoverPreview, HOVER_DELAY_MS, startMutedPreview } from "./hover-preview";
+import { formatDuration } from "./video-duration";
+import type { Entry, Feed } from "@/types/api";
+
+function youtubeVideoId(url: string | null | undefined): string | null {
+  if (!url) return null;
+  const match = url.match(
+    /(?:youtube\.com\/(?:watch\?(?:[^#]*&)?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/,
+  );
+  return match ? (match[1] ?? null) : null;
+}
+
+interface VideoCardProps {
+  entry: Entry;
+  feed?: Feed;
+  onOpen: (entryId: string) => void;
+  onSelectFeedFromEntry?: (feedId: string) => void;
+}
+
+/**
+ * 视频卡片：16:9 缩略图 + 时长角标（无时长不显示）+ 标题两行 + 频道 + 相对时间。
+ *
+ * 悬停预览采用「混合」策略：
+ * - 直链视频（isDirectVideoUrl）→ 悬停约 120ms 后在原位挂 <video muted autoplay playsinline loop> 静音起播，
+ *   移开即暂停并重置（卸载 video 元素天然重置）；
+ * - bilibili / youtube 等 iframe 源 → 悬停只做缩略图微动效 + 播放键，**不挂 iframe、不自动播**。
+ * 设备判定复用 canHoverPreview 同口径（hover:hover && pointer:fine && 非 prefers-reduced-motion）。
+ */
+export const VideoCard = memo(function VideoCard({
+  entry,
+  feed,
+  onOpen,
+  onSelectFeedFromEntry,
+}: VideoCardProps) {
+  const { t } = useTranslation();
+
+  // 很多视频 RSS 不给缩略图（尤其 YouTube），按视频地址补一张封面，避免整墙灰块。
+  const ytId = youtubeVideoId(entry.url);
+  const thumbnailSource =
+    entry.thumbnailUrl ||
+    (ytId ? `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg` : undefined);
+  const authedThumbnail = useAuthedImageUrl(
+    thumbnailSource
+      ? getProxiedImageUrl(thumbnailSource, entry.url ?? undefined)
+      : undefined,
+  );
+
+  const isDirect = Boolean(entry.url && isDirectVideoUrl(entry.url));
+  const directSrc = entry.url
+    ? toAbsoluteUrl(entry.url, entry.url) ?? undefined
+    : undefined;
+  const duration = formatDuration(entry.durationSeconds);
+
+  // 设备能力只在首次渲染判定一次（matchMedia 结果在同一次会话内稳定）。
+  const [hoverEnabled] = useState(() => canHoverPreview());
+  const previewEnabled = hoverEnabled && isDirect && Boolean(directSrc);
+  const [previewing, setPreviewing] = useState(false);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (previewing) {
+      startMutedPreview(videoRef.current);
+    }
+  }, [previewing]);
+
+  useEffect(
+    () => () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+      }
+    },
+    [],
+  );
+
+  const handleEnter = useCallback(() => {
+    if (!previewEnabled) return;
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(
+      () => setPreviewing(true),
+      HOVER_DELAY_MS,
+    );
+  }, [previewEnabled]);
+
+  const handleLeave = useCallback(() => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    setPreviewing(false);
+  }, []);
+
+  const [iconError, setIconError] = useState(false);
+  const [thumbError, setThumbError] = useState(false);
+  const iconPath = feed?.iconPath;
+  const showIcon = Boolean(iconPath) && !iconError;
+  const { sourceProps } = useEntrySourceJump(feed, onSelectFeedFromEntry);
+
+  const publishedAt = entry.publishedAt
+    ? formatRelativeTime(entry.publishedAt, t)
+    : null;
+  const displayTitle = entry.title?.trim() || t("video.open_video");
+  const handleOpen = useCallback(() => onOpen(entry.id), [onOpen, entry.id]);
+
+  return (
+    <div
+      className="group flex flex-col overflow-hidden rounded-xl border border-border/50 bg-card shadow-sm transition-shadow hover:shadow-md"
+      onMouseEnter={handleEnter}
+      onMouseLeave={handleLeave}
+      data-testid="video-card"
+    >
+      <button
+        type="button"
+        onClick={handleOpen}
+        aria-label={displayTitle}
+        className="relative block aspect-video w-full overflow-hidden bg-muted text-left"
+      >
+        {previewing && directSrc ? (
+          <video
+            ref={videoRef}
+            className="size-full object-cover"
+            src={directSrc}
+            poster={authedThumbnail}
+            muted
+            loop
+            playsInline
+            autoPlay
+            preload="metadata"
+            data-testid="video-card-preview"
+          />
+        ) : authedThumbnail && !thumbError ? (
+          <img
+            src={authedThumbnail}
+            alt={entry.title ?? ""}
+            className="size-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03]"
+            loading="lazy"
+            onError={() => setThumbError(true)}
+          />
+        ) : (
+          <span className="flex size-full items-center justify-center text-muted-foreground/40">
+            <VideoIcon className="size-10" />
+          </span>
+        )}
+
+        {/* 播放键：直链非预览态 / iframe 源都显示（iframe 源悬停只微动效 + 播放键）。 */}
+        {!previewing && (
+          <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
+            <span className="flex size-12 items-center justify-center rounded-full bg-black/45 text-white shadow-lg backdrop-blur-sm transition-transform duration-200 group-hover:scale-110">
+              <Play className="ml-0.5 size-6 fill-white text-white" />
+            </span>
+          </span>
+        )}
+
+        {duration && (
+          <span className="pointer-events-none absolute bottom-1.5 right-1.5 rounded bg-black/70 px-1 py-0.5 text-[11px] font-medium leading-none tabular-nums text-white">
+            {duration}
+          </span>
+        )}
+      </button>
+
+      <div className="flex flex-1 flex-col gap-1 px-2.5 py-2">
+        <button
+          type="button"
+          onClick={handleOpen}
+          className="line-clamp-2 text-left text-sm font-medium leading-snug text-foreground hover:text-primary"
+        >
+          {displayTitle}
+        </button>
+
+        <div className="mt-auto flex items-center text-xs text-muted-foreground">
+          <span
+            className={cn(
+              "mr-1.5 size-1.5 shrink-0 rounded-full bg-orange-500 transition-all duration-200",
+              entry.read && "mr-0 w-0",
+            )}
+          />
+          {showIcon ? (
+            <img
+              src={apiUrl(`/icons/${iconPath}`)}
+              alt=""
+              {...sourceProps}
+              className={cn(
+                "mr-1.5 size-4 shrink-0 rounded-[var(--ui-icon-radius,4px)] object-contain",
+                sourceProps?.className,
+              )}
+              onError={() => setIconError(true)}
+            />
+          ) : (
+            <FeedIcon className="mr-1.5 size-4 shrink-0 text-muted-foreground/50" />
+          )}
+          <span
+            {...sourceProps}
+            className={cn("truncate", sourceProps?.className)}
+          >
+            {feed?.title || t("entry.unknown_feed")}
+          </span>
+          {publishedAt && (
+            <>
+              <span className="mx-1.5 text-muted-foreground/50">·</span>
+              <span className="shrink-0">{publishedAt}</span>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+});
