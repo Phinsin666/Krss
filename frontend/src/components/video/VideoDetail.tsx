@@ -2,6 +2,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@heroui/react";
 import { useEntry, useMarkAsRead, useMarkAsStarred } from "@/hooks/useEntries";
+import { useAISettings } from "@/hooks/useAISettings";
+import { useReadability } from "@/hooks/useReadability";
+import { useAISummary } from "@/hooks/useAISummary";
+import { useAITranslation } from "@/hooks/useAITranslation";
+import { EntryContentHeader } from "@/components/entry-content/EntryContentHeader";
 import { useFeeds } from "@/hooks/useFeeds";
 import { useUISettingKey } from "@/hooks/useUISettings";
 import { useAuthedImageUrl } from "@/lib/use-authed-image";
@@ -14,13 +19,10 @@ import {
   resolveIframeSrc,
   type BilibiliPlayerMode,
 } from "@/components/ui/article-iframe";
-import { BackIcon, ClockIcon, GlobeIcon, UserIcon, VideoIcon } from "@/components/ui/icons";
-import { ExternalLink, Play, Star } from "lucide-react";
+import { ClockIcon, GlobeIcon, UserIcon, VideoIcon } from "@/components/ui/icons";
+import { Play } from "lucide-react";
 import { BiliNativePlayer } from "@/components/video/BiliNativePlayer";
 import { PluginPanel } from "@/plugins/PluginPanel";
-import { PluginSlot } from "@/plugins/PluginSlot";
-import { readToggleAction } from "@/components/entry-list/read-toggle-action";
-import { cn } from "@/lib/utils";
 
 interface VideoDetailProps {
   entryId: string;
@@ -48,6 +50,40 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
     () => (entry ? feeds.find((item) => item.id === entry.feedId) : undefined),
     [entry, feeds],
   );
+
+  // 与正文栏一致的工具栏需要的状态：阅读模式、AI 摘要、AI 翻译。
+  const { data: aiSettings } = useAISettings();
+  const targetLanguage = aiSettings?.summaryLanguage ?? "zh-CN";
+  const {
+    isReadableLoading,
+    readableContent,
+    readableError,
+    isReadableActive,
+    baseContent,
+    handleToggleReadable,
+  } = useReadability({ entry, autoReadability: false });
+  const { aiSummary, isLoadingSummary, summaryError, handleToggleSummary } = useAISummary({
+    entry,
+    isReadableActive,
+    readableContent,
+    autoSummary: false,
+    targetLanguage,
+  });
+  const {
+    isTranslating,
+    hasTranslation,
+    translationDisabled,
+    displayTitle,
+    combinedTranslatedContent,
+    translationError,
+    handleToggleTranslation,
+  } = useAITranslation({
+    entry,
+    isReadableActive,
+    readableContent,
+    autoTranslate: false,
+    targetLanguage,
+  });
 
   // 打开详情即标已读（视频视图没有正文滚动标已读，进入即读）。
   useEffect(() => {
@@ -113,11 +149,11 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
   }, [isBilibili, biliPlayer, iframeSrc]);
 
   const description = useMemo(() => {
-    const raw = entry?.readableContent || entry?.content || "";
+    const raw = combinedTranslatedContent || baseContent || entry?.content || "";
     const text = stripHtml(raw).trim();
     if (!text) return "";
     return text.length > 800 ? `${text.slice(0, 800).trimEnd()}…` : text;
-  }, [entry?.readableContent, entry?.content]);
+  }, [combinedTranslatedContent, baseContent, entry?.content]);
 
   const openOriginal = () => {
     if (entry?.url) {
@@ -125,75 +161,37 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
     }
   };
 
-  const readAction = readToggleAction(!entry?.read);
-
   return (
     <div className="flex h-full flex-col bg-background">
-      <header
-        className={cn(
-          "sticky top-0 z-10 flex h-11 items-center gap-1 border-b border-foreground/10 bg-overlay/80 px-1.5 backdrop-blur-xl",
-          isMobile && "pt-[env(safe-area-inset-top)]",
-        )}
-      >
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label={t("video.back")}
-          className="-ml-1 flex size-9 shrink-0 items-center justify-center rounded-full text-foreground transition-colors hover:bg-item-hover active:bg-item-hover"
-        >
-          <BackIcon className="size-5" />
-        </button>
-        <div className="min-w-0 flex-1 px-1">
-          <div className="truncate text-[15px] font-semibold leading-5 tracking-[-0.01em] text-foreground">
-            {entry?.title || feed?.title || t("entry.untitled")}
-          </div>
-        </div>
-        {entry ? (
-          <div className="flex shrink-0 items-center">
-            <button
-              type="button"
-              onClick={() => markAsStarred({ id: entry.id, starred: !entry.starred })}
-              aria-label={entry.starred ? t("entry.remove_from_starred") : t("entry.add_to_starred")}
-              className={cn(
-                "flex size-9 items-center justify-center rounded-full transition-colors active:scale-95",
-                entry.starred
-                  ? "text-amber-500 hover:bg-amber-500/10"
-                  : "text-muted-foreground hover:bg-item-hover hover:text-foreground",
-              )}
-            >
-              <Star className="size-5" fill={entry.starred ? "currentColor" : "none"} />
-            </button>
-            <button
-              type="button"
-              onClick={() => markAsRead({ id: entry.id, read: !entry.read })}
-              aria-label={t(readAction.labelKey)}
-              className={cn(
-                "flex size-9 items-center justify-center rounded-full transition-colors active:scale-95",
-                entry.read
-                  ? "text-muted-foreground hover:bg-item-hover hover:text-foreground"
-                  : "bg-item-active text-foreground",
-              )}
-            >
-              <readAction.Icon className="size-5" />
-            </button>
-            {entry.url ? (
-              <button
-                type="button"
-                onClick={() => window.open(entry.url!, "_blank", "noopener,noreferrer")}
-                aria-label={t("entry.open_original")}
-                className="flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-item-hover hover:text-foreground active:scale-95"
-              >
-                <ExternalLink className="size-5" />
-              </button>
-            ) : null}
-            <PluginSlot
-              surface="entry.reader.toolbar"
-              variant="toolbar"
-              selection={{ entryIds: [entry.id] }}
-            />
-          </div>
-        ) : null}
-      </header>
+      {entry ? (
+      <EntryContentHeader
+        entry={entry}
+        displayTitle={displayTitle}
+        isAtTop={false}
+        isReadableActive={isReadableActive}
+        isLoading={isReadableLoading}
+        error={readableError}
+        onToggleReadable={handleToggleReadable}
+        onToggleStarred={() => {
+          if (entry) markAsStarred({ id: entry.id, starred: !entry.starred });
+        }}
+        onToggleRead={entry ? () => markAsRead({ id: entry.id, read: !entry.read }) : undefined}
+        isLoadingSummary={isLoadingSummary}
+        hasSummary={!!aiSummary}
+        onToggleSummary={handleToggleSummary}
+        summaryError={summaryError}
+        isTranslating={isTranslating}
+        hasTranslation={hasTranslation}
+        translationDisabled={translationDisabled}
+        onToggleTranslation={handleToggleTranslation}
+        translationError={translationError}
+        isMobile={isMobile}
+        onBack={onBack}
+        sticky
+        stickyTopClassName="top-0"
+        backgroundBlur
+      />
+      ) : null}
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {isLoading ? (
@@ -263,7 +261,7 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
             )}
 
             <h1 className="mt-4 text-lg font-semibold leading-snug text-foreground sm:text-xl">
-              {entry.title?.trim() || t("video.open_video")}
+              {displayTitle?.trim() || entry.title?.trim() || feed?.title || t("video.open_video")}
             </h1>
 
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
@@ -280,6 +278,12 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
                 </span>
               )}
             </div>
+
+            {aiSummary && (
+              <div className="mt-3 rounded-xl border border-border/60 bg-card/50 p-3 text-sm leading-relaxed text-foreground/80 whitespace-pre-line">
+                {aiSummary}
+              </div>
+            )}
 
             {description && (
               <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-foreground/80">
