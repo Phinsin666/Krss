@@ -1362,8 +1362,8 @@
     "plugin_view_exit": "Exit plugin view",
     "plugin_view_empty": "No entries in this view",
     "bili_comments": {
-      "label": "Bilibili cookie (optional, for more comments)",
-      "description": "Paste your Bilibili cookie from the browser (must include SESSDATA). It is stored only in local settings and sent only with comment requests to bilibili.com. Bilibili login in RSSHub does not affect comments.",
+      "label": "Bilibili cookie (optional, for higher video quality)",
+      "description": "Comments load fully without login; the cookie only lets the in-app player get higher video quality (anonymous is capped at 720P). Paste your Bilibili cookie (must include SESSDATA); it is stored only in local settings and sent only to bilibili.com.",
       "saved": "Saved",
       "save_failed": "Failed to save",
       "dirty_label": "Bilibili cookie",

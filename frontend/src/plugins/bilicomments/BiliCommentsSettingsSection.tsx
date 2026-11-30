@@ -75,12 +75,14 @@ export function BiliCommentsSettingsSection() {
     if (!qrOpen || !qrLogin) return;
     let alive = true;
     let busy = false;
+    let failCount = 0;
     const timer = window.setInterval(async () => {
       if (busy) return;
       busy = true;
       try {
         const result = await pollBilibiliLoginStatus(qrLogin.qrcodeKey);
         if (!alive) return;
+        failCount = 0;
         if (result.status === "success" && result.cookie) {
           const values = await savePluginSettings(PLUGIN_ID, {
             [COOKIE_KEY]: result.cookie,
@@ -100,7 +102,9 @@ export function BiliCommentsSettingsSection() {
         }
         setQrStatus(result.status === "scanned" ? "scanned" : "not_scanned");
       } catch {
-        if (alive) setQrStatus("error");
+        // 单次轮询失败多为网络抖动，连续失败若干次才判错，避免「扫码后状态获取失败」直接中断。
+        failCount += 1;
+        if (alive && failCount >= 5) setQrStatus("error");
       } finally {
         busy = false;
       }
