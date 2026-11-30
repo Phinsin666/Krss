@@ -1394,7 +1394,7 @@ func normalizeContentTypes(values []string) []string {
 	return ordered
 }
 
-var defaultAppearanceContentTypes = []string{"article", "picture", "social", "notification"}
+var defaultAppearanceContentTypes = []string{"article", "social", "picture", "video", "notification"}
 
 func isValidAppearanceContentType(value string) bool {
 	switch value {
