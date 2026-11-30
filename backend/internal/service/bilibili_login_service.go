@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
 	"time"
 
@@ -151,7 +152,7 @@ func (s *BilibiliLoginService) PollQRCode(ctx context.Context, key string) (*Bil
 	case 0:
 		cookie := buildCookie(payload.Data.URL, setCookies)
 		if cookie == "" {
-			return nil, fmt.Errorf("%w: login succeeded but no cookie (url=%q, set-cookie keys=%v)", ErrBilibiliLoginFailed, payload.Data.URL, cookieNames(setCookies))
+			return nil, fmt.Errorf("%w: login succeeded but no cookie (set-cookie keys=%v)", ErrBilibiliLoginFailed, cookieNames(setCookies))
 		}
 		return &BilibiliLoginStatus{Status: "success", Cookie: cookie}, nil
 	case 86090:
@@ -193,11 +194,12 @@ func buildCookie(rawURL string, setCookies map[string]string) string {
 	return strings.Join(parts, "; ")
 }
 
-// cookieNames 只用于错误信息里提示拿到了哪些 Set-Cookie 键，帮助定位风控/接口变更。
+// cookieNames 只用于错误信息里提示拿到了哪些 Set-Cookie 键（不含值），帮助定位风控/接口变更。
 func cookieNames(setCookies map[string]string) []string {
 	names := make([]string, 0, len(setCookies))
 	for name := range setCookies {
 		names = append(names, name)
 	}
+	sort.Strings(names)
 	return names
 }

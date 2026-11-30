@@ -51,6 +51,11 @@
   var scrollBound = false;
   /** 排序切换按钮：{ 2: 最新按钮, 3: 最热按钮 } */
   var sortButtons = null;
+  /**
+   * 重载代号：每次 load() 自增。切排序/换条目时上一模式的请求可能还在飞，
+   * 回来若发现代号已变就丢弃，避免旧数据 clear+append 污染新列表（krss.net 无 abort）。
+   */
+  var loadEpoch = 0;
 
   function setState(s) {
     appEl.setAttribute("data-state", s);
@@ -491,6 +496,7 @@
 
   function loadPage(pn) {
     if (state.loading || !state.aid) return;
+    var epoch = loadEpoch;
     state.loading = true;
     if (state.loaded === 0) renderSkeleton();
     renderFooter();
@@ -508,6 +514,8 @@
     }
     getJSON(url, { headers: biliHeaders() })
       .then(function (rep) {
+        // 期间发生过 load()（切排序/换条目），本次响应作废，别再动新列表。
+        if (epoch !== loadEpoch) return;
         if (rep && rep.code === -352 && !state.buvidRetried) {
           state.buvidRetried = true;
           state.loading = false;
@@ -550,6 +558,7 @@
         window.setTimeout(maybeLoadMore, 60);
       })
       .catch(function () {
+        if (epoch !== loadEpoch) return;
         state.loading = false;
         if (state.loaded === 0) {
           renderFallback(state.url);
@@ -562,6 +571,7 @@
 
   function load(url, mode) {
     var wantMode = mode === 3 ? 3 : 2;
+    loadEpoch += 1;
     state = { aid: "", pn: 0, total: 0, loaded: 0, loading: false, end: false, next: 0, offset: "", cookie: "", userCookie: state.userCookie, url: url || "", mode: wantMode, buvidRetried: false };
     updateSortBar();
     if (observer) {
@@ -635,6 +645,9 @@
     var lastT = 0;
     var velocity = 0;
     var moved = false;
+    // 本次触摸是否由我们手动接管过（touchmove 可取消）。只有接管过才在松手时补惯性，
+    // 否则浏览器原生 pan-y 已有自己的惯性，再叠加会双倍滚动/抖动。
+    var handled = false;
     var momentum = 0;
 
     function stopMomentum() {
@@ -651,6 +664,7 @@
         stopMomentum();
         tracking = true;
         moved = false;
+        handled = false;
         startY = lastY = e.touches[0].clientY;
         startTop = root.scrollTop;
         lastT = Date.now();
@@ -677,6 +691,7 @@
         if (e.cancelable) {
           e.preventDefault();
           root.scrollTop = startTop - dy;
+          handled = true;
         }
       },
       { passive: false }
@@ -685,7 +700,8 @@
     function endTouch() {
       if (!tracking) return;
       tracking = false;
-      if (!moved) return;
+      // 未手动接管（原生滚动）就交给原生惯性，别再叠加。
+      if (!moved || !handled) return;
       // 惯性：按最后一帧速度衰减，滚动到边界或速度足够小就停。
       var v = velocity * 16;
       if (Math.abs(v) < 0.4) return;
