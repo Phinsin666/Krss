@@ -28,6 +28,29 @@ interface BiliNativePlayerProps {
   onToggleWide?: () => void;
 }
 
+// 「未配置 Cookie」提示：本次会话内每个视频只在**第一次起播**时闪一次。
+// 提示持续 3s 后淡出（300ms 过渡），之后重播 / 切清晰度都不再出现。
+// 用 sessionStorage 按视频地址记忆，刷新或换视频才会重新给一次。
+const NO_COOKIE_HINT_KEY_PREFIX = "krss:bili-no-cookie-hint:";
+const NO_COOKIE_HINT_VISIBLE_MS = 3000;
+const NO_COOKIE_HINT_FADE_MS = 300;
+
+function readHintShown(url: string): boolean {
+  try {
+    return window.sessionStorage.getItem(NO_COOKIE_HINT_KEY_PREFIX + url) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function markHintShown(url: string): void {
+  try {
+    window.sessionStorage.setItem(NO_COOKIE_HINT_KEY_PREFIX + url, "1");
+  } catch {
+    /* 隐私模式下 storage 可能不可用，忽略即可 */
+  }
+}
+
 /**
  * B 站「应用内播放」：后端带着评论插件里保存的 Cookie 去换一条 MP4 直链，
  * 再交给原生 <video>（媒体代理补 Referer）。
@@ -51,6 +74,13 @@ export function BiliNativePlayer({
   const [qn, setQn] = useState(112);
   const [startAt, setStartAt] = useState(0);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  // 「未配置 Cookie」提示的显示阶段：hidden 不渲染 / shown 完全可见 / leaving 淡出中
+  const [hintStage, setHintStage] = useState<"hidden" | "shown" | "leaving">(
+    "hidden",
+  );
+  const hintTriggeredRef = useRef(false);
+  const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hintFadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = useCallback(
     async (nextQn: number, keepPosition: boolean) => {
@@ -85,8 +115,39 @@ export function BiliNativePlayer({
     void load(112, false);
   }, [load]);
 
+  // 卸载时清掉提示相关的计时器，避免在已卸载组件上 setState。
+  useEffect(() => {
+    return () => {
+      if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
+      if (hintFadeTimerRef.current) clearTimeout(hintFadeTimerRef.current);
+    };
+  }, []);
+
   const handleTimeUpdate = (event: SyntheticEvent<HTMLVideoElement>) => {
-    currentTimeRef.current = event.currentTarget.currentTime;
+    const time = event.currentTarget.currentTime;
+    currentTimeRef.current = time;
+
+    // 首次起播（currentTime 越过 0）且确实没用到 Cookie 时才闪一次提示。
+    // 用 timeupdate 而不是 onPlay：ArticleVideo 当前只透传了 onTimeUpdate。
+    if (
+      time > 0 &&
+      data &&
+      !data.cookieUsed &&
+      !hintTriggeredRef.current &&
+      !readHintShown(entryUrl)
+    ) {
+      hintTriggeredRef.current = true;
+      markHintShown(entryUrl);
+      setHintStage("shown");
+      if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
+      hintTimerRef.current = setTimeout(() => {
+        setHintStage("leaving");
+        hintFadeTimerRef.current = setTimeout(
+          () => setHintStage("hidden"),
+          NO_COOKIE_HINT_FADE_MS,
+        );
+      }, NO_COOKIE_HINT_VISIBLE_MS);
+    }
   };
 
   return (
@@ -124,8 +185,13 @@ export function BiliNativePlayer({
         </div>
       )}
 
-      {data && !data.cookieUsed ? (
-        <div className="pointer-events-none absolute bottom-24 left-2 z-20 rounded bg-black/55 px-2 py-1 text-[11px] text-white/80">
+      {data && !data.cookieUsed && hintStage !== "hidden" ? (
+        <div
+          className={cn(
+            "pointer-events-none absolute bottom-24 left-2 z-20 rounded bg-black/55 px-2 py-1 text-[11px] text-white/80 transition-opacity duration-300",
+            hintStage === "shown" ? "opacity-100" : "opacity-0",
+          )}
+        >
           {t("video.bili_no_cookie_hint")}
         </div>
       ) : null}
