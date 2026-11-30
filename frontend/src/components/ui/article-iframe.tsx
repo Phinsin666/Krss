@@ -170,6 +170,11 @@ export interface ArticleIframeProps
   src?: string;
   /** B 站播放器形态，透传给 `resolveIframeSrc`；默认 mobile（正文旧口径）。 */
   bilibiliPlayer?: BilibiliPlayerMode;
+  /**
+   * 是否允许 iframe 内开新标签页。视频详情默认关掉：B 站官方播放器里点「1080P」
+   * 这类需要登录的清晰度会 `window.open` 到 bilibili.com，用户要的是留在播放器里，不是跳站。
+   */
+  allowPopups?: boolean;
 }
 
 function isTinyOrHidden(
@@ -232,9 +237,13 @@ export function ArticleIframe({
   height,
   hidden,
   bilibiliPlayer = "mobile",
+  allowPopups = true,
   ...rest
 }: ArticleIframeProps) {
   const { t } = useTranslation();
+  const sandbox = allowPopups
+    ? IFRAME_SANDBOX
+    : "allow-scripts allow-same-origin allow-presentation";
   const extraHosts = useUISettingKey("iframeVideoHosts") ?? [];
   const unknownClickToLoad =
     useUISettingKey("iframeUnknownClickToLoad") !== false;
@@ -312,7 +321,7 @@ export function ArticleIframe({
               title={title || fallback.host}
               loading="lazy"
               referrerPolicy="strict-origin-when-cross-origin"
-              sandbox={IFRAME_SANDBOX}
+              sandbox={sandbox}
               allow={DEFAULT_ALLOW}
               allowFullScreen
               className="absolute inset-0 h-full w-full border-0"
@@ -353,7 +362,7 @@ export function ArticleIframe({
           title={title || t("article_iframe.embedded_video")}
           loading="lazy"
           referrerPolicy="strict-origin-when-cross-origin"
-          sandbox={IFRAME_SANDBOX}
+          sandbox={sandbox}
           allow={DEFAULT_ALLOW}
           allowFullScreen
           className="absolute inset-0 h-full w-full border-0"

@@ -245,6 +245,7 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
               <ArticleIframe
                 src={entry.url}
                 bilibiliPlayer={biliPlayer === "mobile" ? "mobile" : "external"}
+                allowPopups={!isBilibili}
                 onLoad={() => {
                   frameLoadedRef.current = true;
                 }}

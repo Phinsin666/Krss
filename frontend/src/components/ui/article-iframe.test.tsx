@@ -66,6 +66,19 @@ describe("ArticleIframe · 正文内嵌视频", () => {
     expect(getIframe(container).getAttribute("src")).toBe(expected);
   });
 
+  it("allowPopups=false 时沙箱不再放行弹窗，避免官方播放器点清晰度跳新标签", () => {
+    const { container } = render(
+      <ArticleIframe
+        src="https://www.bilibili.com/video/BV1tZh76LEVK"
+        bilibiliPlayer="external"
+        allowPopups={false}
+      />,
+    );
+    const sandbox = getIframe(container).getAttribute("sandbox") ?? "";
+    expect(sandbox).toContain("allow-scripts");
+    expect(sandbox).not.toContain("allow-popups");
+  });
+
   it("YouTube 脏数据 &quot; 被清掉并归一成 YouTube embed", () => {
     const { container } = render(
       <ArticleIframe src="https://www.youtube-nocookie.com/embed/&quot;zBIQAo1By8M?fs=1&modestbranding=1&rel=0" />,

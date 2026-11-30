@@ -33,8 +33,8 @@ describe("BiliNativePlayer", () => {
     render(<BiliNativePlayer entryUrl="https://www.bilibili.com/video/BV1GJ411x7h7/" feedId="2" />);
 
     await waitFor(() => expect(requestMock).toHaveBeenCalledTimes(1));
-    expect(requestMock.mock.calls[0][0]).toBe("/api/video/bilibili/playurl");
-    expect(JSON.parse(requestMock.mock.calls[0][1].body as string)).toEqual({
+    expect(requestMock.mock.calls[0]![0]).toBe("/api/video/bilibili/playurl");
+    expect(JSON.parse(requestMock.mock.calls[0]![1].body as string)).toEqual({
       url: "https://www.bilibili.com/video/BV1GJ411x7h7/",
       feedId: 2,
       qn: 112,
@@ -44,6 +44,6 @@ describe("BiliNativePlayer", () => {
 
     fireEvent.click(screen.getByText("360P"));
     await waitFor(() => expect(requestMock).toHaveBeenCalledTimes(2));
-    expect(JSON.parse(requestMock.mock.calls[1][1].body as string).qn).toBe(32);
+    expect(JSON.parse(requestMock.mock.calls[1]![1].body as string).qn).toBe(32);
   });
 });
