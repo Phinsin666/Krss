@@ -1,9 +1,10 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ArticlePlainListRow } from "./ArticlePlainList";
 import type { Entry, Feed } from "@/types/api";
 
-vi.mock("@/hooks/useIsR18", () => ({ useIsR18: () => false }));
+const r18State = vi.hoisted(() => ({ value: false }));
+vi.mock("@/hooks/useIsR18", () => ({ useIsR18: () => r18State.value }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
@@ -58,6 +59,10 @@ function makeFeed(overrides: Partial<Feed>): Feed {
 }
 
 describe("ArticlePlainListRow（文章「Inoreader列表」= inoreader）", () => {
+  beforeEach(() => {
+    r18State.value = false;
+  });
+
   it("移动端长按行根按钮打开操作面板（不再因根是 button 而失效）", () => {
     vi.useFakeTimers();
     const onLongPress = vi.fn();
@@ -226,5 +231,16 @@ describe("ArticlePlainListRow（文章「Inoreader列表」= inoreader）", () =
     fireEvent.contextMenu(screen.getByText("右键我"));
     expect(screen.getByText("entry.star")).toBeTruthy();
     expect(screen.getByText("automation.exception_entry")).toBeTruthy();
+  });
+
+  it("R18 订阅命中时显示 R18 徽标", () => {
+    r18State.value = true;
+    render(
+      <ArticlePlainListRow
+        entry={makeEntry({ id: "r18-1", title: "R18 标题" })}
+        feed={makeFeed({})}
+      />,
+    );
+    expect(screen.getByText("entry.r18_badge")).toBeTruthy();
   });
 });

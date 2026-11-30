@@ -40,7 +40,8 @@ vi.mock("@/lib/image-dimensions-db", () => ({
   saveDimension: vi.fn(() => Promise.resolve()),
 }));
 
-vi.mock("@/hooks/useIsR18", () => ({ useIsR18: () => false }));
+const r18State = vi.hoisted(() => ({ value: false }));
+vi.mock("@/hooks/useIsR18", () => ({ useIsR18: () => r18State.value }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, options?: Record<string, unknown>) => {
@@ -150,11 +151,25 @@ describe("EntryListItem", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2024-01-01T12:00:00.000Z"));
+    r18State.value = false;
   });
 
   afterEach(() => {
     vi.useRealTimers();
     inViewState.value = true;
+  });
+
+  it("R18 订阅命中时显示 R18 徽标", () => {
+    r18State.value = true;
+    render(
+      <EntryListItem
+        entry={entry}
+        feed={feed}
+        isSelected={false}
+        onClick={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("entry.r18_badge")).toBeTruthy();
   });
 
   it("keeps published time outside the truncated feed title", () => {

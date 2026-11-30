@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Entry, Feed } from "@/types/api";
 
@@ -10,7 +10,8 @@ const setDimension = vi.hoisted(() =>
 );
 const markFailed = vi.hoisted(() => vi.fn());
 
-vi.mock("@/hooks/useIsR18", () => ({ useIsR18: () => false }));
+const r18State = vi.hoisted(() => ({ value: false }));
+vi.mock("@/hooks/useIsR18", () => ({ useIsR18: () => r18State.value }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
@@ -87,6 +88,7 @@ describe("PictureItem 图片尺寸记录", () => {
   beforeEach(() => {
     setDimension.mockClear();
     dims.clear();
+    r18State.value = false;
   });
 
   afterEach(() => {
@@ -129,5 +131,11 @@ describe("PictureItem 图片尺寸记录", () => {
       <PictureItem entry={entry} feed={feed} square />,
     );
     expect(containerRatio(container)).toBe(1);
+  });
+
+  it("R18 订阅命中时显示 R18 徽标", () => {
+    r18State.value = true;
+    render(<PictureItem entry={entry} feed={feed} />);
+    expect(screen.getByText("entry.r18_badge")).toBeTruthy();
   });
 });
