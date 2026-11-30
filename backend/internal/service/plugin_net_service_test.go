@@ -207,3 +207,52 @@ func TestPluginNet_Fetch_InvalidMethod(t *testing.T) {
 	_, err := svc.Fetch(context.Background(), "comments", service.PluginNetRequest{URL: "https://api.bilibili.com/x", Method: "DELETE"})
 	require.ErrorIs(t, err, service.ErrInvalid)
 }
+
+func TestPluginNet_Fetch_UsesProxyOnlyForConfiguredHosts(t *testing.T) {
+	// 代理服务器：不管请求什么，都回 "via-proxy"，并记录被代理过。
+	var proxied int
+	proxySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		proxied++
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = w.Write([]byte("via-proxy"))
+	}))
+	defer proxySrv.Close()
+
+	// 直连目标服务器：回 "direct"。
+	var direct int
+	targetSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		direct++
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = w.Write([]byte("direct"))
+	}))
+	defer targetSrv.Close()
+
+	t.Run("命中代理主机走代理", func(t *testing.T) {
+		r := newNetRegistry(t, "comments", []string{plugin.PermissionNetwork}, true)
+		svc := service.NewPluginNetService(r,
+			service.WithPluginNetAllowPrivate(true),
+			service.WithPluginNetHosts([]string{"127.0.0.1"}),
+			service.WithPluginNetProxy(proxySrv.URL, []string{"127.0.0.1"}),
+		)
+		resp, err := svc.Fetch(context.Background(), "comments", service.PluginNetRequest{URL: "http://127.0.0.1:1/comment"})
+		require.NoError(t, err)
+		require.Equal(t, "via-proxy", resp.Body)
+		require.Equal(t, 0, direct)
+	})
+
+	t.Run("不在代理名单的主机直连", func(t *testing.T) {
+		before := proxied
+		r := newNetRegistry(t, "comments", []string{plugin.PermissionNetwork}, true)
+		svc := service.NewPluginNetService(r,
+			service.WithPluginNetAllowPrivate(true),
+			service.WithPluginNetHosts([]string{"127.0.0.1", "localhost"}),
+			service.WithPluginNetProxy(proxySrv.URL, []string{"127.0.0.1"}),
+		)
+		// 目标用 localhost（不在代理名单），应直连。
+		localURL := strings.Replace(targetSrv.URL, "127.0.0.1", "localhost", 1)
+		resp, err := svc.Fetch(context.Background(), "comments", service.PluginNetRequest{URL: localURL + "/x"})
+		require.NoError(t, err)
+		require.Equal(t, "direct", resp.Body)
+		require.Equal(t, before, proxied)
+	})
+}

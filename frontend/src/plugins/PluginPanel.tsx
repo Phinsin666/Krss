@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { SandboxFrame } from "./SandboxFrame";
 import { useContributions } from "./useContributions";
@@ -9,7 +8,8 @@ import type { Surface } from "./surfaces";
  *
  * 插件可以在贡献里声明 `page`（插件包内的 HTML 入口）+ 可选的 `match`（主机后缀）。
  * 这里把「声明了 page、且当前条目 URL 命中 match（或没写 match）」的贡献挑出来，
- * 每条渲染成一个沙箱 iframe 面板；没有命中就渲染 `fallback`（回落到原本的占位文案）。
+ * 每条渲染成一个沙箱 iframe 面板；**一条都没有时不渲染任何东西**（连容器和占位都不出），
+ * 这样停用评论插件后，视频详情页不会残留「评论」空壳或「即将上线」。
  *
  * 后端已经做完安全校验：只有声明了 `ui:custom` 权限的插件、且 surface 是
  * `entry.detail.footer` 的贡献才会带上 `page`（见 registry.go 的 sanitizeContributions），
@@ -26,8 +26,6 @@ export type PluginPanelProps = {
   surface: Surface;
   /** 当前条目：只给身份，插件正文自己按权限走 bridge 拿 */
   entry: PluginPanelEntry;
-  /** 没有匹配插件时渲染的内容（例如「评论即将上线」占位 + 去原站链接） */
-  fallback?: ReactNode;
 };
 
 /**
@@ -52,14 +50,15 @@ export function hostMatches(url: string | undefined, match: string): boolean {
   });
 }
 
-export function PluginPanel({ surface, entry, fallback = null }: PluginPanelProps) {
+export function PluginPanel({ surface, entry }: PluginPanelProps) {
   const { i18n } = useTranslation();
   const items = useContributions(surface).filter(
     (it) => Boolean(it.page) && (!it.match || hostMatches(entry.url, it.match)),
   );
 
   if (items.length === 0) {
-    return <>{fallback}</>;
+    // 没有启用的评论插件：整块不渲染（用户要求：停用插件后不显示任何评论相关内容）。
+    return null;
   }
 
   return (

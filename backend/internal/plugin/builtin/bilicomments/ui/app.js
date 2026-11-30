@@ -1,9 +1,10 @@
 /* B 站评论面板。
  *
  * 运行在沙箱 iframe 里：自身不能联网，出网一律走 krss.net（宿主代理，需 network 权限）。
- * 取数走 B 站老接口，无登录态可用、无需 wbi 签名（实测 2026-11）：
+ * 取数接口（匿名可用，无需 wbi 签名，实测 2026-11）：
  *   x/web-interface/view?bvid=  → data.aid
- *   x/v2/reply?type=1&oid=<aid>&sort=2&ps=20&pn=1 → data.replies + data.page.count
+ *   x/v2/reply/main?type=1&oid=<aid>&mode=2&ps=20&next=<cursor> → data.replies + data.cursor
+ *   （老接口 x/v2/reply 未登录只回 3 条热评、翻不动，故用 reply/main 游标分页）
  * 安全：正文一律 textContent 写入，绝不拼 innerHTML，避免 XSS。
  */
 (function () {
@@ -15,13 +16,22 @@
   var listEl = document.getElementById("list");
   var footerEl = document.getElementById("footer");
 
-  var BILI_HEADERS = {
-    referer: "https://www.bilibili.com/",
-    "user-agent":
-      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36",
-  };
+  var BILI_UA =
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
+
+  // B 站接口对无 buvid 的请求会偶发 -352 风控；先领一对匿名 buvid 放进 Cookie。
+  // 只用于插件自身的匿名请求，绝不带宿主登录态。
+  function biliHeaders() {
+    var h = { referer: "https://www.bilibili.com/", "user-agent": BILI_UA };
+    if (state.cookie) h.cookie = state.cookie;
+    return h;
+  }
 
   var locale = "zh";
+
+  // 分页状态：pn 当前页、total 总条数、loaded 已渲染条数；loading 防重复请求。
+  var state = { aid: "", pn: 0, total: 0, loaded: 0, loading: false, end: false, next: 0, offset: "", cookie: "", url: "" };
+  var observer = null;
 
   function setState(s) {
     appEl.setAttribute("data-state", s);
@@ -175,68 +185,174 @@
     return li;
   }
 
-  function renderList(replies, total, url) {
-    clear(listEl);
+  function footerLink(url, text) {
+    var wrap = make("div", "kc-more");
+    if (url) wrap.appendChild(makeLink(url, text));
+    footerEl.appendChild(wrap);
+  }
+
+  function renderFooter() {
     clear(footerEl);
-    setState("ready");
-    statusEl.textContent = total > 0 ? "评论 · " + formatCount(total) : "评论";
-
-    if (!replies || replies.length === 0) {
-      var empty = make("div", "kc-empty", "还没有评论，去原站抢个沙发吧。");
-      listEl.appendChild(empty);
-    } else {
-      replies.forEach(function (r) {
-        listEl.appendChild(renderItem(r));
-      });
+    if (state.loading) {
+      footerEl.appendChild(make("div", "kc-more kc-more-loading", "加载中…"));
+      return;
     }
+    if (!state.end && state.loaded < state.total) {
+      var wrap = make("div", "kc-more");
+      var btn = make("button", "kc-more-btn", "加载更多（已显示 " + formatCount(state.loaded) + " / " + formatCount(state.total) + "）");
+      btn.type = "button";
+      btn.addEventListener("click", function () {
+        loadPage(state.pn + 1);
+      });
+      wrap.appendChild(btn);
+      // 滚动到这块时自动加载下一页（触屏/滚轮都适用）。
+      var sentinel = make("div", "kc-sentinel");
+      wrap.appendChild(sentinel);
+      footerEl.appendChild(wrap);
+      observeSentinel(sentinel);
+    } else {
+      var endText = "";
+      if (state.loaded > 0) {
+        endText = "已显示全部 " + formatCount(state.loaded) + " 条评论";
+        if (state.total > state.loaded) {
+          endText += "（共 " + formatCount(state.total) + " 条，其余请去原站查看）";
+        }
+      }
+      footerEl.appendChild(make("div", "kc-more kc-more-end", endText));
+    }
+    if (state.url) {
+      var linkWrap = make("div", "kc-more");
+      linkWrap.appendChild(makeLink(state.url, "去 B 站查看全部评论"));
+      footerEl.appendChild(linkWrap);
+    }
+  }
 
-    if (url) footerEl.appendChild(makeLink(url, "去 B 站查看全部评论"));
+  function observeSentinel(node) {
+    if (typeof IntersectionObserver !== "function") return;
+    if (observer) observer.disconnect();
+    observer = new IntersectionObserver(
+      function (entries) {
+        for (var i = 0; i < entries.length; i += 1) {
+          if (entries[i].isIntersecting) {
+            observer.disconnect();
+            observer = null;
+            loadPage(state.pn + 1);
+            return;
+          }
+        }
+      },
+      { root: appEl, rootMargin: "120px" }
+    );
+    observer.observe(node);
+  }
+
+  function appendItems(replies) {
+    replies.forEach(function (r) {
+      listEl.appendChild(renderItem(r));
+    });
+  }
+
+  function loadPage(pn) {
+    if (state.loading || !state.aid) return;
+    state.loading = true;
+    if (state.loaded === 0) renderSkeleton();
+    renderFooter();
+    // 新版评论主接口：无需 wbi 签名，游标分页（老接口 x/v2/reply 未登录只回前 3 条热评，翻不动）。
+    //   mode=3 热门评论 / 2 最新评论；首页 next=0，之后带上一页 cursor.next + pagination_str.offset。
+    var url =
+      "https://api.bilibili.com/x/v2/reply/main?type=1&oid=" +
+      encodeURIComponent(state.aid) +
+      "&mode=2&ps=20&next=" +
+      encodeURIComponent(String(state.next || 0));
+    if (state.offset) {
+      url += "&pagination_str=" + encodeURIComponent(JSON.stringify({ offset: state.offset }));
+    }
+    getJSON(url, { headers: biliHeaders() })
+      .then(function (rep) {
+        if (!rep || rep.code !== 0 || !rep.data) throw new Error("reply failed");
+        var replies = Array.isArray(rep.data.replies) ? rep.data.replies : [];
+        var cursor = rep.data.cursor || {};
+        if (pn === 1) {
+          clear(listEl);
+          setState("ready");
+        }
+        if (typeof cursor.all_count === "number" && cursor.all_count > 0) {
+          state.total = cursor.all_count;
+        }
+        state.pn = pn;
+        if (cursor.next === 0 || cursor.is_end === true) state.end = true;
+        state.next = typeof cursor.next === "number" ? cursor.next : 0;
+        state.offset =
+          cursor.pagination_reply && cursor.pagination_reply.next_offset
+            ? String(cursor.pagination_reply.next_offset)
+            : "";
+        if (replies.length === 0) {
+          if (pn > 1) state.end = true;
+        } else {
+          state.loaded += replies.length;
+          appendItems(replies);
+        }
+        if (state.total === 0) state.total = state.loaded;
+        if (state.loaded === 0) {
+          listEl.appendChild(make("div", "kc-empty", "还没有评论，去原站抢个沙发吧。"));
+        }
+        statusEl.textContent = state.total > 0 ? "评论 · " + formatCount(state.total) : "评论";
+        state.loading = false;
+        renderFooter();
+      })
+      .catch(function () {
+        state.loading = false;
+        if (state.loaded === 0) {
+          renderFallback(state.url);
+        } else {
+          state.end = true;
+          renderFooter();
+        }
+      });
   }
 
   function load(url) {
+    state = { aid: "", pn: 0, total: 0, loaded: 0, loading: false, end: false, next: 0, offset: "", cookie: state.cookie, url: url || "" };
+    if (observer) {
+      observer.disconnect();
+      observer = null;
+    }
     renderSkeleton();
     var ids = parseBili(url);
     if (!ids) {
       renderFallback(url);
       return;
     }
-
-    var aidPromise;
-    if (ids.aid) {
-      aidPromise = Promise.resolve(ids.aid);
-    } else {
-      aidPromise = getJSON(
-        "https://api.bilibili.com/x/web-interface/view?bvid=" + encodeURIComponent(ids.bvid),
-        { headers: BILI_HEADERS }
-      ).then(function (view) {
-        if (!view || view.code !== 0 || !view.data || !view.data.aid) {
-          throw new Error("view failed");
-        }
-        return view.data.aid;
-      });
+    var start = function () {
+      if (ids.aid) {
+        state.aid = ids.aid;
+        loadPage(1);
+        return;
+      }
+      getJSON("https://api.bilibili.com/x/web-interface/view?bvid=" + encodeURIComponent(ids.bvid), {
+        headers: biliHeaders(),
+      })
+        .then(function (view) {
+          if (!view || view.code !== 0 || !view.data || !view.data.aid) throw new Error("view failed");
+          state.aid = String(view.data.aid);
+          loadPage(1);
+        })
+        .catch(function () {
+          renderFallback(url);
+        });
+    };
+    if (state.cookie) {
+      start();
+      return;
     }
-
-    aidPromise
-      .then(function (aid) {
-        return getJSON(
-          "https://api.bilibili.com/x/v2/reply?type=1&oid=" +
-            encodeURIComponent(aid) +
-            "&sort=2&ps=20&pn=1",
-          { headers: BILI_HEADERS }
-        );
+    getJSON("https://api.bilibili.com/x/frontend/finger/spi", { headers: { "user-agent": BILI_UA } })
+      .then(function (spi) {
+        if (spi && spi.code === 0 && spi.data && spi.data.b_3) {
+          state.cookie = "buvid3=" + spi.data.b_3 + (spi.data.b_4 ? "; buvid4=" + spi.data.b_4 : "");
+        }
       })
-      .then(function (rep) {
-        if (!rep || rep.code !== 0 || !rep.data) throw new Error("reply failed");
-        var replies = Array.isArray(rep.data.replies) ? rep.data.replies : [];
-        var total =
-          rep.data.page && typeof rep.data.page.count === "number"
-            ? rep.data.page.count
-            : replies.length;
-        renderList(replies, total, url);
-      })
-      .catch(function () {
-        renderFallback(url);
-      });
+      .catch(function () {})
+      .then(start);
   }
 
   function boot() {

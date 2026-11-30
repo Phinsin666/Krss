@@ -1,11 +1,17 @@
 /* YouTube 评论面板。
  *
- * 沙箱 iframe 内运行：不能自带联网，出网走 krss.net（宿主代理，需 network 权限）。
- * 取数用无鉴权的 InnerTube 内部接口（WEB client）：
- *   POST youtubei/v1/next?key=<key>  body {context:{client:{clientName:"WEB",...}}, videoId}
- *     → 评论区 itemSectionRenderer 里的 continuationCommand.token + 首批 commentThreadRenderer
- *   POST 同一 next 接口  body {context, continuation:token} → 第一页评论
- * 结构随 YouTube 版本会变，这里全部防御式递归查找；任何一步失败都退化为「暂时取不到评论」+ 去原站。
+ * 运行在沙箱 iframe 里：自身不能联网，出网一律走 krss.net（宿主代抓，需 network 权限）。
+ * 取数走无鉴权的 InnerTube 内部接口（WEB client），**不需要 API key**（实测 2026-11-30）：
+ *   POST youtubei/v1/next  {context:{client:{clientName:"WEB",clientVersion,hl,gl}}, videoId}
+ *     → contents[].itemSectionRenderer(sectionIdentifier=comment-item-section)
+ *       的内容里 continuationCommand.token
+ *   POST youtubei/v1/next  {context, continuation:token}
+ *     → onResponseReceivedEndpoints[].append|reloadContinuationItemsAction.continuationItems
+ *       commentThreadRenderer.commentViewModel.commentKey
+ *     + frameworkUpdates.entityBatchUpdate.mutations[].payload.commentEntityPayload（正文/作者/点赞）
+ *   末尾 continuationItemRenderer 再给下一页 token（加载更多）。
+ * 结构随 YouTube 版本会变：全部防御式查找，任何一步失败退化为「暂时取不到评论」+ 去原站。
+ * 安全：正文一律 textContent 写入，绝不拼 innerHTML。
  */
 (function () {
   "use strict";
@@ -16,11 +22,11 @@
   var listEl = document.getElementById("list");
   var footerEl = document.getElementById("footer");
 
-  // InnerTube 公共 key（WEB client 的公开 key，非用户凭据）。
-  var INNERTUBE_KEY = "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8&prettyPrint=false";
-  var CLIENT_VERSION = "2.20240101.00.00";
+  var CLIENT_VERSION = "2.20240726.00.00";
 
   var locale = "zh";
+  var state = { vid: "", token: "", loaded: 0, loading: false, url: "", seen: Object.create(null), countText: "" };
+  var observer = null;
 
   function setState(s) {
     appEl.setAttribute("data-state", s);
@@ -48,9 +54,7 @@
 
   function getJSON(url, opts) {
     return krss.net.get(url, opts || {}).then(function (res) {
-      if (!res || res.status < 200 || res.status >= 300) {
-        throw new Error("http " + (res && res.status));
-      }
+      if (!res || res.status < 200 || res.status >= 300) throw new Error("http " + (res && res.status));
       try {
         return JSON.parse(res.body);
       } catch (e) {
@@ -70,20 +74,16 @@
     };
   }
 
-  function innertube(endpoint, payload) {
-    var url =
-      "https://www.youtube.com/youtubei/v1/" +
-      endpoint +
-      "?key=" +
-      encodeURIComponent(INNERTUBE_KEY);
-    return getJSON(url, {
+  function innertube(payload) {
+    return getJSON("https://www.youtube.com/youtubei/v1/next?prettyPrint=false", {
       method: "POST",
       headers: {
         "content-type": "application/json",
         origin: "https://www.youtube.com",
         referer: "https://www.youtube.com/",
+        "accept-language": locale === "en" ? "en-US,en;q=0.9" : "zh-CN,zh;q=0.9,en;q=0.6",
         "user-agent":
-          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36",
       },
       body: JSON.stringify(payload),
     });
@@ -132,15 +132,7 @@
     return "";
   }
 
-  function pickThumb(thumb) {
-    if (!thumb || !Array.isArray(thumb.thumbnails) || thumb.thumbnails.length === 0) {
-      return "";
-    }
-    var arr = thumb.thumbnails;
-    return arr[arr.length - 1].url || "";
-  }
-
-  // 评论区所在的 itemSectionRenderer（按 sectionIdentifier / targetId 含 comment 认）。
+  // 评论区所在的 itemSectionRenderer（sectionIdentifier / targetId 含 comment 即认）。
   function findCommentsSection(root) {
     var found = null;
     deepWalk(root, function (o) {
@@ -149,31 +141,10 @@
         var isr = o.itemSectionRenderer;
         var sid = isr.sectionIdentifier || "";
         var tid = isr.targetId || "";
-        if (sid.indexOf("comment") !== -1 || tid.indexOf("comment") !== -1) {
-          found = isr;
-        }
+        if (sid.indexOf("comment") !== -1 || tid.indexOf("comment") !== -1) found = isr;
       }
     });
     return found;
-  }
-
-  function collectThreads(root, out) {
-    deepWalk(root, function (o) {
-      if (o.commentThreadRenderer) out.push(o.commentThreadRenderer);
-    });
-  }
-
-  function findContinuationToken(root) {
-    var token = "";
-    deepWalk(root, function (o) {
-      if (token) return;
-      if (o.continuationItemRenderer) {
-        var ce = o.continuationItemRenderer.continuationEndpoint;
-        var cmd = ce && ce.continuationCommand;
-        if (cmd && cmd.token) token = cmd.token;
-      }
-    });
-    return token;
   }
 
   function findCountText(root) {
@@ -182,35 +153,134 @@
       if (t) return;
       if (o.commentsHeaderRenderer && o.commentsHeaderRenderer.countText) {
         t = runsText(o.commentsHeaderRenderer.countText);
+      } else if (o.commentsEntryPointHeaderRenderer && o.commentsEntryPointHeaderRenderer.commentCount) {
+        t = runsText(o.commentsEntryPointHeaderRenderer.commentCount);
       }
     });
     return t;
   }
 
-  function normalizeComment(cr) {
+  // YouTube 的表头里有时只给一个「评论」标签，有时给「1.2万条评论」。只有真的带数字才拿来当计数，
+  // 否则会显示成「评论 · 评论」。
+  function countLabel(raw) {
+    var t = String(raw || "").trim();
+    if (!/\d/.test(t)) return "";
+    return t;
+  }
+
+  // 头部没给具体数字时退回「已加载条数」，别只写一个「评论」。
+  function statusText() {
+    return state.loaded > 0 ? "评论 · " + state.loaded : "评论";
+  }
+
+  // 一页响应里的评论项：优先取 continuationItems（顺序稳定），没有就深搜 commentThreadRenderer。
+  function threadsFromPage(page) {
+    var items = [];
+    var endpoints = page && page.onResponseReceivedEndpoints;
+    if (Array.isArray(endpoints)) {
+      endpoints.forEach(function (ep) {
+        var list =
+          (ep.appendContinuationItemsAction && ep.appendContinuationItemsAction.continuationItems) ||
+          (ep.reloadContinuationItemsCommand && ep.reloadContinuationItemsCommand.continuationItems);
+        if (Array.isArray(list)) items = items.concat(list);
+      });
+    }
+    var threads = [];
+    items.forEach(function (it) {
+      if (it && it.commentThreadRenderer) threads.push(it.commentThreadRenderer);
+    });
+    if (threads.length === 0) {
+      deepWalk(page, function (o) {
+        if (o.commentThreadRenderer) threads.push(o.commentThreadRenderer);
+      });
+    }
+    return threads;
+  }
+
+  // 下一页 token：优先取 continuationItems 末尾的 continuationItemRenderer。
+  function nextTokenFrom(page) {
+    var items = [];
+    var endpoints = page && page.onResponseReceivedEndpoints;
+    if (Array.isArray(endpoints)) {
+      endpoints.forEach(function (ep) {
+        var list =
+          (ep.appendContinuationItemsAction && ep.appendContinuationItemsAction.continuationItems) ||
+          (ep.reloadContinuationItemsCommand && ep.reloadContinuationItemsCommand.continuationItems);
+        if (Array.isArray(list)) items = items.concat(list);
+      });
+    }
+    for (var i = items.length - 1; i >= 0; i--) {
+      var cir = items[i] && items[i].continuationItemRenderer;
+      var cmd = cir && cir.continuationEndpoint && cir.continuationEndpoint.continuationCommand;
+      if (cmd && cmd.token) return cmd.token;
+    }
+    return "";
+  }
+
+  // 新版把正文放在 frameworkUpdates 的 commentEntityPayload 里，按 key 建索引。
+  function payloadIndex(page) {
+    var map = Object.create(null);
+    var muts = page && page.frameworkUpdates && page.frameworkUpdates.entityBatchUpdate.mutations;
+    if (!Array.isArray(muts)) return map;
+    muts.forEach(function (m) {
+      var p = m && m.payload && m.payload.commentEntityPayload;
+      if (p && p.key) map[p.key] = p;
+    });
+    return map;
+  }
+
+  function legacyComment(cr) {
     if (!cr) return null;
-    var author = runsText(cr.authorText) || "匿名用户";
     return {
       id: cr.commentId || "",
-      author: author,
-      avatar: pickThumb(cr.authorThumbnail),
+      author: runsText(cr.authorText) || "匿名用户",
+      avatar: cr.authorThumbnail && cr.authorThumbnail.thumbnails && cr.authorThumbnail.thumbnails.length
+        ? cr.authorThumbnail.thumbnails[cr.authorThumbnail.thumbnails.length - 1].url
+        : "",
       text: runsText(cr.contentText),
       time: runsText(cr.publishedTimeText),
       like: runsText(cr.voteCount),
     };
   }
 
-  function commentsFromThreads(threads) {
-    var seen = {};
+  function modernComment(vm, payload) {
+    if (!payload || !payload.properties) return null;
+    var pr = payload.properties;
+    var a = payload.author || {};
+    var tb = payload.toolbar || {};
+    return {
+      id: pr.commentId || "",
+      author: a.displayName || "匿名用户",
+      avatar: a.avatarThumbnailUrl || "",
+      text: (pr.content && pr.content.content) || "",
+      time: pr.publishedTime || "",
+      like: tb.likeCountNotliked || tb.likeCountLiked || "",
+    };
+  }
+
+  function commentsFromPage(page) {
+    var payloads = payloadIndex(page);
+    var threads = threadsFromPage(page);
     var out = [];
     threads.forEach(function (t) {
-      var cr = t && t.comment && t.comment.commentRenderer;
-      var n = normalizeComment(cr);
-      if (!n) return;
-      var key = n.id || n.author + "|" + n.text;
-      if (seen[key]) return;
-      seen[key] = true;
-      out.push(n);
+      var c = null;
+      var vmHost = t && t.commentViewModel;
+      var vm = vmHost && vmHost.commentViewModel;
+      if (vm && vm.commentKey) {
+        c = modernComment(vm, payloads[vm.commentKey]);
+        if (!c) {
+          // 个别情况下 payload 不在本页 frameworkUpdates：退回 VM 自带信息。
+          c = { id: vm.commentId || "", author: "匿名用户", avatar: "", text: "", time: "", like: "" };
+        }
+      } else {
+        c = legacyComment(t && t.comment && t.comment.commentRenderer);
+      }
+      if (!c) return;
+      var key = c.id || vm.key || c.author + "|" + c.text;
+      if (!key || state.seen[key]) return;
+      if (!c.text) return; // 正文缺失（结构又变了）就别硬渲染半条
+      state.seen[key] = true;
+      out.push(c);
     });
     return out;
   }
@@ -269,7 +339,6 @@
     });
 
     var body = make("div", "kc-body");
-
     var head = make("div", "kc-head");
     head.appendChild(make("span", "kc-name", c.author));
     var meta = make("span", "kc-meta");
@@ -277,70 +346,146 @@
     if (c.like) meta.appendChild(make("span", "kc-like", "赞 " + c.like));
     head.appendChild(meta);
     body.appendChild(head);
-
-    var content = make("div", "kc-content");
-    content.textContent = c.text || "";
-    body.appendChild(content);
-
+    body.appendChild(make("div", "kc-content", c.text || ""));
     li.appendChild(avatar);
     li.appendChild(body);
     return li;
   }
 
-  function renderList(comments, countText, url) {
-    clear(listEl);
+  function renderFooter() {
     clear(footerEl);
-    setState("ready");
-    statusEl.textContent = countText ? "评论 · " + countText : "评论";
-
-    if (!comments || comments.length === 0) {
-      listEl.appendChild(make("div", "kc-empty", "还没有评论，去原站抢个沙发吧。"));
-    } else {
-      comments.forEach(function (c) {
-        listEl.appendChild(renderItem(c));
-      });
+    if (state.loading) {
+      footerEl.appendChild(make("div", "kc-more kc-more-loading", "加载中…"));
+      return;
     }
-    if (url) footerEl.appendChild(makeLink(url, "去 YouTube 查看全部评论"));
+    if (state.token) {
+      var wrap = make("div", "kc-more");
+      var btn = make("button", "kc-more-btn", "加载更多评论");
+      btn.type = "button";
+      btn.addEventListener("click", function () {
+        loadPage(state.token);
+      });
+      wrap.appendChild(btn);
+      var sentinel = make("div", "kc-sentinel");
+      wrap.appendChild(sentinel);
+      footerEl.appendChild(wrap);
+      observeSentinel(sentinel);
+    } else if (state.loaded > 0) {
+      footerEl.appendChild(make("div", "kc-more kc-more-end", "已显示全部 " + state.loaded + " 条评论"));
+    }
+    if (state.url) {
+      var linkWrap = make("div", "kc-more");
+      linkWrap.appendChild(makeLink(state.url, "去 YouTube 查看全部评论"));
+      footerEl.appendChild(linkWrap);
+    }
+  }
+
+  function observeSentinel(node) {
+    if (typeof IntersectionObserver !== "function") return;
+    if (observer) observer.disconnect();
+    observer = new IntersectionObserver(
+      function (entries) {
+        for (var i = 0; i < entries.length; i += 1) {
+          if (entries[i].isIntersecting) {
+            observer.disconnect();
+            observer = null;
+            loadPage(state.token);
+            return;
+          }
+        }
+      },
+      { root: appEl, rootMargin: "120px" }
+    );
+    observer.observe(node);
+  }
+
+  function loadPage(token) {
+    if (state.loading || !token) return;
+    state.loading = true;
+    renderFooter();
+    innertube({ context: clientContext(), continuation: token })
+      .then(function (page) {
+        var comments = commentsFromPage(page);
+        state.loaded += comments.length;
+        if (state.loaded === comments.length) clear(listEl); // 第一页到达时清掉骨架
+        comments.forEach(function (c) {
+          listEl.appendChild(renderItem(c));
+        });
+        state.token = nextTokenFrom(page);
+        setState("ready");
+        statusEl.textContent = statusText();
+        state.loading = false;
+        if (state.loaded === 0) listEl.appendChild(make("div", "kc-empty", "还没有评论，去原站抢个沙发吧。"));
+        renderFooter();
+        if (comments.length === 0) {
+          // 解析不出这一页：别让「加载更多」死循环。
+          state.token = "";
+          renderFooter();
+        }
+      })
+      .catch(function () {
+        state.loading = false;
+        if (state.loaded === 0) renderFallback(state.url);
+        else renderFooter();
+      });
   }
 
   function load(url) {
+    state = { vid: "", token: "", loaded: 0, loading: false, url: url || "", seen: Object.create(null), countText: "" };
+    if (observer) {
+      observer.disconnect();
+      observer = null;
+    }
     renderSkeleton();
     var vid = parseYouTubeId(url);
     if (!vid) {
       renderFallback(url);
       return;
     }
-
-    var firstThreads = [];
-    var token = "";
-    var countText = "";
-
-    innertube("next", { context: clientContext(), videoId: vid })
+    state.vid = vid;
+    innertube({ context: clientContext(), videoId: vid })
       .then(function (data) {
         var section = findCommentsSection(data);
+        state.countText = findCountText(data);
+        var token = "";
         if (section) {
-          collectThreads(section, firstThreads);
-          token = findContinuationToken(section);
+          deepWalk(section, function (o) {
+            if (token) return;
+            var cir = o.continuationItemRenderer;
+            var cmd = cir && cir.continuationEndpoint && cir.continuationEndpoint.continuationCommand;
+            if (cmd && cmd.token) token = cmd.token;
+          });
         }
-        countText = findCountText(data);
+        // 有些视频的评论区还没展开，token 挂在页首的「评论」入口上（commentsEntryPointHeaderRenderer）。
         if (!token) {
-          return { threads: firstThreads, count: countText };
+          deepWalk(data, function (o) {
+            if (token) return;
+            var h = o.commentsEntryPointHeaderRenderer;
+            var cmd = h && h.continuationEndpoint && h.continuationEndpoint.continuationCommand;
+            if (cmd && cmd.token) token = cmd.token;
+          });
         }
-        return innertube("next", { context: clientContext(), continuation: token }).then(function (page) {
-          var threads = firstThreads.slice();
-          collectThreads(page, threads);
-          if (!countText) countText = findCountText(page);
-          return { threads: threads, count: countText };
-        });
-      })
-      .then(function (r) {
-        var comments = commentsFromThreads(r.threads);
-        if (comments.length === 0) {
-          // 有评论 section 但解析不出（结构变化 / 评论区关闭）→ 退化为兜底，别假装成功。
-          renderFallback(url);
+        // 少数视频首屏就带评论（无 continuation）：直接渲染 section 里的线程。
+        var first = commentsFromPage({ contents: section || {} });
+        if (first.length > 0) {
+          state.loaded += first.length;
+          clear(listEl);
+          first.forEach(function (c) {
+            listEl.appendChild(renderItem(c));
+          });
+          setState("ready");
+          statusEl.textContent = statusText();
+        }
+        if (!token) {
+          if (first.length === 0) renderFallback(url);
+          else {
+            state.loading = false;
+            renderFooter();
+          }
           return;
         }
-        renderList(comments, r.count, url);
+        state.loading = false;
+        loadPage(token);
       })
       .catch(function () {
         renderFallback(url);
@@ -355,7 +500,7 @@
     try {
       krss.ready();
     } catch (e) {
-      /* 忽略 */
+      /* 忽略：握手失败不影响渲染 */
     }
     if (typeof krss.onInit === "function") {
       krss.onInit(function (p) {

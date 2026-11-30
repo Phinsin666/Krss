@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 
@@ -52,8 +53,10 @@ var allowedPluginNetRequestHeaders = map[string]bool{
 	"accept":          true,
 	"accept-language": true,
 	"origin":          true,
-	// 不透传 cookie：插件沙箱本来也拿不到宿主 cookie，没有必要给插件一条「让宿主
-	// 带着自己的 cookie 去请求第三方」的路。
+	// 允许插件自带 cookie：这是插件自己向第三方申请的匿名标识（例如 B 站的 buvid），
+	// 不是宿主登录态。宿主从不往这里注入任何自己的 cookie/token，插件也读不到宿主
+	// localStorage，所以不存在「借宿主身份」的通道。
+	"cookie": true,
 }
 
 // PluginNetRequest 插件发起的一次代抓请求（对应 POST /api/plugins/:id/net 的 body）。
@@ -82,6 +85,11 @@ type PluginNetService struct {
 	hosts        []string
 	timeout      time.Duration
 	maxBytes     int64
+	// proxyURL 出网代理（可选；只在 proxyHosts 命中的目标上使用，其余目标直连）。
+	// 用途：本机/内网访问 youtube 需要走本地代理，而 bilibili 等国内站点直连更快更稳。
+	proxyURL *url.URL
+	// proxyHosts 使用代理的目标主机后缀（默认 youtube 家族）。
+	proxyHosts []string
 }
 
 // PluginNetOption 可选装配（便于单测注入白名单 / 超时 / 大小 / 允许私网）。
@@ -102,6 +110,39 @@ func WithPluginNetTimeout(d time.Duration) PluginNetOption {
 	return func(s *PluginNetService) { s.timeout = d }
 }
 
+// WithPluginNetProxy 设置出网代理与使用代理的目标主机后缀（单测 / 运维注入）。
+// rawProxy 为空表示不使用代理。hosts 为空时用内置的 youtube 家族默认值。
+func WithPluginNetProxy(rawProxy string, hosts []string) PluginNetOption {
+	return func(s *PluginNetService) {
+		raw := strings.TrimSpace(rawProxy)
+		if raw == "" {
+			s.proxyURL = nil
+			return
+		}
+		if !strings.Contains(raw, "://") {
+			raw = "http://" + raw
+		}
+		u, err := url.Parse(raw)
+		if err != nil || u.Host == "" {
+			return
+		}
+		s.proxyURL = u
+		if len(hosts) > 0 {
+			s.proxyHosts = hosts
+		}
+	}
+}
+
+// defaultPluginNetProxyHosts 默认走代理的目标：youtube 家族（含头像/缩略图/接口域名）。
+var defaultPluginNetProxyHosts = []string{
+	"youtube.com",
+	"youtube-nocookie.com",
+	"googlevideo.com",
+	"ytimg.com",
+	"googleapis.com",
+	"ggpht.com",
+}
+
 // WithPluginNetMaxBytes 覆盖响应体上限（单测用极小上限验截断）。
 func WithPluginNetMaxBytes(n int64) PluginNetOption {
 	return func(s *PluginNetService) { s.maxBytes = n }
@@ -110,15 +151,40 @@ func WithPluginNetMaxBytes(n int64) PluginNetOption {
 // NewPluginNetService 构造代抓服务；缺省拒绝私网、用内置白名单 / 15s 超时 / 2 MiB 上限。
 func NewPluginNetService(registry *plugin.Registry, opts ...PluginNetOption) *PluginNetService {
 	s := &PluginNetService{
-		registry: registry,
-		hosts:    defaultPluginNetHostWhitelist,
-		timeout:  pluginNetTimeout,
-		maxBytes: pluginNetMaxBytes,
+		registry:   registry,
+		hosts:      defaultPluginNetHostWhitelist,
+		timeout:    pluginNetTimeout,
+		maxBytes:   pluginNetMaxBytes,
+		proxyHosts: defaultPluginNetProxyHosts,
 	}
 	for _, opt := range opts {
 		opt(s)
 	}
+	// 运维可通过环境变量给 youtube 家族挂代理（KRSS_PLUGIN_NET_PROXY=127.0.0.1:10808）。
+	// 选项优先级更高：显式选项已经设过代理就不再被环境变量覆盖。
+	if s.proxyURL == nil {
+		if raw := os.Getenv("KRSS_PLUGIN_NET_PROXY"); strings.TrimSpace(raw) != "" {
+			var hosts []string
+			for _, h := range strings.Split(os.Getenv("KRSS_PLUGIN_NET_PROXY_HOSTS"), ",") {
+				if h = strings.TrimSpace(h); h != "" {
+					hosts = append(hosts, h)
+				}
+			}
+			WithPluginNetProxy(raw, hosts)(s)
+		}
+	}
 	return s
+}
+
+// proxyForHost 返回该目标主机应使用的代理：未配置代理或主机不在代理名单里返回 nil（直连）。
+func (s *PluginNetService) proxyForHost(host string) *url.URL {
+	if s.proxyURL == nil || len(s.proxyHosts) == 0 {
+		return nil
+	}
+	if !hostAllowed(host, s.proxyHosts) {
+		return nil
+	}
+	return s.proxyURL
 }
 
 // Fetch 代抓一次：插件在不在（404）→ 开没开（409）→ 有没有 network 权限（403）
@@ -251,6 +317,9 @@ func (s *PluginNetService) newClient() *http.Client {
 	dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
 	return &http.Client{
 		Transport: &http.Transport{
+			Proxy: func(req *http.Request) (*url.URL, error) {
+				return s.proxyForHost(req.URL.Hostname()), nil
+			},
 			DialContext:           dialer.DialContext,
 			TLSHandshakeTimeout:   10 * time.Second,
 			ResponseHeaderTimeout: s.timeout,

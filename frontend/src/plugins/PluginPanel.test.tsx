@@ -63,25 +63,36 @@ describe("hostMatches", () => {
 });
 
 describe("PluginPanel", () => {
-  it("无匹配贡献时渲染 fallback", () => {
+  it("无匹配贡献时整块不渲染（连容器与占位都不出）", () => {
     setContributions([panel("index.html", "bilibili.com")]);
-    render(<PluginPanel surface="entry.detail.footer" entry={{ id: "1", url: "https://vimeo.com/1" }} fallback={<p>回落</p>} />);
-    expect(screen.getByText("回落")).toBeTruthy();
+    const { container } = render(
+      <PluginPanel surface="entry.detail.footer" entry={{ id: "1", url: "https://vimeo.com/1" }} />,
+    );
     expect(screen.queryByTestId("sandbox")).toBeNull();
+    expect(container.querySelector('[data-slot="entry.video.comments"]')).toBeNull();
+    expect(container.textContent).toBe("");
+  });
+
+  it("插件停用（没有任何贡献）时什么都不渲染", () => {
+    setContributions([]);
+    const { container } = render(
+      <PluginPanel surface="entry.detail.footer" entry={{ id: "1", url: "https://www.bilibili.com/video/BV1" }} />,
+    );
+    expect(container.textContent).toBe("");
+    expect(container.firstChild).toBeNull();
   });
 
   it("命中 match 时渲染沙箱面板", () => {
     setContributions([panel("index.html", "bilibili.com")]);
-    render(<PluginPanel surface="entry.detail.footer" entry={{ id: "1", url: "https://www.bilibili.com/video/BV1" }} fallback={<p>回落</p>} />);
+    render(<PluginPanel surface="entry.detail.footer" entry={{ id: "1", url: "https://www.bilibili.com/video/BV1" }} />);
     const frame = screen.getByTestId("sandbox");
     expect(frame.getAttribute("data-plugin")).toBe("bilicomments");
     expect(frame.getAttribute("data-page")).toBe("index.html");
-    expect(screen.queryByText("回落")).toBeNull();
   });
 
   it("没写 match 的贡献对所有条目都显示", () => {
     setContributions([panel("index.html")]);
-    render(<PluginPanel surface="entry.detail.footer" entry={{ id: "1", url: "https://vimeo.com/1" }} fallback={<p>回落</p>} />);
+    render(<PluginPanel surface="entry.detail.footer" entry={{ id: "1", url: "https://vimeo.com/1" }} />);
     expect(screen.getByTestId("sandbox")).toBeTruthy();
   });
 });

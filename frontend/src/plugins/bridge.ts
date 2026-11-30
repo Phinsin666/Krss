@@ -475,7 +475,10 @@ export function createPluginBridge(options: PluginBridgeOptions): PluginBridge {
 
     switch (data.type) {
       case "plugin:ready":
-        // 沙箱脚本起来了。宿主不依赖它（init 是 onLoad 就发的），留个位给将来的握手日志
+        // 沙箱脚本起来了：这里补发一次 init，作为 onLoad 的兜底握手。
+        // （iframe 的 load 事件可能早于插件脚本挂好 message 监听，导致那一次 init 丢掉；
+        //   插件 ready 到达时它一定已经能收消息，补发一次既便宜又幂等。）
+        sendInit();
         return;
       case "plugin:data.get":
         void handleData("get", payload, id);
