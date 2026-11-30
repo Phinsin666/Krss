@@ -20,9 +20,11 @@ import (
 	"krss/backend/internal/handler"
 	transport "krss/backend/internal/http"
 	"krss/backend/internal/plugin"
-	"krss/backend/internal/plugin/builtin/bark"           // 内置插件：Bark 推送（55-12）
-	_ "krss/backend/internal/plugin/builtin/githubavatar" // 内置插件：GitHub 订阅显示账号头像
-	"krss/backend/internal/plugin/builtin/rsshub"         // 内置插件：RSSHub 适配（55-18）
+	"krss/backend/internal/plugin/builtin/bark"              // 内置插件：Bark 推送（55-12）
+	_ "krss/backend/internal/plugin/builtin/bilicomments"    // 内置插件：B 站视频评论面板
+	_ "krss/backend/internal/plugin/builtin/githubavatar"    // 内置插件：GitHub 订阅显示账号头像
+	"krss/backend/internal/plugin/builtin/rsshub"            // 内置插件：RSSHub 适配（55-18）
+	_ "krss/backend/internal/plugin/builtin/youtubecomments" // 内置插件：YouTube 视频评论面板
 	"krss/backend/internal/repository"
 	"krss/backend/internal/scheduler"
 	"krss/backend/internal/service"

@@ -80,6 +80,8 @@ type pluginService struct {
 	filters InvokeFilterReader
 	// data 插件专属数据（56-19，迁移 34 的表）。nil = 该部署没开这块（调用回 ErrPluginDataUnavailable）。
 	data repository.PluginDataRepository
+	// net 插件网络代抓（评论插件的地基，规格 §3）：handler 只取插件 + 转调，SSRF / 白名单 / 超时在这里。
+	net *PluginNetService
 }
 
 // InvokeEntryReader / InvokeFeedReader / InvokeFilterReader 是界面直调需要的只读能力。
@@ -120,11 +122,21 @@ func WithPluginDataRepo(data repository.PluginDataRepository) PluginServiceOptio
 }
 
 func NewPluginService(registry *plugin.Registry, plugins repository.PluginRepository, settings repository.SettingsRepository, opts ...PluginServiceOption) PluginService {
-	svc := &pluginService{registry: registry, plugins: plugins, settings: settings}
+	svc := &pluginService{registry: registry, plugins: plugins, settings: settings, net: NewPluginNetService(registry)}
 	for _, opt := range opts {
 		opt(svc)
 	}
 	return svc
+}
+
+// PluginNet 代抓一次（POST /api/plugins/:id/net）。handler 用类型断言取这条能力
+// （与 DataTokenResolver 同一套做法）：只有真实现有它，不往 PluginService 接口上加方法，
+// 免得逼所有 mock 跟着改（本批在多棵树上并行，少动接口少冲突）。
+func (s *pluginService) PluginNet(ctx context.Context, pluginID string, req PluginNetRequest) (PluginNetResponse, error) {
+	if s.net == nil {
+		s.net = NewPluginNetService(s.registry)
+	}
+	return s.net.Fetch(ctx, pluginID, req)
 }
 
 // ensureBuiltin 把表里没有的内置插件补进行（默认启用 ⇒ 老实例升级后行为零变化）。

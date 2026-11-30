@@ -1398,7 +1398,7 @@ var defaultAppearanceContentTypes = []string{"article", "picture", "social", "no
 
 func isValidAppearanceContentType(value string) bool {
 	switch value {
-	case "article", "picture", "notification", "social":
+	case "article", "picture", "notification", "social", "video":
 		return true
 	default:
 		return false

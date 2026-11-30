@@ -70,6 +70,7 @@ import {
   BellIcon,
   EyeOffIcon,
   SocialIcon,
+  VideoIcon,
 } from "@/components/ui/icons";
 import type { ContentType } from "@/types/api";
 
@@ -78,6 +79,7 @@ const defaultContentTypes: ContentType[] = [
   "picture",
   "notification",
   "social",
+  "video",
 ];
 
 /** 色块上的骨架条该用深色还是浅色（按底色亮度判断） */
@@ -468,7 +470,8 @@ export function AppearanceSettings() {
         item === "article" ||
         item === "picture" ||
         item === "notification" ||
-        item === "social",
+        item === "social" ||
+        item === "video",
     );
   }, [appearanceSettings]);
 
@@ -560,6 +563,10 @@ export function AppearanceSettings() {
       social: {
         label: t("content_type.social"),
         icon: <SocialIcon className="size-4" />,
+      },
+      video: {
+        label: t("content_type.video"),
+        icon: <VideoIcon className="size-4" />,
       },
     }),
     [t],

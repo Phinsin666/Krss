@@ -42,7 +42,19 @@
     "picture": "Pictures",
     "notification": "Notifications",
     "social": "Social",
+    "video": "Videos",
     "nav_label": "Content types"
+  },
+  "video": {
+    "select_video": "Select a video to start watching",
+    "back": "Back",
+    "open_video": "Open video",
+    "play_preview": "Play preview",
+    "view_on_original": "View on the original site",
+    "comments": "Comments",
+    "comments_placeholder": "Comments will appear here soon.",
+    "view_comments_on_original": "View comments on the original site",
+    "no_thumbnail": "No thumbnail"
   },
   "actions": {
     "expand": "Expand",
@@ -983,10 +995,12 @@
     "all_pictures": "All Pictures",
     "all_notifications": "All Notifications",
     "all_social": "All Social",
+    "all_videos": "All Videos",
     "starred": "Starred",
     "feed": "Feed",
     "folder": "Folder",
     "no_articles": "No articles",
+    "no_videos": "No videos",
     "back_to_top": "Back to top"
   },
   "update": {

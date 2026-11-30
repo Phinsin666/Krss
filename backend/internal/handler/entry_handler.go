@@ -238,7 +238,7 @@ func (h *EntryHandler) List(c echo.Context) error {
 	}
 
 	if raw := c.QueryParam("contentType"); raw != "" {
-		if raw != "article" && raw != "picture" && raw != "notification" && raw != "social" {
+		if raw != "article" && raw != "picture" && raw != "notification" && raw != "social" && raw != "video" {
 			return c.JSON(http.StatusBadRequest, errorResponse{Error: "invalid contentType"})
 		}
 		params.ContentType = &raw
@@ -348,7 +348,7 @@ func (h *EntryHandler) Count(c echo.Context) error {
 		params.ViewID = &id
 	}
 	if raw := c.QueryParam("contentType"); raw != "" {
-		if raw != "article" && raw != "picture" && raw != "notification" && raw != "social" {
+		if raw != "article" && raw != "picture" && raw != "notification" && raw != "social" && raw != "video" {
 			return c.JSON(http.StatusBadRequest, errorResponse{Error: "invalid contentType"})
 		}
 		params.ContentType = &raw
@@ -535,7 +535,7 @@ func (h *EntryHandler) MarkAllAsRead(c echo.Context) error {
 	var contentType *string
 	if req.ContentType != nil {
 		ct := *req.ContentType
-		if ct != "article" && ct != "picture" && ct != "notification" && ct != "social" {
+		if ct != "article" && ct != "picture" && ct != "notification" && ct != "social" && ct != "video" {
 			return c.JSON(http.StatusBadRequest, errorResponse{Error: "invalid contentType"})
 		}
 		contentType = &ct
@@ -680,7 +680,7 @@ func (h *EntryHandler) ViewMatchedFeeds(c echo.Context) error {
 
 	var contentType *string
 	if raw := c.QueryParam("contentType"); raw != "" {
-		if raw != "article" && raw != "picture" && raw != "notification" && raw != "social" {
+		if raw != "article" && raw != "picture" && raw != "notification" && raw != "social" && raw != "video" {
 			return c.JSON(http.StatusBadRequest, errorResponse{Error: "invalid contentType"})
 		}
 		contentType = &raw

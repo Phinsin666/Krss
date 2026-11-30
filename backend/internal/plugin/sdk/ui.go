@@ -24,6 +24,14 @@ var bridgeJS []byte
 
 const bridgeJSName = "bridge.js"
 
+// BridgeJS 返回 SDK 内嵌的 bridge.js 字节。
+//
+// 内置插件不走本包的 uiAsset 特判（宿主用 http.FileServer 直读插件 embed.FS），
+// 所以「插件页 <script src="./bridge.js">」会 404 —— 宿主在 internal/handler/plugin_handler.go
+// 的内置插件分支里调用本函数把 bridge.js 直出，保证「bridge.js 永远发 SDK 那份」这条原则
+// 对内置 / 外部两条轨一致（插件目录里放同名 bridge.js 也不生效）。
+func BridgeJS() []byte { return bridgeJS }
+
 // uiAsset 服务一块插件界面资源。目录根与 index.html 是同一份（宿主那边也这么折，
 // 否则相对资源会在 301 之后按新目录解析）。
 func (s *server) uiAsset(w http.ResponseWriter, r *http.Request) {

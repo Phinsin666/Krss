@@ -85,6 +85,7 @@ const defaultContentTypes: ContentType[] = [
   "picture",
   "notification",
   "social",
+  "video",
 ];
 
 // Per-contentType scroll position cache (module-level to survive unmount/remount)
@@ -219,7 +220,8 @@ function SidebarImpl({
         type === "article" ||
         type === "picture" ||
         type === "notification" ||
-        type === "social",
+        type === "social" ||
+        type === "video",
     );
   }, [appearanceSettings]);
 
@@ -301,7 +303,13 @@ function SidebarImpl({
 
   // Calculate unread count for each content type
   const contentTypeCounts = useMemo(() => {
-    const counts = { article: 0, picture: 0, notification: 0, social: 0 };
+    const counts = {
+      article: 0,
+      picture: 0,
+      notification: 0,
+      social: 0,
+      video: 0,
+    };
     for (const feed of allFeeds) {
       counts[feed.type] += unreadCounts.get(feed.id) || 0;
     }

@@ -1705,8 +1705,26 @@ definitions:
         type: string
       label:
         type: string
+      match:
+        description: |-
+          Match 主机后缀匹配（如 bilibili.com / youtube.com）：前端按当前条目 URL 的 host 过滤，
+          空 = 不限制。只对带 Page 的富面板有意义。
+        type: string
       op:
         type: string
+      page:
+        description: |-
+          Page 富面板挂点（entry.detail.footer）的 HTML 入口，相对 `/api/plugins/:id/ui/`。
+          声明了 Page 的贡献必须是富面板 surface（见 registry.sanitizeContributions），
+          否则丢弃 —— 防止把 iframe 面板塞进按钮 / 右键菜单。
+        type: string
+      permissions:
+        description: |-
+          Permissions 由宿主在聚合时注入该插件声明的 Meta.Permissions（与 View.Permissions 同口径），
+          前端据此建沙箱 bridge（缺了 network / data 之类会 permission denied）。
+        items:
+          type: string
+        type: array
       plugin:
         description: Plugin 由宿主在聚合时注入（插件自己声明时不用填）：前端靠它知道该调哪个插件。
         type: string
@@ -1832,6 +1850,7 @@ definitions:
     - settings.section
     - app.command
     - view.toolbar
+    - entry.detail.footer
     type: string
     x-enum-varnames:
     - SurfaceEntryContextMenu
@@ -1843,6 +1862,7 @@ definitions:
     - SurfaceSettingsSection
     - SurfaceAppCommand
     - SurfaceViewToolbar
+    - SurfaceEntryDetailFooter
   krss_backend_internal_plugin.TextRange:
     properties:
       end:
@@ -2214,6 +2234,30 @@ definitions:
         type: string
       state:
         type: string
+    type: object
+  krss_backend_internal_service.PluginNetRequest:
+    properties:
+      body:
+        type: string
+      headers:
+        additionalProperties:
+          type: string
+        type: object
+      method:
+        type: string
+      url:
+        type: string
+    type: object
+  krss_backend_internal_service.PluginNetResponse:
+    properties:
+      body:
+        type: string
+      headers:
+        additionalProperties:
+          type: string
+        type: object
+      status:
+        type: integer
     type: object
   krss_backend_internal_service.ProxyEffective:
     properties:
@@ -3259,6 +3303,56 @@ paths:
           schema:
             $ref: '#/definitions/internal_handler.errorResponse'
       summary: 写 / 覆盖插件自己的一个键（同键再写 = 覆盖）
+      tags:
+      - plugins
+  /api/plugins/{id}/net:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        只对声明了 network 权限的插件开放。目标必须过主机白名单、不是私网 / loopback，
+        整体 15s 超时、响应体截断到 2 MiB、只回文本类（json/text/javascript）。
+        安全红线：不把宿主 cookie / token 透传给外网；日志不打印敏感头。
+      parameters:
+      - description: 插件 id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 目标 {url, method, headers, body}
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/krss_backend_internal_service.PluginNetRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/krss_backend_internal_service.PluginNetResponse'
+        "400":
+          description: 参数不合法 / 白名单外 host / 私网地址 / 非文本内容
+          schema:
+            $ref: '#/definitions/internal_handler.errorResponse'
+        "403":
+          description: 插件没有 network 权限
+          schema:
+            $ref: '#/definitions/internal_handler.errorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_handler.errorResponse'
+        "409":
+          description: 插件已停用
+          schema:
+            $ref: '#/definitions/internal_handler.errorResponse'
+        "502":
+          description: 联系不上目标 / 超时
+          schema:
+            $ref: '#/definitions/internal_handler.errorResponse'
+      summary: 插件网络代抓（宿主按白名单 + SSRF 拦截代抓第三方 API）
       tags:
       - plugins
   /api/plugins/{id}/settings:
