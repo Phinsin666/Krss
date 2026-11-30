@@ -16,8 +16,8 @@
   var listEl = document.getElementById("list");
   var footerEl = document.getElementById("footer");
 
-  var BILI_UA =
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
+  // 实测完整 Chrome UA 会被 B 站风控（-352）；简短的 Mozilla/5.0 反而稳定返回评论。
+  var BILI_UA = "Mozilla/5.0";
 
   // B 站接口对无 buvid 的请求会偶发 -352 风控；先领一对匿名 buvid 放进 Cookie。
   // 只用于插件自身的匿名请求，绝不带宿主登录态。
@@ -42,7 +42,7 @@
   var locale = "zh";
 
   // 分页状态：pn 当前页、total 总条数、loaded 已渲染条数；loading 防重复请求。
-  var state = { aid: "", pn: 0, total: 0, loaded: 0, loading: false, end: false, next: 0, offset: "", cookie: "", userCookie: "", url: "" };
+  var state = { aid: "", pn: 0, total: 0, loaded: 0, loading: false, end: false, next: 0, offset: "", cookie: "", userCookie: "", url: "", buvidRetried: false };
   /** 设置折叠框里的 textarea；加载已存 Cookie 后要回填它（state 有值 ≠ 界面有值） */
   var cookieInput = null;
   var observer = null;
@@ -424,6 +424,14 @@
     }
     getJSON(url, { headers: biliHeaders() })
       .then(function (rep) {
+        if (rep && rep.code === -352 && !state.buvidRetried) {
+          state.buvidRetried = true;
+          state.loading = false;
+          ensureBuvid().then(function () {
+            loadPage(pn);
+          });
+          return;
+        }
         if (!rep || rep.code !== 0 || !rep.data) throw new Error("reply failed");
         var replies = Array.isArray(rep.data.replies) ? rep.data.replies : [];
         var cursor = rep.data.cursor || {};
@@ -467,7 +475,7 @@
   }
 
   function load(url) {
-    state = { aid: "", pn: 0, total: 0, loaded: 0, loading: false, end: false, next: 0, offset: "", cookie: state.cookie, userCookie: state.userCookie, url: url || "" };
+    state = { aid: "", pn: 0, total: 0, loaded: 0, loading: false, end: false, next: 0, offset: "", cookie: "", userCookie: state.userCookie, url: url || "", buvidRetried: false };
     if (observer) {
       observer.disconnect();
       observer = null;
@@ -496,14 +504,19 @@
           renderFallback(url);
         });
     };
-    getJSON("https://api.bilibili.com/x/frontend/finger/spi", { headers: { "user-agent": BILI_UA } })
+    // 默认不带 buvid：实测带匿名 buvid 的 reply/main 只回 3 条且 is_end=true；
+    // 只有偶发 -352 风控时才领匿名 buvid 重试一次。
+    start();
+  }
+
+  function ensureBuvid() {
+    return getJSON("https://api.bilibili.com/x/frontend/finger/spi", { headers: { "user-agent": BILI_UA } })
       .then(function (spi) {
         if (spi && spi.code === 0 && spi.data && spi.data.b_3) {
           state.cookie = "buvid3=" + spi.data.b_3 + (spi.data.b_4 ? "; buvid4=" + spi.data.b_4 : "");
         }
       })
-      .catch(function () {})
-      .then(start);
+      .catch(function () {});
   }
 
   function loadSavedCookie() {

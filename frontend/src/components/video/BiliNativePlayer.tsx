@@ -106,7 +106,7 @@ export function BiliNativePlayer({ entryUrl, feedId, poster, className }: BiliNa
       )}
 
       {data && data.options.length > 1 ? (
-        <div className="absolute right-2 top-2 flex flex-wrap justify-end gap-1 rounded-lg bg-black/55 p-1 backdrop-blur-sm">
+        <div className="pointer-events-none absolute bottom-12 right-2 z-20 flex flex-wrap justify-end gap-1 rounded-lg bg-black/55 p-1 opacity-0 backdrop-blur-sm transition-opacity group-hover/player:pointer-events-auto group-hover/player:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100">
           {data.options.map((option) => (
             <button
               key={option.qn}
@@ -128,7 +128,7 @@ export function BiliNativePlayer({ entryUrl, feedId, poster, className }: BiliNa
       ) : null}
 
       {data && !data.cookieUsed ? (
-        <div className="pointer-events-none absolute bottom-12 left-2 rounded bg-black/55 px-2 py-1 text-[11px] text-white/80">
+        <div className="pointer-events-none absolute bottom-24 left-2 z-20 rounded bg-black/55 px-2 py-1 text-[11px] text-white/80">
           {t("video.bili_no_cookie_hint")}
         </div>
       ) : null}

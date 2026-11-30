@@ -14,6 +14,14 @@ import { canHoverPreview, HOVER_DELAY_MS, startMutedPreview } from "./hover-prev
 import { formatDuration } from "./video-duration";
 import type { Entry, Feed } from "@/types/api";
 
+function youtubeVideoId(url: string | null | undefined): string | null {
+  if (!url) return null;
+  const match = url.match(
+    /(?:youtube\.com\/(?:watch\?(?:[^#]*&)?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/,
+  );
+  return match ? (match[1] ?? null) : null;
+}
+
 interface VideoCardProps {
   entry: Entry;
   feed?: Feed;
@@ -38,9 +46,14 @@ export const VideoCard = memo(function VideoCard({
 }: VideoCardProps) {
   const { t } = useTranslation();
 
+  // 很多视频 RSS 不给缩略图（尤其 YouTube），按视频地址补一张封面，避免整墙灰块。
+  const ytId = youtubeVideoId(entry.url);
+  const thumbnailSource =
+    entry.thumbnailUrl ||
+    (ytId ? `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg` : undefined);
   const authedThumbnail = useAuthedImageUrl(
-    entry.thumbnailUrl
-      ? getProxiedImageUrl(entry.thumbnailUrl, entry.url ?? undefined)
+    thumbnailSource
+      ? getProxiedImageUrl(thumbnailSource, entry.url ?? undefined)
       : undefined,
   );
 

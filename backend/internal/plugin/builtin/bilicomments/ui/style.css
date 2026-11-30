@@ -19,6 +19,7 @@ body {
   margin: 0;
   padding: 0;
   height: 100%;
+  overflow: hidden;
 }
 
 body {
@@ -31,7 +32,8 @@ body {
 }
 
 .kc-root {
-  height: 100%;
+  position: absolute;
+  inset: 0;
   overflow-y: auto;
   /* iOS Safari 的 iframe 里必须显式打开触摸惯性；否则手指滑动不会滚评论 */
   -webkit-overflow-scrolling: touch;
