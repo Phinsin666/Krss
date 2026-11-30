@@ -21,6 +21,7 @@ import {
   currentDeviceClass,
   flushSettingsNow,
   initSettingsSync,
+  installSettingsFlushOnHide,
   mergeUiPackage,
   registerSettingsGroup,
   resetSettingsSyncForTests,
@@ -397,5 +398,98 @@ describe("写服务端失败：可见提示 + 留着重试", () => {
     expect(readLocalValue(LS_KEYS.settingsDirty)).toBeNull();
 
     window.removeEventListener(SETTINGS_SYNC_FAILED_EVENT, onFailed);
+  });
+});
+
+describe("改动即置脏 + 卸载兜底（iPad 切走丢失修复）", () => {
+  it("改动一进入防抖窗口就置脏标记（不等落盘、不等失败）", async () => {
+    await initSettingsSync(); // empty → 首次推送，active=true
+    mockedPutUISettings.mockClear();
+
+    scheduleSettingsFlush("ui.lang");
+    // 故意不推进定时器：模拟「改完立刻切走，防抖还没触发」
+    expect(readLocalValue(LS_KEYS.settingsDirty)).toBe("1");
+    expect(mockedPutUISettings).not.toHaveBeenCalled();
+  });
+
+  it("正常落盘成功后清掉脏标记", async () => {
+    await initSettingsSync();
+    mockedGetUISettings.mockResolvedValue(serverRemote());
+    mockedPutUISettings.mockClear();
+
+    scheduleSettingsFlush("ui.lang");
+    expect(readLocalValue(LS_KEYS.settingsDirty)).toBe("1");
+
+    await vi.advanceTimersByTimeAsync(SETTINGS_FLUSH_DEBOUNCE_MS);
+
+    expect(mockedPutUISettings).toHaveBeenCalledTimes(1);
+    expect(readLocalValue(LS_KEYS.settingsDirty)).toBeNull();
+  });
+
+  it("改动未落盘就「重启」→ 脏标记让下次启动以本地为准补推，不被服务端旧值覆盖", async () => {
+    await initSettingsSync(); // 首次 empty 推送，active=true
+    mockedGetUISettings.mockResolvedValue(serverRemote());
+    mockedPutUISettings.mockClear();
+
+    local.lang = "zh"; // 本地改成 zh（服务端是 en）
+    scheduleSettingsFlush("ui.lang"); // 进防抖窗口，但「页面被杀」定时器不触发
+    expect(readLocalValue(LS_KEYS.settingsDirty)).toBe("1");
+
+    // 模拟重启：清内存态（定时器/pending/active），保留 localStorage（脏标记 + 本地值）
+    resetSettingsSyncForTests();
+    registerFakeGroups();
+    mockedGetUISettings.mockResolvedValue(serverRemote()); // 服务端仍是旧值
+    mockedPutUISettings.mockClear();
+
+    await initSettingsSync();
+
+    // 脏标记在 → 走「以本地为准补推」，PUT 带上本地 lang=zh，且推完清脏
+    expect(mockedPutUISettings).toHaveBeenCalledTimes(1);
+    expect(sentPayload().lang).toBe("zh");
+    expect(readLocalValue(LS_KEYS.settingsDirty)).toBeNull();
+  });
+
+  it("pagehide 触发兜底 flush，把待写入改动推上去", async () => {
+    await initSettingsSync();
+    mockedGetUISettings.mockResolvedValue(serverRemote());
+    mockedPutUISettings.mockClear();
+
+    installSettingsFlushOnHide();
+    scheduleSettingsFlush("ui.lang"); // 进 pending，未推进定时器
+    expect(mockedPutUISettings).not.toHaveBeenCalled();
+
+    window.dispatchEvent(new Event("pagehide"));
+    // 等异步 GET→PUT 跑完（fake timers 下用微任务推进）
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+
+    expect(mockedPutUISettings).toHaveBeenCalledTimes(1);
+    expect(sentPayload().lang).toBe("zh");
+  });
+
+  it("visibilitychange 转为 hidden 时触发兜底 flush", async () => {
+    await initSettingsSync();
+    mockedGetUISettings.mockResolvedValue(serverRemote());
+    mockedPutUISettings.mockClear();
+
+    installSettingsFlushOnHide();
+    scheduleSettingsFlush("ui.lang");
+    expect(mockedPutUISettings).not.toHaveBeenCalled();
+
+    // jsdom 里改 visibilityState 需要 defineProperty
+    Object.defineProperty(document, "visibilityState", {
+      value: "hidden",
+      configurable: true,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+
+    expect(mockedPutUISettings).toHaveBeenCalledTimes(1);
+    expect(sentPayload().lang).toBe("zh");
+
+    // 还原，免得影响后续
+    Object.defineProperty(document, "visibilityState", {
+      value: "visible",
+      configurable: true,
+    });
   });
 });

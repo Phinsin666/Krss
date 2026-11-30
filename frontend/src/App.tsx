@@ -14,7 +14,11 @@ import {
   SETTINGS_SAVED_EVENT,
   SETTINGS_SYNC_FAILED_EVENT,
 } from "@/lib/settings-saved";
-import { SETTINGS_MOBILE_BREAKPOINT, initSettingsSync } from "@/lib/settings-sync";
+import {
+  SETTINGS_MOBILE_BREAKPOINT,
+  initSettingsSync,
+  installSettingsFlushOnHide,
+} from "@/lib/settings-sync";
 import { requestEntriesHeadSync } from "@/lib/entries-head-sync";
 import { showToast } from "@/stores/toast-store";
 import { ThreeColumnLayout } from "@/components/layout/three-column-layout";
@@ -206,6 +210,8 @@ function AuthenticatedApp() {
    * 放在这个组件里是因为它只在已登录时渲染，未登录时不会发这个请求。
    */
   useEffect(() => {
+    // 切后台/关页前尽力把未落盘的界面设置推一次服务端（iPad 改完随手切走/锁屏的兜底）
+    installSettingsFlushOnHide();
     void initSettingsSync();
   }, []);
 

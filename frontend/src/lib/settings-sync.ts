@@ -113,9 +113,13 @@ export function scheduleSettingsFlush(key: SettingsGroupKey): void {
   if (applying) return;
 
   pending.add(key);
+  // 只要本机出现了未落盘的改动，立刻打脏标记 —— 哪怕下一秒防抖窗口或 GET→PUT 往返
+  // 被系统冻结（iOS 后台会冻结定时器）乃至进程被杀，下次启动 initSettingsSync 也会
+  // 走「以本地为准补推」，而不是被服务端旧值把改动覆盖回去。
+  // 这就是「iPad 上按视图改完随手切走/锁屏，回来发现又变回去了」的根因修复。
+  markDirtyFlag();
 
   if (!active || !getAuthToken()) {
-    markDirtyFlag();
     return;
   }
 
@@ -128,6 +132,32 @@ export function scheduleSettingsFlush(key: SettingsGroupKey): void {
 /** 立刻把待写入的改动推给服务端（App 卸载/切页前兜底；测试里也用它代替等防抖）。 */
 export async function flushSettingsNow(): Promise<void> {
   await flushSettings();
+}
+
+let hideFlushInstalled = false;
+
+const onPageHide = (): void => {
+  void flushSettingsNow();
+};
+
+const onVisibilityChange = (): void => {
+  // 只在「转入后台」时推一次（iOS 切走 App / 切标签页都会先转 hidden）
+  if (document.visibilityState === "hidden") void flushSettingsNow();
+};
+
+/**
+ * 页面隐藏 / 卸载前尽力把待写入的改动推一次服务端（iPad 改完随手切走/锁屏的兜底）。
+ *
+ * 注意：这只是「尽力而为」——真正的兜底是 `scheduleSettingsFlush` 里**改动即置脏标记**：
+ * 即便这里没赶上（页面被系统直接回收、网络还没发出去），下次启动 initSettingsSync 也会
+ * 以本地为准补推，不会丢。幂等：重复调用只挂一次监听。由 App 初始化时调用一次。
+ */
+export function installSettingsFlushOnHide(): void {
+  if (typeof window === "undefined" || hideFlushInstalled) return;
+  hideFlushInstalled = true;
+  // pagehide 覆盖真正的卸载/关页；visibilitychange:hidden 覆盖切后台/锁屏（iOS 上更可靠）
+  window.addEventListener("pagehide", onPageHide);
+  document.addEventListener("visibilitychange", onVisibilityChange);
 }
 
 /**
@@ -171,7 +201,9 @@ async function flushSettings(): Promise<void> {
     );
     if (Object.keys(payload).length === 0) return;
     await putUISettings(payload);
-    clearDirtyFlag();
+    // 只有这一批落盘后没有新的改动在排队，才算真正对齐、清掉脏标记；
+    // 否则留给下一轮 flush 去清（避免刚把新改动的脏标记误清掉）。
+    if (pending.size === 0) clearDirtyFlag();
   } catch (error) {
     // 失败要让用户看见（不许静默）：把改动放回去、留脏标记，下次改动/下次登录再推
     for (const key of sending) pending.add(key);
@@ -417,6 +449,11 @@ export function resetSettingsSyncForTests(): void {
   applying = false;
   pending = new Set();
   groups.clear();
+  if (hideFlushInstalled) {
+    window.removeEventListener("pagehide", onPageHide);
+    document.removeEventListener("visibilitychange", onVisibilityChange);
+    hideFlushInstalled = false;
+  }
 }
 
 /** 测试用：看某个组当前本地值是否已注册。 */
