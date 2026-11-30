@@ -708,6 +708,26 @@ export function EntryList({
     return map;
   }, [feeds]);
 
+  /**
+   * R18 保护：被模糊的订阅条目**不参与**「滚动/停留自动标已读」——
+   * 用户只是把内容滑过去、并没有真的消费，除非主动点进正文，否则不该变成已读。
+   * 显式操作（点进详情、手动标已读、批量已读）不受影响。
+   */
+  const r18Protection = useUISettingKey("r18Protection");
+  const r18ProtectedFeedIds = useMemo(
+    () =>
+      new Set(
+        (r18Protection ? feeds.filter((feed) => feed.isR18) : []).map(
+          (feed) => feed.id,
+        ),
+      ),
+    [feeds, r18Protection],
+  );
+  const shouldSkipScrollRead = useCallback(
+    (entry: Entry) => r18ProtectedFeedIds.has(entry.feedId),
+    [r18ProtectedFeedIds],
+  );
+
   const foldersMap = useMemo(() => {
     const map = new Map<string, Folder>();
     for (const folder of folders) {
@@ -1622,6 +1642,7 @@ export function EntryList({
     resetKey: `${scrollKey}\u0000${effectiveUnreadOnly}\u0000${scrollReadEnabled}\u0000${activeViewId ?? ""}`,
     timing: scrollReadTimingByView?.[contentType] ?? "scrollPast",
     deferRemoval: scrollReadDeferRemoval !== false,
+    shouldSkipEntry: shouldSkipScrollRead,
   });
 
   useEffect(() => {

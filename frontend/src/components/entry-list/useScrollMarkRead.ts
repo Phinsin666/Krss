@@ -49,6 +49,12 @@ interface UseScrollMarkReadOptions {
   /** 滚出顶部才算读过（默认）／进入视口停留片刻就算读过（Folo 语义） */
   timing?: ScrollMarkReadTiming;
   /**
+   * 返回 true 的条目**永不**参与滚动/停留自动标已读（R18 保护用：
+   * 被模糊的内容除非用户主动点进正文，否则滑过去不算消费）。
+   * 显式操作（点进详情、手动标已读）不受影响。
+   */
+  shouldSkipEntry?: (entry: Entry) => boolean;
+  /**
    * 20-3（用户 2026-09-18）：标成已读后**先不摘掉**这些条目（默认 true）。
    *
    * 边滚边摘会把下面的条目往上顶（往回滚时最容易看到「位置在跳」）；
@@ -72,6 +78,7 @@ export function useScrollMarkRead({
   resetKey,
   timing = "scrollPast",
   deferRemoval = true,
+  shouldSkipEntry,
 }: UseScrollMarkReadOptions): UseScrollMarkReadResult {
   const { mutate: markManyAsRead } = useMarkManyAsRead();
   const removeFromUnreadList = useRemoveFromUnreadList();
@@ -117,8 +124,8 @@ export function useScrollMarkRead({
   const entriesRef = useRef(entries);
   entriesRef.current = entries;
   const hasUnreadEntries = useMemo(
-    () => entries.some((entry) => !entry.read),
-    [entries],
+    () => entries.some((entry) => !entry.read && !shouldSkipEntry?.(entry)),
+    [entries, shouldSkipEntry],
   );
   const endPaddingHeight =
     enabled &&
@@ -379,7 +386,9 @@ export function useScrollMarkRead({
     }
 
     const unreadIds = new Set(
-      entries.filter((entry) => !entry.read).map((entry) => entry.id),
+      entries
+        .filter((entry) => !entry.read && !shouldSkipEntry?.(entry))
+        .map((entry) => entry.id),
     );
     if (unreadIds.size === 0) return;
 
@@ -540,7 +549,7 @@ export function useScrollMarkRead({
       for (const timer of dwellTimers.current.values()) clearTimeout(timer);
       dwellTimers.current.clear();
     };
-  }, [contentRootRef, entries, enabled, observerVersion, queueRead, surface, timing]);
+  }, [contentRootRef, entries, enabled, observerVersion, queueRead, surface, timing, shouldSkipEntry]);
 
   return { endPaddingHeight };
 }
