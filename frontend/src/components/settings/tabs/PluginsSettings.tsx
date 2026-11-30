@@ -45,7 +45,7 @@ const PLUGIN_ICONS: Record<string, ComponentType<{ className?: string }>> = {
  *
  * 视觉上与「AI 设置 / 数据控制」同一套外壳：整页一张 SectionCard（图标 + 标题 +
  * 说明 + 右上角操作）。插件区**每个插件一张独立卡片**（卡头 = 图标/名称/徽标/说明 +
- * 右侧开关与卸载），启用且有设置段的插件在卡头下方用一条分隔线接「选项」凹陷面板，
+ * 右侧开关与卸载），启用且有设置段的插件在卡头下方用一条分隔线接「选项」分区面板，
  * 把该插件的选项圈在自己的卡片里，既不与卡头混淆，也不和相邻插件连成一片。
  */
 export function PluginsSettings() {
@@ -221,7 +221,7 @@ export function PluginsSettings() {
               return (
                 <div
                   key={plugin.id}
-                  className="overflow-hidden rounded-xl border border-border/60 bg-card/40"
+                  className="overflow-hidden rounded-xl border border-border/60 bg-card/40 shadow-nf-sm"
                 >
                   {/* 卡头：图标 + 名称/徽标/版本/说明/错误 + 右侧开关与卸载 */}
                   <div className="flex flex-wrap items-start justify-between gap-3 p-3.5">
@@ -305,7 +305,7 @@ export function PluginsSettings() {
                     </div>
                   </div>
 
-                  {/* 卡体：该插件的选项圈在自己的卡片里，用分隔线 + 凹陷面板与卡头分开 */}
+                  {/* 卡体：该插件的选项圈在自己的卡片里，用分隔线 + 分区面板与卡头分开 */}
                   {plugin.enabled && Section && (
                     <div className="border-t border-border/60 bg-secondary/60 px-3.5 py-3">
                       <div className="mb-2.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">

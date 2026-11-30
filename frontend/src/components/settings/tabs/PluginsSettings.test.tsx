@@ -170,6 +170,25 @@ describe("设置 → 插件（55-8）", () => {
     expect(await screen.findByText("section-for-demo")).toBeTruthy();
   });
 
+  it("选项分区：启用且有设置段时出现「选项」标题，且落在该插件卡片内；停用后消失", async () => {
+    mocks.fetchPlugins.mockResolvedValue([plugin({ enabled: false })]);
+    render(<PluginsSettings />);
+    await screen.findByText("Demo 插件");
+
+    // 停用态：没有选项分区
+    expect(screen.queryByText("plugins.options")).toBeNull();
+
+    fireEvent.click(screen.getByRole("switch"));
+
+    // 启用态：出现「选项」标题 + 设置段，且二者都在同一张插件卡片里
+    const optionsLabel = await screen.findByText("plugins.options");
+    expect(await screen.findByText("section-for-demo")).toBeTruthy();
+    const card = screen.getByText("Demo 插件").closest(".rounded-xl");
+    expect(card).toBeTruthy();
+    expect(card?.contains(optionsLabel)).toBe(true);
+    expect(card?.contains(screen.getByText("section-for-demo"))).toBe(true);
+  });
+
   it("内置插件没有「卸载」按钮（内置不能卸载）", async () => {
     mocks.fetchPlugins.mockResolvedValue([
       plugin({ id: "demo", builtin: true, transport: "builtin" }),
