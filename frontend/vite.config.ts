@@ -21,6 +21,11 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(appVersion),
   },
+  optimizeDeps: {
+    // DASH 播放器只被 article-video 的 React.lazy 动态引入，Vite 的依赖扫描到运行时才发现，
+    // 首次打开视频会触发一次「Outdated Optimize Dep」并让动态 import 失败。提前预构建避免。
+    include: ["@videojs/react/media/dash-video"],
+  },
   plugins: [
     react(),
     tailwindcss(),
