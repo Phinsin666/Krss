@@ -274,6 +274,19 @@ export function PictureMasonry({
     () => items.filter((it) => !(r18Protection && it.feed?.isR18)),
     [items, r18Protection],
   );
+  const r18ProtectedFeedIds = useMemo(
+    () =>
+      new Set(
+        (r18Protection ? feeds.filter((feed) => feed.isR18) : []).map(
+          (feed) => feed.id,
+        ),
+      ),
+    [feeds, r18Protection],
+  );
+  const shouldSkipScrollRead = useCallback(
+    (entry: Entry) => r18ProtectedFeedIds.has(entry.feedId),
+    [r18ProtectedFeedIds],
+  );
   const hiddenHoverCount = items.length - hoverItems.length;
 
   /**
@@ -395,6 +408,7 @@ export function PictureMasonry({
       unreadOnly,
       hasNextPage: Boolean(hasNextPage),
       resetKey: `${filterKey}\u0000${scrollReadEnabled}`,
+      shouldSkipEntry: shouldSkipScrollRead,
     });
   const title = useMemo(() => {
     switch (selection.type) {

@@ -17,6 +17,8 @@ interface UseMasonryScrollMarkReadOptions {
   unreadOnly: boolean;
   hasNextPage: boolean;
   resetKey: string;
+  /** R18 保护等场景：命中的条目跳过滚动自动已读，必须主动点开才标。 */
+  shouldSkipEntry?: (entry: Entry) => boolean;
 }
 
 interface UseMasonryScrollMarkReadResult {
@@ -67,6 +69,7 @@ export function useMasonryScrollMarkRead({
   unreadOnly,
   hasNextPage,
   resetKey,
+  shouldSkipEntry,
 }: UseMasonryScrollMarkReadOptions): UseMasonryScrollMarkReadResult {
   const { mutate: markManyAsRead } = useMarkManyAsRead();
   const removeFromUnreadList = useRemoveFromUnreadList();
@@ -90,8 +93,11 @@ export function useMasonryScrollMarkRead({
     [entries],
   );
   const hasUnreadEntries = useMemo(
-    () => entries.some((entry) => !entry.read),
-    [entries],
+    () =>
+      entries.some(
+        (entry) => !entry.read && !(shouldSkipEntry?.(entry) ?? false),
+      ),
+    [entries, shouldSkipEntry],
   );
   const endPaddingHeight =
     enabled &&
@@ -296,7 +302,11 @@ export function useMasonryScrollMarkRead({
       return;
 
     const unreadIds = new Set(
-      entries.filter((entry) => !entry.read).map((entry) => entry.id),
+      entries
+        .filter(
+          (entry) => !entry.read && !(shouldSkipEntry?.(entry) ?? false),
+        )
+        .map((entry) => entry.id),
     );
     if (unreadIds.size === 0) return;
 
@@ -378,6 +388,7 @@ export function useMasonryScrollMarkRead({
   }, [
     enabled,
     entries,
+    shouldSkipEntry,
     observerVersion,
     queueRead,
     scrollElement,
