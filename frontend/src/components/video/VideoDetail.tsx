@@ -185,6 +185,8 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
         translationDisabled={translationDisabled}
         onToggleTranslation={handleToggleTranslation}
         translationError={translationError}
+        isOriginalSiteActive={false}
+        onToggleOriginalSite={openOriginal}
         isMobile={isMobile}
         onBack={onBack}
         sticky
