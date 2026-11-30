@@ -163,6 +163,21 @@ describe("useMarkAsStarred —— 59 星标乐观更新不触发 entries 重拉"
     seed(client);
     // 单条条目缓存（正文页读的就是这条）
     client.setQueryData(["entry", "b"], makeEntry("b"));
+    client.setQueryData(["entries", { unreadOnly: false, tag: "other" }], {
+      pages: [{ entries: [makeEntry("z")], hasMore: false }],
+    });
+    const watchedKeys = [
+      ["entries", { unreadOnly: true, tag: "u" }],
+      ["entries", { unreadOnly: false, tag: "all" }],
+      ["entries", { unreadOnly: false, tag: "other" }],
+    ] as const;
+    const stale = Date.now() - 120_000;
+    for (const key of watchedKeys) {
+      client.setQueryData(key, client.getQueryData(key), { updatedAt: stale });
+    }
+    const beforeUpdatedAt = watchedKeys.map(
+      (key) => client.getQueryState(key)?.dataUpdatedAt,
+    );
     const invalidateSpy = vi.spyOn(client, "invalidateQueries");
 
     const { result } = renderHook(() => useMarkAsStarred(), {
@@ -190,6 +205,11 @@ describe("useMarkAsStarred —— 59 星标乐观更新不触发 entries 重拉"
 
     // 单条缓存同样置真
     expect(client.getQueryData<Entry>(["entry", "b"])?.starred).toBe(true);
+
+    // 星标乐观更新不能污染其它视图的 freshness（否则 P1 激活补同步会被跳过）
+    expect(
+      watchedKeys.map((key) => client.getQueryState(key)?.dataUpdatedAt),
+    ).toEqual(beforeUpdatedAt);
 
     // 成功后只刷星标数量，绝不重拉 entries（否则刚读过的条目会消失、列表跳动）
     await waitFor(() =>

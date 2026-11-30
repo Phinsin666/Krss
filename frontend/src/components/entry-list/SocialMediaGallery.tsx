@@ -55,6 +55,7 @@ const FALLBACK_VIEWPORT_HEIGHT = 900;
  * 不必每次重读同一批图；尺寸后来由 `onLoad` 写进 store，仍然实时生效。
  */
 const dbRequestedSrcs = new Set<string>();
+const DB_REQUESTED_SRC_LIMIT = 2048;
 
 export interface SocialMediaGalleryProps {
   media: ContentMedia[];
@@ -242,6 +243,13 @@ export const SocialMediaGallery = memo(function SocialMediaGallery({
       .filter((src) => !dbRequestedSrcs.has(src));
     if (pending.length === 0) return;
     for (const src of pending) dbRequestedSrcs.add(src);
+    // 有界：Set 按插入顺序淘汰最旧的，避免浏览过的图片 URL 无界增长
+    if (dbRequestedSrcs.size > DB_REQUESTED_SRC_LIMIT) {
+      for (const src of dbRequestedSrcs) {
+        if (dbRequestedSrcs.size <= DB_REQUESTED_SRC_LIMIT) break;
+        dbRequestedSrcs.delete(src);
+      }
+    }
     // 测试里的 store 可能被 mock 成同步 no-op，统一按 Promise 收口
     void Promise.resolve(loadFromDB(pending)).catch(() => {
       // 读失败就把标记撤掉，下次挂载再试

@@ -81,6 +81,44 @@ function patchEntriesReadStatus(
   }
 }
 
+/**
+ * 乐观改星标：同样只碰真的含该 id 的 entries 查询，并保留各查询原来的 `dataUpdatedAt`。
+ * 否则在文件夹里点一次星，就会把社媒根视图的缓存刷成「刚更新」，P1 的激活补同步会被跳过。
+ */
+function patchEntriesStarredStatus(
+  queryClient: QueryClient,
+  id: string,
+  starred: boolean,
+): void {
+  for (const query of queryClient.getQueryCache().findAll({
+    queryKey: ["entries"],
+  })) {
+    const data = query.state.data as EntriesPages | undefined;
+    if (!data?.pages) continue;
+    const hit = data.pages.some((page) =>
+      page.entries.some((entry) => entry.id === id),
+    );
+    if (!hit) continue;
+    const updatedAt = query.state.dataUpdatedAt;
+    queryClient.setQueryData<EntriesPages>(
+      query.queryKey,
+      (old) => {
+        if (!old) return old;
+        return {
+          ...old,
+          pages: old.pages.map((page) => ({
+            ...page,
+            entries: page.entries.map((entry) =>
+              entry.id === id ? { ...entry, starred } : entry,
+            ),
+          })),
+        };
+      },
+      { updatedAt },
+    );
+  }
+}
+
 /** 回滚同样别把 `dataUpdatedAt` 刷新成「刚更新」，否则会把其它视图的 freshness 弄脏。 */
 function restoreEntriesSnapshot(
   queryClient: QueryClient,
@@ -466,22 +504,8 @@ export function useMarkAsStarred() {
         return { ...old, starred };
       });
 
-      // 列表无限查询缓存：把匹配条目的 starred 就地 patch（不重拉）
-      queryClient.setQueriesData<{ pages: { entries: Entry[] }[] }>(
-        { queryKey: ["entries"] },
-        (old) => {
-          if (!old) return old;
-          return {
-            ...old,
-            pages: old.pages.map((page) => ({
-              ...page,
-              entries: page.entries.map((entry) =>
-                entry.id === id ? { ...entry, starred } : entry,
-              ),
-            })),
-          };
-        },
-      );
+      // 列表无限查询缓存：把匹配条目的 starred 就地 patch（不重拉），保留各查询 updatedAt
+      patchEntriesStarredStatus(queryClient, id, starred);
 
       return { previousEntry, previousEntries };
     },
@@ -514,9 +538,7 @@ export function useMarkAsStarred() {
         queryClient.setQueryData(["entry", id], context.previousEntry);
       }
       if (context?.previousEntries) {
-        for (const [queryKey, data] of context.previousEntries) {
-          queryClient.setQueryData(queryKey, data);
-        }
+        restoreEntriesSnapshot(queryClient, context.previousEntries);
       }
     },
   });

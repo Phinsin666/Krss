@@ -166,23 +166,40 @@ export function useEntryPrefetch({
     queryClient.setQueryData(["entry", entryId], (old: Entry | undefined) =>
       old ? { ...old, readableContent: html } : old,
     );
-    queryClient.setQueriesData<{ pages: { entries: Entry[] }[] }>(
-      { queryKey: ["entries"] },
-      (old) =>
-        old
-          ? {
-              ...old,
-              pages: old.pages.map((page) => ({
-                ...page,
-                entries: page.entries.map((entry) =>
-                  entry.id === entryId
-                    ? { ...entry, readableContent: html }
-                    : entry,
-                ),
-              })),
-            }
-          : old,
-    );
+    // 只回写真的含这条 id 的列表，并保留各查询原来的 dataUpdatedAt。
+    // 否则每次预载正文都会把其它视图（当前不在前台的社媒根视图）刷成「刚更新」，
+    // 切回去时激活补同步会被跳过，新条目看不到（2026-11-30 P1）。
+    for (const query of queryClient.getQueryCache().findAll({
+      queryKey: ["entries"],
+    })) {
+      const data = query.state.data as
+        | { pages: { entries: Entry[] }[] }
+        | undefined;
+      if (!data?.pages) continue;
+      const hit = data.pages.some((page) =>
+        page.entries.some((entry) => entry.id === entryId),
+      );
+      if (!hit) continue;
+      const updatedAt = query.state.dataUpdatedAt;
+      queryClient.setQueryData<{ pages: { entries: Entry[] }[] }>(
+        query.queryKey,
+        (old) =>
+          old
+            ? {
+                ...old,
+                pages: old.pages.map((page) => ({
+                  ...page,
+                  entries: page.entries.map((entry) =>
+                    entry.id === entryId
+                      ? { ...entry, readableContent: html }
+                      : entry,
+                  ),
+                })),
+              }
+            : old,
+        { updatedAt },
+      );
+    }
   };
 
   /**

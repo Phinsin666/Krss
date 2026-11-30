@@ -787,7 +787,9 @@ export function EntryList({
    * （2026-11-24 用户报「点条目后跑到正文底部」，实测 5/5 复现，栈就在 stabilize）。
    * 这种「正文插入」本来就不该补偿：被点行不动、正文在它下面展开正是想要的。
    */
-  const nativeScrollAnchor = !useVirtualList;
+  // hover 浮层档（article + hover）保持 2026-11-01 的原行为：JS 补偿 + 锁定，
+  // 不改成原生 anchoring（它本来就走原路径，这次不动它）。
+  const nativeScrollAnchor = !useVirtualList && !isArticleHover;
   /* 合列插正文后把被点行对回点击前的位置。
      只盯「打开正文后的一小段时间」（`PIN_ALIGN_MS`），且用户一动手（滚轮/触摸/按键）
      立刻收手 —— 之后 pane 里的图片再撑高也不追，否则用户正往下读会被反复拉回。
