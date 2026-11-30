@@ -32,7 +32,7 @@ func TestContributions(t *testing.T) {
 	for _, c := range cons {
 		if c.Surface == plugin.SurfaceEntryDetailFooter {
 			require.Equal(t, "index.html", c.Page)
-			require.Equal(t, "bilibili.com", c.Match)
+			require.Equal(t, "bilibili.com,b23.tv", c.Match)
 			require.NotEmpty(t, c.ID)
 			hit = true
 		}

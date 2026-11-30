@@ -3762,7 +3762,8 @@ paths:
         in: query
         name: folderId
         type: integer
-      - description: Filter by content type (article, picture, notification, social)
+      - description: Filter by content type (article, picture, video, notification,
+          social)
         in: query
         name: contentType
         type: string
@@ -5780,7 +5781,7 @@ paths:
         name: id
         required: true
         type: integer
-      - description: Only count this content type (article, picture, notification,
+      - description: Only count this content type (article, picture, video, notification,
           social)
         in: query
         name: contentType

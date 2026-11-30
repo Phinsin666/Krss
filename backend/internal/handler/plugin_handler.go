@@ -564,6 +564,9 @@ func (h *PluginHandler) PluginNet(c echo.Context) error {
 	if !ok {
 		return c.JSON(http.StatusServiceUnavailable, errorResponse{Error: "plugin net is not available"})
 	}
+	// 入站请求体同样限大小：代抓的 body 只是给目标站的一段文本（评论分页参数等），
+	// 1 MiB 足够；不设限的话认证用户可以拿超大 body 压后端内存。
+	c.Request().Body = http.MaxBytesReader(c.Response(), c.Request().Body, pluginNetMaxRequestBytes)
 	var req service.PluginNetRequest
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, errorResponse{Error: "invalid request"})
@@ -580,6 +583,9 @@ func (h *PluginHandler) PluginNet(c echo.Context) error {
 	}
 	return c.JSON(http.StatusOK, resp)
 }
+
+// pluginNetMaxRequestBytes 插件代抓接口的入站请求体上限（1 MiB）。
+const pluginNetMaxRequestBytes = 1 << 20
 
 // hostOfURL 从 URL 串里取 host 只用于日志（解析失败给空串，不影响主流程）。
 func hostOfURL(raw string) string {
