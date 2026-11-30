@@ -90,6 +90,7 @@ export const VideoCard = memo(function VideoCard({
   }, []);
 
   const [iconError, setIconError] = useState(false);
+  const [thumbError, setThumbError] = useState(false);
   const iconPath = feed?.iconPath;
   const showIcon = Boolean(iconPath) && !iconError;
   const { sourceProps } = useEntrySourceJump(feed, onSelectFeedFromEntry);
@@ -111,7 +112,7 @@ export const VideoCard = memo(function VideoCard({
         type="button"
         onClick={handleOpen}
         aria-label={displayTitle}
-        className="relative block aspect-video w-full overflow-hidden bg-black text-left"
+        className="relative block aspect-video w-full overflow-hidden bg-muted text-left"
       >
         {previewing && directSrc ? (
           <video
@@ -126,12 +127,13 @@ export const VideoCard = memo(function VideoCard({
             preload="metadata"
             data-testid="video-card-preview"
           />
-        ) : authedThumbnail ? (
+        ) : authedThumbnail && !thumbError ? (
           <img
             src={authedThumbnail}
             alt={entry.title ?? ""}
             className="size-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03]"
             loading="lazy"
+            onError={() => setThumbError(true)}
           />
         ) : (
           <span className="flex size-full items-center justify-center text-muted-foreground/40">

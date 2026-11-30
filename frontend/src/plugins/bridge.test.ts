@@ -192,4 +192,34 @@ describe("createPluginBridge", () => {
       { timeout: 2000 },
     );
   });
+
+  it("⑦ plugin:openExternal → 有 network 权限才交给宿主 window.open，且只认 http/https", () => {
+    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+
+    // 没声明 network：既不开窗也不报错（能力按 permissions 裁剪）
+    const denied = setup();
+    denied.bridge.handleMessage(
+      pluginMessage("plugin:openExternal", { url: "https://www.bilibili.com/video/BV1" }, denied.frame.win),
+    );
+    expect(openSpy).not.toHaveBeenCalled();
+
+    const allowed = setup({ permissions: ["network", "ui:custom"] });
+    allowed.bridge.handleMessage(
+      pluginMessage("plugin:openExternal", { url: "https://www.bilibili.com/video/BV1" }, allowed.frame.win),
+    );
+    expect(openSpy).toHaveBeenCalledWith(
+      "https://www.bilibili.com/video/BV1",
+      "_blank",
+      "noopener,noreferrer",
+    );
+
+    // 非 http/https（如 javascript:）一律丢掉
+    openSpy.mockClear();
+    allowed.bridge.handleMessage(
+      pluginMessage("plugin:openExternal", { url: "javascript:alert(1)" }, allowed.frame.win),
+    );
+    expect(openSpy).not.toHaveBeenCalled();
+
+    openSpy.mockRestore();
+  });
 });

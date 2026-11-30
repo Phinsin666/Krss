@@ -70,11 +70,7 @@ export function PluginPanel({ surface, entry, fallback = null }: PluginPanelProp
           data-slot="entry.video.comments"
           className="mt-6 rounded-xl border border-border/60 bg-card/50 p-4"
         >
-          {it.label ? (
-            <h2 className="mb-3 text-base font-semibold text-foreground">
-              {it.label}
-            </h2>
-          ) : null}
+          {/* 标题由插件面板自己渲染（如「评论 · 242,569」），宿主不再重复画一层 */}
           <div className="h-[480px] w-full overflow-hidden rounded-lg">
             <SandboxFrame
               pluginId={it.plugin}

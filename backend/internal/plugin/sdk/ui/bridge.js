@@ -15,6 +15,7 @@
  *               plugin:ui.confirm                 {id, title, body}
  *               plugin:navigate                   {viewId|entryId}
  *               plugin:net.get                    {id, url, method?, headers?, body?}
+ *               plugin:openExternal               {url}（沙箱不能开新标签页，请宿主代开）
  *   宿主 → 插件  host:init                         {version, pluginId, permissions, locale, theme, entry?, view?}
  *               host:data.result                  {id, value?, error?}
  *               host:entries.result               {id, entry?, error?}
@@ -240,6 +241,14 @@
           15000
         );
       }
+    },
+
+    /**
+     * 请宿主在新标签页打开一个外部链接（沙箱没有 allow-popups，`<a target="_blank">` 会被拦）。
+     * 只接受 http/https 绝对地址；需要插件声明 network 权限。不等回执。
+     */
+    openExternal: function (url) {
+      post("plugin:openExternal", { url: requireText("url", url) });
     },
 
     /** 宿主提示条（不等回执） */
