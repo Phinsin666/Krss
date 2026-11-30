@@ -1207,6 +1207,7 @@
     "picture_wall_hint": "拖动浏览",
     "picture_wall_no_webgl": "此设备不支持 WebGL，已改用普通方格",
     "picture_wall_empty": "还没有可铺的照片",
+    "picture_wall_r18_hidden": "R18 内容已在照片墙隐藏，点开条目查看",
     "article_layout": "布局",
     "article_layout_list": "传统三栏",
     "article_layout_inoreader": "Inoreader列表",
