@@ -14,7 +14,7 @@ import type {
   UISettingsTheme,
 } from "@/types/settings";
 import { SETTINGS_SYNC_FAILED_EVENT } from "./settings-saved";
-import { LS_KEYS, readLocalValue, writeLocalValue } from "./settings-storage";
+import { LS_KEYS, readLocalValue, removeLocalValue, writeLocalValue } from "./settings-storage";
 import {
   SETTINGS_FLUSH_DEBOUNCE_MS,
   buildSettingsPayload,
@@ -356,6 +356,11 @@ describe("initSettingsSync：首次迁移 vs 服务端为准", () => {
     local.lang = "zh";
     scheduleSettingsFlush("ui.lang");
     expect(readLocalValue(LS_KEYS.settingsDirty)).toBe("1");
+    // 手动抹掉脏标记但保留改动组记录（区别「确有未推改动」与「假脏」的关键前提，
+    // 否则 schedule 已置脏，下面的断言无论 catch 标不标脏都恒真）
+    removeLocalValue(LS_KEYS.settingsDirty);
+    expect(readLocalValue(LS_KEYS.settingsDirty)).toBeNull();
+    expect(snapshotChangedGroups()).toContain("ui.lang");
 
     mockedGetAuthToken.mockReturnValue("token");
     mockedGetUISettings.mockRejectedValue(new Error("network down"));
@@ -364,7 +369,8 @@ describe("initSettingsSync：首次迁移 vs 服务端为准", () => {
 
     await initSettingsSync();
 
-    expect(readLocalValue(LS_KEYS.settingsDirty)).toBe("1"); // 确有改动 → 保留脏
+    // 确有未推改动 → catch 必须重新标脏，等下次重试（而非当作假脏清掉）
+    expect(readLocalValue(LS_KEYS.settingsDirty)).toBe("1");
     expect(onFailed).toHaveBeenCalledTimes(1);
     window.removeEventListener(SETTINGS_SYNC_FAILED_EVENT, onFailed);
   });
@@ -568,19 +574,22 @@ describe("改动即置脏 + 卸载兜底（iPad 切走丢失修复）", () => {
   it("推送 await 期间又改了同一组 → 该组保留待推送，重启后只补推它（B2 时序竞态回归）", async () => {
     await initSettingsSync(); // empty → 首次推送，active=true
     mockedGetUISettings.mockResolvedValue(serverRemote());
+    mockedPutUISettings.mockClear(); // 清掉首次迁移那一次，避免下面计数混淆
 
     let resolvePut: (value: UISettingsResponse) => void = () => {};
-    mockedPutUISettings.mockImplementation(
+    mockedPutUISettings.mockImplementationOnce(
       () =>
         new Promise<UISettingsResponse>((resolve) => {
           resolvePut = resolve;
         }),
     );
 
+    // 先真正排进 pending，flush 才会走到 GET→PUT，且 PUT 悬在 await 上
     local.lang = "zh";
+    scheduleSettingsFlush("ui.lang");
     const flushing = flushSettingsNow();
     for (let i = 0; i < 6; i++) await Promise.resolve();
-    expect(mockedPutUISettings).toHaveBeenCalledTimes(1);
+    expect(mockedPutUISettings).toHaveBeenCalledTimes(1); // 这次是真的在飞
 
     // PUT 还在飞的时候，用户又改了同一组（lang）—— addChangedGroup 会因该组已在集合里而早返回
     local.lang = "fr";
@@ -588,7 +597,8 @@ describe("改动即置脏 + 卸载兜底（iPad 切走丢失修复）", () => {
     resolvePut(emptyRemote());
     await flushing;
 
-    // 关键：这一组必须仍在待推送集合里，脏标记也还在（否则重启就漏推 fr，或退化成四组全推）
+    // 关键：只有 removeChangedGroups 用「排除仍在 pending 的组」的 filter，这一组才会留下来；
+    // 退回旧的 removeChangedGroups(sending) 会把它删掉，下面两条断言即失败（非假绿）。
     expect(snapshotChangedGroups()).toContain("ui.lang");
     expect(readLocalValue(LS_KEYS.settingsDirty)).toBe("1");
 
