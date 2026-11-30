@@ -55,7 +55,14 @@
     "comments_placeholder": "Comments will appear here soon.",
     "view_comments_on_original": "View comments on the original site",
     "no_thumbnail": "No thumbnail",
-    "play": "Play"
+    "play": "Play",
+    "player_switch_mobile": "Player blank? Switch to mobile player",
+    "player_switch_external": "Switch to official player",
+    "bili_login_hint": "Sign in on bilibili.com to unlock higher quality",
+    "bili_play_native": "Play in app (uses saved cookie)",
+    "bili_play_loading": "Loading video…",
+    "bili_play_failed": "Can't play right now. Switch to the official player or open the original site.",
+    "bili_no_cookie_hint": "No Bilibili cookie configured; anonymous quality caps at 720P"
   },
   "actions": {
     "expand": "Expand",

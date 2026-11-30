@@ -49,6 +49,23 @@ describe("ArticleIframe · 正文内嵌视频", () => {
     expect(iframe.hasAttribute("allowfullscreen")).toBe(true);
   });
 
+  it("视频详情可要求 B 站官方外链播放器（带清晰度菜单）", () => {
+    const expected =
+      "https://player.bilibili.com/player.html?bvid=BV1tZh76LEVK&p=1&autoplay=0&high_quality=1&danmaku=0";
+    expect(
+      resolveIframeSrc("https://www.bilibili.com/video/BV1tZh76LEVK", [], {
+        bilibiliPlayer: "external",
+      }),
+    ).toBe(expected);
+    const { container } = render(
+      <ArticleIframe
+        src="https://www.bilibili.com/video/BV1tZh76LEVK"
+        bilibiliPlayer="external"
+      />,
+    );
+    expect(getIframe(container).getAttribute("src")).toBe(expected);
+  });
+
   it("YouTube 脏数据 &quot; 被清掉并归一成 YouTube embed", () => {
     const { container } = render(
       <ArticleIframe src="https://www.youtube-nocookie.com/embed/&quot;zBIQAo1By8M?fs=1&modestbranding=1&rel=0" />,

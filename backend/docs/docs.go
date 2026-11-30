@@ -1662,6 +1662,52 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/video/bilibili/playurl": {
+            "post": {
+                "description": "Backend-side Bilibili playurl resolution: the official iframe cannot receive our saved cookie (cross-origin), so logged-in quality needs a direct media url fetched here and played through the media proxy.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "proxy"
+                ],
+                "summary": "Resolve a playable Bilibili MP4 url using the saved comment-plugin cookie",
+                "parameters": [
+                    {
+                        "description": "bilibili url and optional quality",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.bilibiliPlayRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/krss_backend_internal_service.BilibiliPlayResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.errorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.errorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/auth/login": {
             "post": {
                 "description": "Authenticate a user with username or email and get a JWT token",
@@ -5422,6 +5468,20 @@ const docTemplate = `{
                 }
             }
         },
+        "internal_handler.bilibiliPlayRequest": {
+            "type": "object",
+            "properties": {
+                "feedId": {
+                    "type": "integer"
+                },
+                "qn": {
+                    "type": "integer"
+                },
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
         "internal_handler.cacheSettingsRequest": {
             "type": "object",
             "properties": {
@@ -8035,6 +8095,43 @@ const docTemplate = `{
                 }
             }
         },
+        "krss_backend_internal_service.BilibiliPlayResult": {
+            "type": "object",
+            "properties": {
+                "cid": {
+                    "type": "integer"
+                },
+                "cookieUsed": {
+                    "type": "boolean"
+                },
+                "options": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/krss_backend_internal_service.BilibiliQualityOption"
+                    }
+                },
+                "quality": {
+                    "type": "integer"
+                },
+                "qualityLabel": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
+        "krss_backend_internal_service.BilibiliQualityOption": {
+            "type": "object",
+            "properties": {
+                "label": {
+                    "type": "string"
+                },
+                "qn": {
+                    "type": "integer"
+                }
+            }
+        },
         "krss_backend_internal_service.ExportFile": {
             "type": "object",
             "properties": {
@@ -8398,6 +8495,10 @@ const docTemplate = `{
             "properties": {
                 "body": {
                     "type": "string"
+                },
+                "feedId": {
+                    "description": "FeedID 发起请求的条目所属订阅（可选）。带上它就会按该订阅生效的代理出网\n（订阅 → 文件夹父级链 → 全局，含「智能」档），与 RSS 抓取完全同一套解析。",
+                    "type": "integer"
                 },
                 "headers": {
                     "type": "object",

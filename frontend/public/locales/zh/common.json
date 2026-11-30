@@ -55,7 +55,14 @@
     "comments_placeholder": "评论功能即将上线，这里会显示评论区。",
     "view_comments_on_original": "在原站查看评论",
     "no_thumbnail": "暂无封面",
-    "play": "播放"
+    "play": "播放",
+    "player_switch_mobile": "播放器空白？切换移动版",
+    "player_switch_external": "切换官方播放器",
+    "bili_login_hint": "清晰度需在哔哩哔哩官网登录后可选",
+    "bili_play_native": "应用内播放（用登录 Cookie）",
+    "bili_play_loading": "正在获取视频…",
+    "bili_play_failed": "暂时无法播放，可切换官方播放器或去原站查看",
+    "bili_no_cookie_hint": "未配置 B 站 Cookie，匿名最多 720P"
   },
   "actions": {
     "expand": "展开",

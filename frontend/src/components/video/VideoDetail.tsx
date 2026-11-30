@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@heroui/react";
-import { useEntry, useMarkAsRead } from "@/hooks/useEntries";
+import { useEntry, useMarkAsRead, useMarkAsStarred } from "@/hooks/useEntries";
 import { useFeeds } from "@/hooks/useFeeds";
 import { useUISettingKey } from "@/hooks/useUISettings";
 import { useAuthedImageUrl } from "@/lib/use-authed-image";
@@ -9,10 +9,17 @@ import { getProxiedImageUrl, toAbsoluteUrl } from "@/lib/image-proxy";
 import { formatRelativeTime } from "@/lib/date-utils";
 import { stripHtml } from "@/lib/html-utils";
 import { isDirectVideoUrl } from "@/lib/video-embed";
-import { ArticleIframe, resolveIframeSrc } from "@/components/ui/article-iframe";
+import {
+  ArticleIframe,
+  resolveIframeSrc,
+  type BilibiliPlayerMode,
+} from "@/components/ui/article-iframe";
 import { BackIcon, ClockIcon, GlobeIcon, UserIcon, VideoIcon } from "@/components/ui/icons";
-import { Play } from "lucide-react";
+import { ExternalLink, Play, Star } from "lucide-react";
+import { BiliNativePlayer } from "@/components/video/BiliNativePlayer";
 import { PluginPanel } from "@/plugins/PluginPanel";
+import { PluginSlot } from "@/plugins/PluginSlot";
+import { readToggleAction } from "@/components/entry-list/read-toggle-action";
 import { cn } from "@/lib/utils";
 
 interface VideoDetailProps {
@@ -34,6 +41,7 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
   const { data: entry, isLoading } = useEntry(entryId);
   const { data: feeds = [] } = useFeeds();
   const { mutate: markAsRead } = useMarkAsRead();
+  const { mutate: markAsStarred } = useMarkAsStarred();
   const extraHosts = useUISettingKey("iframeVideoHosts") ?? [];
 
   const feed = useMemo(
@@ -69,7 +77,40 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
   const directSrc = entry?.url
     ? toAbsoluteUrl(entry.url, entry.url) ?? undefined
     : undefined;
-  const iframeSrc = entry?.url ? resolveIframeSrc(entry.url, extraHosts) : null;
+  // B 站优先用官方外链播放器（带清晰度菜单）；加载不出来（白屏/被拒嵌）时回落到移动播放页。
+  // external=官方外链（默认，有清晰度菜单）；mobile=移动播放页（白屏/拒嵌回落）；
+  // native=应用内原生播放（后端用已保存 Cookie 换直链，才能真正用上登录态）。
+  const [biliPlayer, setBiliPlayer] = useState<BilibiliPlayerMode | "native">("external");
+  const frameLoadedRef = useRef(false);
+  const iframeSrc = entry?.url
+    ? resolveIframeSrc(entry.url, extraHosts, {
+        bilibiliPlayer: biliPlayer === "mobile" ? "mobile" : "external",
+      })
+    : null;
+  const isBilibili = useMemo(() => {
+    if (!entry?.url) return false;
+    try {
+      const host = new URL(entry.url, window.location.origin).hostname.toLowerCase();
+      return (
+        host === "player.bilibili.com" ||
+        host === "bilibili.com" ||
+        host.endsWith(".bilibili.com") ||
+        host === "b23.tv"
+      );
+    } catch {
+      return false;
+    }
+  }, [entry?.url]);
+
+  // 官方播放器挂载后 10 秒仍没走到 onLoad（被拒嵌/白屏）→ 自动切移动播放页。
+  useEffect(() => {
+    if (!isBilibili || biliPlayer !== "external" || !iframeSrc) return;
+    frameLoadedRef.current = false;
+    const timer = window.setTimeout(() => {
+      if (!frameLoadedRef.current) setBiliPlayer("mobile");
+    }, 10000);
+    return () => window.clearTimeout(timer);
+  }, [isBilibili, biliPlayer, iframeSrc]);
 
   const description = useMemo(() => {
     const raw = entry?.readableContent || entry?.content || "";
@@ -84,25 +125,74 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
     }
   };
 
+  const readAction = readToggleAction(!entry?.read);
+
   return (
     <div className="flex h-full flex-col bg-background">
       <header
         className={cn(
-          "sticky top-0 z-10 flex items-center gap-2 border-b border-border/45 bg-background/90 px-3 py-2 backdrop-blur-xl",
-          isMobile && "pt-[calc(0.5rem+env(safe-area-inset-top))]",
+          "sticky top-0 z-10 flex h-11 items-center gap-1 border-b border-foreground/10 bg-overlay/80 px-1.5 backdrop-blur-xl",
+          isMobile && "pt-[env(safe-area-inset-top)]",
         )}
       >
         <button
           type="button"
           onClick={onBack}
           aria-label={t("video.back")}
-          className="-ml-1 flex size-8 shrink-0 items-center justify-center rounded-full text-foreground transition-colors hover:bg-secondary"
+          className="-ml-1 flex size-9 shrink-0 items-center justify-center rounded-full text-foreground transition-colors hover:bg-item-hover active:bg-item-hover"
         >
           <BackIcon className="size-5" />
         </button>
-        <span className="truncate text-sm font-medium text-foreground">
-          {feed?.title || t("entry.unknown_feed")}
-        </span>
+        <div className="min-w-0 flex-1 px-1">
+          <div className="truncate text-[15px] font-semibold leading-5 tracking-[-0.01em] text-foreground">
+            {entry?.title || feed?.title || t("entry.untitled")}
+          </div>
+        </div>
+        {entry ? (
+          <div className="flex shrink-0 items-center">
+            <button
+              type="button"
+              onClick={() => markAsStarred({ id: entry.id, starred: !entry.starred })}
+              aria-label={entry.starred ? t("entry.remove_from_starred") : t("entry.add_to_starred")}
+              className={cn(
+                "flex size-9 items-center justify-center rounded-full transition-colors active:scale-95",
+                entry.starred
+                  ? "text-amber-500 hover:bg-amber-500/10"
+                  : "text-muted-foreground hover:bg-item-hover hover:text-foreground",
+              )}
+            >
+              <Star className="size-5" fill={entry.starred ? "currentColor" : "none"} />
+            </button>
+            <button
+              type="button"
+              onClick={() => markAsRead({ id: entry.id, read: !entry.read })}
+              aria-label={t(readAction.labelKey)}
+              className={cn(
+                "flex size-9 items-center justify-center rounded-full transition-colors active:scale-95",
+                entry.read
+                  ? "text-muted-foreground hover:bg-item-hover hover:text-foreground"
+                  : "bg-item-active text-foreground",
+              )}
+            >
+              <readAction.Icon className="size-5" />
+            </button>
+            {entry.url ? (
+              <button
+                type="button"
+                onClick={() => window.open(entry.url!, "_blank", "noopener,noreferrer")}
+                aria-label={t("entry.open_original")}
+                className="flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-item-hover hover:text-foreground active:scale-95"
+              >
+                <ExternalLink className="size-5" />
+              </button>
+            ) : null}
+            <PluginSlot
+              surface="entry.reader.toolbar"
+              variant="toolbar"
+              selection={{ entryIds: [entry.id] }}
+            />
+          </div>
+        ) : null}
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -142,8 +232,22 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
                   </button>
                 )}
               </div>
+            ) : isBilibili && biliPlayer === "native" && entry.url ? (
+              <BiliNativePlayer
+                entryUrl={entry.url}
+                feedId={entry.feedId}
+                poster={authedThumbnail}
+                className="my-0"
+              />
             ) : iframeSrc ? (
-              <ArticleIframe src={entry.url} className="my-0" />
+              <ArticleIframe
+                src={entry.url}
+                bilibiliPlayer={biliPlayer === "mobile" ? "mobile" : "external"}
+                onLoad={() => {
+                  frameLoadedRef.current = true;
+                }}
+                className="my-0"
+              />
             ) : (
               <div className="relative flex aspect-video w-full flex-col items-center justify-center gap-2 overflow-hidden rounded-xl bg-black text-muted-foreground">
                 {authedThumbnail && (
@@ -188,6 +292,32 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
                 <GlobeIcon className="size-4" />
                 {t("video.view_on_original")}
               </Button>
+              {isBilibili && !isDirect && biliPlayer !== "native" ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onPress={() =>
+                    setBiliPlayer((mode) => (mode === "external" ? "mobile" : "external"))
+                  }
+                >
+                  {biliPlayer === "external"
+                    ? t("video.player_switch_mobile")
+                    : t("video.player_switch_external")}
+                </Button>
+              ) : null}
+              {isBilibili && !isDirect ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onPress={() =>
+                    setBiliPlayer((mode) => (mode === "native" ? "external" : "native"))
+                  }
+                >
+                  {biliPlayer === "native"
+                    ? t("video.player_switch_external")
+                    : t("video.bili_play_native")}
+                </Button>
+              ) : null}
             </div>
 
             {/* 评论面板完全由插件贡献（自带卡片与标题）；没有启用的评论插件时整块不渲染。 */}

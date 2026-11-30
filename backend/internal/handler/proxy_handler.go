@@ -28,16 +28,71 @@ const svgContentSecurityPolicy = "default-src 'none'; style-src 'unsafe-inline';
 
 type ProxyHandler struct {
 	proxyService service.ProxyService
+	biliPlay     *service.BilibiliPlayService
 }
 
-func NewProxyHandler(proxyService service.ProxyService) *ProxyHandler {
-	return &ProxyHandler{
+type ProxyHandlerOption func(*ProxyHandler)
+
+// WithBilibiliPlay 打开「用已保存 Cookie 代取 B 站播放直链」的接口。
+// 没注入时接口不存在，老部署行为不变。
+func WithBilibiliPlay(biliPlay *service.BilibiliPlayService) ProxyHandlerOption {
+	return func(h *ProxyHandler) { h.biliPlay = biliPlay }
+}
+
+func NewProxyHandler(proxyService service.ProxyService, opts ...ProxyHandlerOption) *ProxyHandler {
+	h := &ProxyHandler{
 		proxyService: proxyService,
 	}
+	for _, opt := range opts {
+		opt(h)
+	}
+	return h
 }
 
 func (h *ProxyHandler) RegisterRoutes(g *echo.Group) {
 	g.GET("/proxy/image/:encoded", h.ProxyImage)
+	if h.biliPlay != nil {
+		g.POST("/video/bilibili/playurl", h.BilibiliPlayURL)
+	}
+}
+
+type bilibiliPlayRequest struct {
+	URL    string `json:"url"`
+	FeedID int64  `json:"feedId"`
+	QN     int    `json:"qn"`
+}
+
+// BilibiliPlayURL godoc
+// @Summary Resolve a playable Bilibili MP4 url using the saved comment-plugin cookie
+// @Description Backend-side Bilibili playurl resolution: the official iframe cannot receive our saved cookie (cross-origin), so logged-in quality needs a direct media url fetched here and played through the media proxy.
+// @Tags proxy
+// @Accept json
+// @Produce json
+// @Param body body bilibiliPlayRequest true "bilibili url and optional quality"
+// @Success 200 {object} service.BilibiliPlayResult
+// @Failure 400 {object} errorResponse
+// @Failure 502 {object} errorResponse
+// @Router /api/video/bilibili/playurl [post]
+func (h *ProxyHandler) BilibiliPlayURL(c echo.Context) error {
+	if h.biliPlay == nil {
+		return Error(c, http.StatusNotImplemented, "bilibili play is not enabled")
+	}
+	var req bilibiliPlayRequest
+	if err := c.Bind(&req); err != nil {
+		return Error(c, http.StatusBadRequest, "invalid request body")
+	}
+	if strings.TrimSpace(req.URL) == "" {
+		return Error(c, http.StatusBadRequest, "url is required")
+	}
+	result, err := h.biliPlay.Resolve(c.Request().Context(), req.FeedID, req.URL, req.QN)
+	if err != nil {
+		if errors.Is(err, service.ErrBilibiliBadURL) {
+			return Error(c, http.StatusBadRequest, "unsupported bilibili url")
+		}
+		logger.Warn("bilibili playurl failed", "module", "handler", "action", "request", "resource", "bilibili", "result", "failed", "error", err)
+		return Error(c, http.StatusBadGateway, "failed to resolve bilibili video")
+	}
+	return c.JSON(http.StatusOK, result)
 }
 
 // ProxyImage godoc
