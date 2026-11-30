@@ -7,6 +7,7 @@ import App from "./App.tsx";
 import { queryClient } from "@/lib/queryClient";
 import { bootstrapQueryCache } from "@/lib/query-persist";
 import { I18nProvider } from "@/components/i18n-provider";
+import { ErrorBoundary } from "@/components/error-boundary";
 
 const BOOT_READY_ATTR = "data-krss-boot-ready";
 const BOOT_SOFT_PARAM = "_boot_soft";
@@ -111,7 +112,10 @@ async function renderApp(): Promise<void> {
     <StrictMode>
       <QueryClientProvider client={queryClient}>
         <I18nProvider>
-          <App />
+          {/* 全局错误兜底：任何渲染期未捕获错误都退回可重试的错误页，而不是整页白屏 */}
+          <ErrorBoundary context="app">
+            <App />
+          </ErrorBoundary>
         </I18nProvider>
       </QueryClientProvider>
     </StrictMode>,

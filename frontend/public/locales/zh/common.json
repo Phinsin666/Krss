@@ -1648,5 +1648,14 @@
     "expand": "展开全文",
     "collapse": "收起",
     "resize_hint": "拖动调整高度"
+  },
+  "error_boundary": {
+    "title": "页面出了点问题",
+    "description": "页面遇到意外错误。可以先点「重试」，若反复出现就点「重新加载」。",
+    "retry": "重试",
+    "reload": "重新加载",
+    "copy": "复制详情",
+    "copied": "已复制",
+    "row_failed": "这条内容加载出错，已跳过。"
   }
 }

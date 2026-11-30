@@ -1651,5 +1651,14 @@
     "expand": "Show full text",
     "collapse": "Collapse",
     "resize_hint": "Drag to resize"
+  },
+  "error_boundary": {
+    "title": "Something went wrong",
+    "description": "The page hit an unexpected error. Try again, or reload if it keeps happening.",
+    "retry": "Retry",
+    "reload": "Reload",
+    "copy": "Copy details",
+    "copied": "Copied",
+    "row_failed": "This post failed to load and was skipped."
   }
 }
