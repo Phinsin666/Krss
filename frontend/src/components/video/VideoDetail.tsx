@@ -7,6 +7,7 @@ import { useReadability } from "@/hooks/useReadability";
 import { useAISummary } from "@/hooks/useAISummary";
 import { useAITranslation } from "@/hooks/useAITranslation";
 import { EntryContentHeader } from "@/components/entry-content/EntryContentHeader";
+import { OriginalSiteView } from "@/components/entry-content/OriginalSiteView";
 import { useFeeds } from "@/hooks/useFeeds";
 import { useUISettingKey } from "@/hooks/useUISettings";
 import { useAuthedImageUrl } from "@/lib/use-authed-image";
@@ -19,7 +20,7 @@ import {
   resolveIframeSrc,
   type BilibiliPlayerMode,
 } from "@/components/ui/article-iframe";
-import { ClockIcon, GlobeIcon, UserIcon, VideoIcon } from "@/components/ui/icons";
+import { ClockIcon, UserIcon, VideoIcon } from "@/components/ui/icons";
 import { Play } from "lucide-react";
 import { BiliNativePlayer } from "@/components/video/BiliNativePlayer";
 import { PluginPanel } from "@/plugins/PluginPanel";
@@ -117,7 +118,12 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
   // external=官方外链（默认，有清晰度菜单）；mobile=移动播放页（白屏/拒嵌回落）；
   // native=应用内原生播放（后端用已保存 Cookie 换直链，才能真正用上登录态）。
   const [biliPlayer, setBiliPlayer] = useState<BilibiliPlayerMode | "native">("external");
+  // 顶栏「原站」按钮：在当前详情里直接加载原网页（与正文栏同一套逻辑），不是跳新标签。
+  const [showOriginalSite, setShowOriginalSite] = useState(false);
   const frameLoadedRef = useRef(false);
+  useEffect(() => {
+    setShowOriginalSite(false);
+  }, [entryId]);
   const iframeSrc = entry?.url
     ? resolveIframeSrc(entry.url, extraHosts, {
         bilibiliPlayer: biliPlayer === "mobile" ? "mobile" : "external",
@@ -155,12 +161,6 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
     return text.length > 800 ? `${text.slice(0, 800).trimEnd()}…` : text;
   }, [combinedTranslatedContent, baseContent, entry?.content]);
 
-  const openOriginal = () => {
-    if (entry?.url) {
-      window.open(entry.url, "_blank", "noopener,noreferrer");
-    }
-  };
-
   return (
     <div className="flex h-full flex-col bg-background">
       {entry ? (
@@ -185,8 +185,8 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
         translationDisabled={translationDisabled}
         onToggleTranslation={handleToggleTranslation}
         translationError={translationError}
-        isOriginalSiteActive={false}
-        onToggleOriginalSite={openOriginal}
+        isOriginalSiteActive={showOriginalSite}
+        onToggleOriginalSite={() => setShowOriginalSite((value) => !value)}
         isMobile={isMobile}
         onBack={onBack}
         sticky
@@ -205,6 +205,8 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
             <VideoIcon className="size-10" />
             <span>{t("video.select_video")}</span>
           </div>
+        ) : showOriginalSite && entry.url ? (
+          <OriginalSiteView url={entry.url} reserveHeaderSpace={false} />
         ) : (
           <div className="mx-auto w-full max-w-3xl px-4 py-4 sm:px-6">
             {isDirect && directSrc ? (
@@ -294,10 +296,6 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
             )}
 
             <div className="mt-4 flex flex-wrap gap-2">
-              <Button variant="outline" size="sm" onPress={openOriginal}>
-                <GlobeIcon className="size-4" />
-                {t("video.view_on_original")}
-              </Button>
               {isBilibili && !isDirect && biliPlayer !== "native" ? (
                 <Button
                   variant="ghost"
