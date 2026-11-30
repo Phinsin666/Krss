@@ -43,6 +43,8 @@
 
   // 分页状态：pn 当前页、total 总条数、loaded 已渲染条数；loading 防重复请求。
   var state = { aid: "", pn: 0, total: 0, loaded: 0, loading: false, end: false, next: 0, offset: "", cookie: "", userCookie: "", url: "" };
+  /** 设置折叠框里的 textarea；加载已存 Cookie 后要回填它（state 有值 ≠ 界面有值） */
+  var cookieInput = null;
   var observer = null;
 
   function setState(s) {
@@ -65,6 +67,7 @@
     input.rows = 2;
     input.placeholder = "SESSDATA=...; bili_jct=...";
     input.value = state.userCookie || "";
+    cookieInput = input;
     var actions = make("div", "kc-settings-actions");
     var save = make("button", "kc-settings-save", "保存并刷新");
     save.type = "button";
@@ -82,12 +85,12 @@
 
     function persist(value, label) {
       var v = normalizeCookie(value);
-      if (!krss || !krss.data) {
+      if (!krss || !krss.settings) {
         feedback.textContent = "当前环境不支持保存";
         return;
       }
-      krss.data
-        .set("config", "bili_cookie", v)
+      krss.settings
+        .set("bili_cookie", v)
         .then(function () {
           state.userCookie = v;
           input.value = v;
@@ -422,11 +425,12 @@
   }
 
   function loadSavedCookie() {
-    if (!krss || !krss.data) return Promise.resolve();
-    return krss.data
-      .get("config", "bili_cookie")
-      .then(function (r) {
-        state.userCookie = normalizeCookie(r && r.value);
+    if (!krss || !krss.settings) return Promise.resolve();
+    return krss.settings
+      .get()
+      .then(function (values) {
+        state.userCookie = normalizeCookie(values && values.bili_cookie);
+        if (cookieInput) cookieInput.value = state.userCookie;
       })
       .catch(function () {});
   }

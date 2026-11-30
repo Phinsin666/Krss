@@ -10,6 +10,7 @@
  * 协议（与宿主 bridge v1 一一对应）：
  *   插件 → 宿主  plugin:ready
  *               plugin:data.get|set|list|remove   {id, collection, key?, value?, prefix?}
+ *               plugin:settings.get|set           {id, key?, value?}（读写自己的插件设置）
  *               plugin:entries.get                {id, entryId}
  *               plugin:ui.toast                   {message}
  *               plugin:ui.confirm                 {id, title, body}
@@ -19,6 +20,7 @@
  *               host:data.result                  {id, value?, error?}
  *               host:entries.result               {id, entry?, error?}
  *               host:confirm.result               {id, confirmed, error?}
+ *               host:settings.result              {id, values?, error?}
  *               host:net.result                   {id, status?, headers?, body?, error?}
  *               host:export.result                {id, error?}
  *               host:event                        {…}（selection 等主动事件，v1 尚未发出）
@@ -100,6 +102,11 @@
       waiter.resolve(payload.entry);
       return;
     }
+    if (type === "host:settings.result") {
+      // 设置回执：{values: {key: value}}
+      waiter.resolve(payload.values || {});
+      return;
+    }
     if (type === "host:net.result") {
       // 代抓回执：{status, headers, body}（错误已在上面按 payload.error reject 掉）。
       waiter.resolve({
@@ -148,6 +155,10 @@
     return request("plugin:data." + action, payload);
   }
 
+  function settingsRequest(action, payload) {
+    return request("plugin:settings." + action, payload);
+  }
+
   function requireText(name, value) {
     var text = value === undefined || value === null ? "" : String(value);
     if (!text) throw new Error(name + " 不能为空");
@@ -181,6 +192,19 @@
     /** 收宿主主动事件（selection 等）；v1 宿主还没发，先留接口 */
     onEvent: function (fn) {
       if (typeof fn === "function") eventHandlers.push(fn);
+    },
+
+    /** 插件设置：与「设置 → 插件」里那张卡片共用同一份值（键 plugin.<id>.<key>） */
+    settings: {
+      get: function () {
+        return settingsRequest("get", {});
+      },
+      set: function (key, value) {
+        return settingsRequest("set", {
+          key: requireText("key", key),
+          value: typeof value === "string" ? value : JSON.stringify(value)
+        });
+      }
     },
 
     data: {

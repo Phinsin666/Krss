@@ -47,7 +47,7 @@ func (Plugin) Meta() plugin.Meta {
 		Builtin:     true,
 		Transport:   plugin.TransportBuiltin,
 		// DefaultEnabled 留 nil = 默认启用。
-		Permissions: []string{plugin.PermissionNetwork, plugin.PermissionUICustom, plugin.PermissionData},
+		Permissions: []string{plugin.PermissionNetwork, plugin.PermissionUICustom, plugin.PermissionSettings},
 	}
 }
 

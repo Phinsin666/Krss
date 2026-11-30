@@ -31,6 +31,10 @@ type UIAssets interface {
 // PermissionUICustom 声明「我有自定义界面」；没有它不许访问 /ui/。
 const PermissionUICustom = "ui:custom"
 
+// PermissionSettings 声明「我要读写自己的插件设置」（plugin:settings.get/set）。
+// 插件页面里改的设置与 设置→插件 里那张卡片是同一份值（键 plugin.<id>.<key>）。
+const PermissionSettings = "settings"
+
 // PermissionData 声明「我要用插件专属 KV 存储」（plugin:data.get/set/list/remove）。
 // 评论插件用它保存用户自己粘贴的第三方 Cookie（如 B 站 SESSDATA）。
 const PermissionData = "data"

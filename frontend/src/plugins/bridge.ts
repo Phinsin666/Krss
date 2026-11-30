@@ -12,8 +12,9 @@
  *   host→plugin  host:confirm.result  {id, confirmed}
  *   host→plugin  host:net.result      {id, status?, headers?, body?, error?}
  *   host→plugin  host:export.result   {id, error}（v1 不做导出）
- *   plugin→host  plugin:ready | plugin:data.get|set|list|remove | plugin:entries.get
- *                | plugin:ui.toast | plugin:ui.confirm | plugin:navigate | plugin:net.get | plugin:export
+ *   plugin→host  plugin:ready | plugin:data.get|set|list|remove | plugin:settings.get|set
+ *                | plugin:entries.get | plugin:ui.toast | plugin:ui.confirm | plugin:navigate
+ *                | plugin:net.get | plugin:export
  *
  * 三条硬规矩：
  *   1. **只认自己那个 iframe**：`event.source === frameWindow`，否则整条丢掉（连回执都不发 ——
@@ -30,8 +31,10 @@ import {
   deletePluginData,
   fetchPluginData,
   fetchPluginNet,
+  fetchPluginSettings,
   listPluginData,
   putPluginData,
+  savePluginSettings,
 } from "./api";
 
 /** 协议版本：宿主与插件对齐用，插件可以据此提示「你的 SDK 太旧」 */
@@ -476,6 +479,43 @@ export function createPluginBridge(options: PluginBridgeOptions): PluginBridge {
     else if (entryId) navigate({ entryId });
   }
 
+  /**
+   * 插件读写自己的设置（plugin:settings.get/set）。
+   *
+   * 只能动**自己的**键：pluginId 是桥闭包里宿主给定的，插件传不进来；
+   * 没有 `settings` 权限一律回 error，不去打接口。设置值全部是字符串。
+   */
+  async function handleSettings(
+    action: "get" | "set",
+    payload: Record<string, unknown>,
+    id: string,
+  ): Promise<void> {
+    if (!can("settings")) {
+      post("host:settings.result", {
+        id,
+        error: "permission denied: settings",
+      });
+      return;
+    }
+    try {
+      const outcome = await withTimeout(
+        action === "get"
+          ? fetchPluginSettings(pluginId)
+          : savePluginSettings(pluginId, {
+              [str(payload.key)]: str(payload.value),
+            }),
+        timeoutMs,
+      );
+      if (!outcome.ok) {
+        post("host:settings.result", { id, error: outcome.error });
+        return;
+      }
+      post("host:settings.result", { id, values: outcome.value });
+    } catch (error) {
+      post("host:settings.result", { id, error: errorMessage(error) });
+    }
+  }
+
   function handleMessage(event: MessageEvent): void {
     const frame = frameWindow();
     // ① 只认自己那个 iframe：别的窗口（含宿主自己的 top）发来的 plugin:* 是想冒充插件
@@ -505,6 +545,12 @@ export function createPluginBridge(options: PluginBridgeOptions): PluginBridge {
         return;
       case "plugin:data.remove":
         void handleData("remove", payload, id);
+        return;
+      case "plugin:settings.get":
+        void handleSettings("get", payload, id);
+        return;
+      case "plugin:settings.set":
+        void handleSettings("set", payload, id);
         return;
       case "plugin:entries.get":
         void handleEntriesGet(payload, id);

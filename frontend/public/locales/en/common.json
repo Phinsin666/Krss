@@ -1336,7 +1336,14 @@
     },
     "plugin_view_badge": "Plugin view",
     "plugin_view_exit": "Exit plugin view",
-    "plugin_view_empty": "No entries in this view"
+    "plugin_view_empty": "No entries in this view",
+    "bili_comments": {
+      "label": "Bilibili cookie (optional, for more comments)",
+      "description": "Paste your Bilibili cookie from the browser (must include SESSDATA). It is stored only in local settings and sent only with comment requests to bilibili.com. Bilibili login in RSSHub does not affect comments.",
+      "saved": "Saved",
+      "save_failed": "Failed to save",
+      "dirty_label": "Bilibili cookie"
+    }
   },
   "automation": {
     "title": "Automation",
