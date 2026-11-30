@@ -265,6 +265,9 @@ definitions:
     properties:
       folderId:
         type: string
+      isR18:
+        description: IsR18 可选：订阅级 R18 内容标记（迁移 42），缺省 false。
+        type: boolean
       mcpConfig:
         $ref: '#/definitions/internal_handler.mcpFeedConfigReq'
       sourceType:
@@ -504,6 +507,9 @@ definitions:
         type: string
       id:
         type: string
+      isR18:
+        description: IsR18 订阅级 R18 内容标记（迁移 42）。
+        type: boolean
       lastModified:
         type: string
       mcpConfig:
@@ -1455,6 +1461,9 @@ definitions:
       autoSummary:
         type: boolean
       autoTranslate:
+        type: boolean
+      isR18:
+        description: IsR18：订阅级 R18 内容标记（迁移 42），nil = 保持原值不变。
         type: boolean
       readerMode:
         description: ReaderMode：正文打开方式，nil = 跟随全局；true = 阅读模式，false = 原文

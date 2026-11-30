@@ -39,7 +39,7 @@ func TestFeedHandler_Create_Success(t *testing.T) {
 	}
 
 	mockService.EXPECT().
-		Add(gomock.Any(), "https://example.com/feed.xml", gomock.Any(), "", "article").
+		Add(gomock.Any(), "https://example.com/feed.xml", gomock.Any(), "", "article", false).
 		Return(expectedFeed, nil)
 
 	err := h.Create(c)
@@ -71,7 +71,7 @@ func TestFeedHandler_Create_Conflict(t *testing.T) {
 	}
 
 	mockService.EXPECT().
-		Add(gomock.Any(), "https://example.com/feed.xml", gomock.Any(), "", "article").
+		Add(gomock.Any(), "https://example.com/feed.xml", gomock.Any(), "", "article", false).
 		Return(model.Feed{}, conflictErr)
 
 	err := h.Create(c)
@@ -94,7 +94,7 @@ func TestFeedHandler_Create_InvalidRequest(t *testing.T) {
 
 	// Empty URL will be passed to service, which should return an error
 	mockService.EXPECT().
-		Add(gomock.Any(), "", gomock.Any(), "", "article").
+		Add(gomock.Any(), "", gomock.Any(), "", "article", false).
 		Return(model.Feed{}, service.ErrInvalid)
 
 	err := h.Create(c)

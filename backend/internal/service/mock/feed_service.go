@@ -43,18 +43,18 @@ func (m *MockFeedService) EXPECT() *MockFeedServiceMockRecorder {
 }
 
 // Add mocks base method.
-func (m *MockFeedService) Add(ctx context.Context, feedURL string, folderID *int64, titleOverride, feedType string) (model.Feed, error) {
+func (m *MockFeedService) Add(ctx context.Context, feedURL string, folderID *int64, titleOverride, feedType string, isR18 bool) (model.Feed, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Add", ctx, feedURL, folderID, titleOverride, feedType)
+	ret := m.ctrl.Call(m, "Add", ctx, feedURL, folderID, titleOverride, feedType, isR18)
 	ret0, _ := ret[0].(model.Feed)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // Add indicates an expected call of Add.
-func (mr *MockFeedServiceMockRecorder) Add(ctx, feedURL, folderID, titleOverride, feedType any) *gomock.Call {
+func (mr *MockFeedServiceMockRecorder) Add(ctx, feedURL, folderID, titleOverride, feedType, isR18 any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Add", reflect.TypeOf((*MockFeedService)(nil).Add), ctx, feedURL, folderID, titleOverride, feedType)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Add", reflect.TypeOf((*MockFeedService)(nil).Add), ctx, feedURL, folderID, titleOverride, feedType, isR18)
 }
 
 // AddMCP mocks base method.
@@ -207,18 +207,18 @@ func (mr *MockFeedServiceMockRecorder) Update(ctx, id, title, folderID, summaryP
 }
 
 // UpdateAIOverrides mocks base method.
-func (m *MockFeedService) UpdateAIOverrides(ctx context.Context, id int64, autoTranslate, autoSummary, readerMode *bool) (model.Feed, error) {
+func (m *MockFeedService) UpdateAIOverrides(ctx context.Context, id int64, autoTranslate, autoSummary, readerMode, isR18 *bool) (model.Feed, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "UpdateAIOverrides", ctx, id, autoTranslate, autoSummary, readerMode)
+	ret := m.ctrl.Call(m, "UpdateAIOverrides", ctx, id, autoTranslate, autoSummary, readerMode, isR18)
 	ret0, _ := ret[0].(model.Feed)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // UpdateAIOverrides indicates an expected call of UpdateAIOverrides.
-func (mr *MockFeedServiceMockRecorder) UpdateAIOverrides(ctx, id, autoTranslate, autoSummary, readerMode any) *gomock.Call {
+func (mr *MockFeedServiceMockRecorder) UpdateAIOverrides(ctx, id, autoTranslate, autoSummary, readerMode, isR18 any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateAIOverrides", reflect.TypeOf((*MockFeedService)(nil).UpdateAIOverrides), ctx, id, autoTranslate, autoSummary, readerMode)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateAIOverrides", reflect.TypeOf((*MockFeedService)(nil).UpdateAIOverrides), ctx, id, autoTranslate, autoSummary, readerMode, isR18)
 }
 
 // UpdateMCPConfig mocks base method.

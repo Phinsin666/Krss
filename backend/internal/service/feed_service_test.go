@@ -102,7 +102,7 @@ func TestFeedService_Add_Success(t *testing.T) {
 
 	clientFactory := network.NewClientFactoryForTest(client)
 	svc := service.NewFeedService(mockFeeds, mockFolders, mockEntries, nil, nil, clientFactory, nil, nil)
-	feed, err := svc.Add(context.Background(), feedURL, &folderID, "", "article")
+	feed, err := svc.Add(context.Background(), feedURL, &folderID, "", "article", false)
 	require.NoError(t, err)
 	require.Equal(t, int64(123), feed.ID)
 	require.Equal(t, "Test Feed", createdFeed.Title)
@@ -115,7 +115,7 @@ func TestFeedService_Add_InvalidURL(t *testing.T) {
 	defer ctrl.Finish()
 
 	svc := service.NewFeedService(mock.NewMockFeedRepository(ctrl), mock.NewMockFolderRepository(ctrl), mock.NewMockEntryRepository(ctrl), nil, nil, nil, nil, nil)
-	_, err := svc.Add(context.Background(), "invalid-url", nil, "", "article")
+	_, err := svc.Add(context.Background(), "invalid-url", nil, "", "article", false)
 	require.ErrorIs(t, err, service.ErrInvalid)
 }
 
@@ -134,7 +134,7 @@ func TestFeedService_Add_FolderNotFound(t *testing.T) {
 	mockFolders.EXPECT().GetByID(gomock.Any(), folderID).Return(model.Folder{}, sql.ErrNoRows)
 
 	svc := service.NewFeedService(mockFeeds, mockFolders, mockEntries, nil, nil, nil, nil, nil)
-	_, err := svc.Add(context.Background(), feedURL, &folderID, "", "article")
+	_, err := svc.Add(context.Background(), feedURL, &folderID, "", "article", false)
 	require.ErrorIs(t, err, service.ErrNotFound)
 }
 
@@ -152,7 +152,7 @@ func TestFeedService_Add_FindByURLError(t *testing.T) {
 	mockFeeds.EXPECT().FindByURL(gomock.Any(), feedURL).Return(nil, dbErr)
 
 	svc := service.NewFeedService(mockFeeds, mockFolders, mockEntries, nil, nil, nil, nil, nil)
-	_, err := svc.Add(context.Background(), feedURL, nil, "", "article")
+	_, err := svc.Add(context.Background(), feedURL, nil, "", "article", false)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "check feed url")
 }
@@ -169,7 +169,7 @@ func TestFeedService_Add_Conflict(t *testing.T) {
 	mockFeeds.EXPECT().FindByURL(gomock.Any(), "https://example.com").Return(existing, nil)
 
 	svc := service.NewFeedService(mockFeeds, mockFolders, mockEntries, nil, nil, nil, nil, nil)
-	_, err := svc.Add(context.Background(), "https://example.com", nil, "", "article")
+	_, err := svc.Add(context.Background(), "https://example.com", nil, "", "article", false)
 	var conflict *service.FeedConflictError
 	require.ErrorAs(t, err, &conflict)
 	require.Equal(t, int64(1), conflict.ExistingFeed.ID)
@@ -208,7 +208,7 @@ func TestFeedService_Add_FetchErrorCreatesFeed(t *testing.T) {
 
 	clientFactory := network.NewClientFactoryForTest(client)
 	svc := service.NewFeedService(mockFeeds, mockFolders, mockEntries, nil, nil, clientFactory, nil, nil)
-	_, err := svc.Add(context.Background(), feedURL, nil, "Custom", "article")
+	_, err := svc.Add(context.Background(), feedURL, nil, "Custom", "article", false)
 	require.NoError(t, err)
 }
 
@@ -245,7 +245,7 @@ func TestFeedService_Add_EntryCreateErrorIgnored(t *testing.T) {
 
 	clientFactory := network.NewClientFactoryForTest(client)
 	svc := service.NewFeedService(mockFeeds, mockFolders, mockEntries, nil, nil, clientFactory, nil, nil)
-	feed, err := svc.Add(context.Background(), feedURL, nil, "", "article")
+	feed, err := svc.Add(context.Background(), feedURL, nil, "", "article", false)
 	require.NoError(t, err)
 	require.Equal(t, int64(123), feed.ID)
 }
@@ -286,7 +286,7 @@ func TestFeedService_Add_EnqueuesIconFetch(t *testing.T) {
 
 	clientFactory := network.NewClientFactoryForTest(client)
 	svc := service.NewFeedService(mockFeeds, mockFolders, mockEntries, mockIcons, nil, clientFactory, nil, nil)
-	feed, err := svc.Add(context.Background(), feedURL, nil, "", "article")
+	feed, err := svc.Add(context.Background(), feedURL, nil, "", "article", false)
 	require.NoError(t, err)
 	// 图标走异步队列：Add 不再同步回填 icon_path，新建订阅短暂显示默认图标。
 	require.Nil(t, feed.IconPath)
@@ -826,7 +826,7 @@ func TestFeedService_Add_FolderGetByIDError(t *testing.T) {
 	mockFolders.EXPECT().GetByID(gomock.Any(), folderID).Return(model.Folder{}, dbErr)
 
 	svc := service.NewFeedService(mockFeeds, mockFolders, nil, nil, nil, nil, nil, nil)
-	_, err := svc.Add(context.Background(), feedURL, &folderID, "", "article")
+	_, err := svc.Add(context.Background(), feedURL, &folderID, "", "article", false)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "check folder")
 }
@@ -856,7 +856,7 @@ func TestFeedService_Add_CreateError(t *testing.T) {
 
 	clientFactory := network.NewClientFactoryForTest(client)
 	svc := service.NewFeedService(mockFeeds, mockFolders, mockEntries, nil, nil, clientFactory, nil, nil)
-	_, err := svc.Add(context.Background(), feedURL, nil, "", "article")
+	_, err := svc.Add(context.Background(), feedURL, nil, "", "article", false)
 	require.Error(t, err)
 }
 
@@ -892,7 +892,7 @@ func TestFeedService_Add_TitleOverride(t *testing.T) {
 
 	clientFactory := network.NewClientFactoryForTest(client)
 	svc := service.NewFeedService(mockFeeds, mockFolders, mockEntries, nil, nil, clientFactory, nil, nil)
-	feed, err := svc.Add(context.Background(), feedURL, nil, "Custom Title", "article")
+	feed, err := svc.Add(context.Background(), feedURL, nil, "Custom Title", "article", false)
 	require.NoError(t, err)
 	require.Equal(t, int64(123), feed.ID)
 }
@@ -1233,7 +1233,7 @@ func TestFeedService_Add_EnqueuesIconFetchOnFailure(t *testing.T) {
 
 	clientFactory := network.NewClientFactoryForTest(client)
 	svc := service.NewFeedService(mockFeeds, nil, mockEntries, mockIcons, nil, clientFactory, nil, nil)
-	feed, err := svc.Add(context.Background(), feedURL, nil, "", "article")
+	feed, err := svc.Add(context.Background(), feedURL, nil, "", "article", false)
 	require.NoError(t, err)
 	require.Nil(t, feed.IconPath)
 }
@@ -1269,7 +1269,7 @@ func TestFeedService_Add_TypeMismatch(t *testing.T) {
 
 	clientFactory := network.NewClientFactoryForTest(client)
 	svc := service.NewFeedService(mockFeeds, mockFolders, mockEntries, nil, nil, clientFactory, nil, nil)
-	_, err := svc.Add(context.Background(), feedURL, &folderID, "", "article")
+	_, err := svc.Add(context.Background(), feedURL, &folderID, "", "article", false)
 	require.ErrorIs(t, err, service.ErrInvalid)
 }
 
@@ -1489,7 +1489,7 @@ func TestFeedService_Add_SameTypeSucceeds(t *testing.T) {
 
 	clientFactory := network.NewClientFactoryForTest(client)
 	svc := service.NewFeedService(mockFeeds, mockFolders, mockEntries, nil, nil, clientFactory, nil, nil)
-	feed, err := svc.Add(context.Background(), feedURL, &folderID, "", "picture")
+	feed, err := svc.Add(context.Background(), feedURL, &folderID, "", "picture", false)
 	require.NoError(t, err)
 	require.Equal(t, int64(123), feed.ID)
 	require.Equal(t, "picture", createdFeed.Type)
@@ -1574,7 +1574,7 @@ func TestFeedService_Add_FetchFailureUsesReadableTitle(t *testing.T) {
 
 	clientFactory := network.NewClientFactoryForTest(client)
 	svc := service.NewFeedService(mockFeeds, nil, nil, nil, nil, clientFactory, nil, nil)
-	_, err := svc.Add(context.Background(), feedURL, nil, "", "notification")
+	_, err := svc.Add(context.Background(), feedURL, nil, "", "notification", false)
 	require.NoError(t, err)
 
 	require.Equal(t, "t.me/ShadowrocketNews", created.Title)

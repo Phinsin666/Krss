@@ -5393,6 +5393,10 @@ const docTemplate = `{
                 "folderId": {
                     "type": "string"
                 },
+                "isR18": {
+                    "description": "IsR18 可选：订阅级 R18 内容标记（迁移 42），缺省 false。",
+                    "type": "boolean"
+                },
                 "mcpConfig": {
                     "$ref": "#/definitions/internal_handler.mcpFeedConfigReq"
                 },
@@ -5756,6 +5760,10 @@ const docTemplate = `{
                 },
                 "id": {
                     "type": "string"
+                },
+                "isR18": {
+                    "description": "IsR18 订阅级 R18 内容标记（迁移 42）。",
+                    "type": "boolean"
                 },
                 "lastModified": {
                     "type": "string"
@@ -7188,6 +7196,10 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "autoTranslate": {
+                    "type": "boolean"
+                },
+                "isR18": {
+                    "description": "IsR18：订阅级 R18 内容标记（迁移 42），nil = 保持原值不变。",
                     "type": "boolean"
                 },
                 "readerMode": {

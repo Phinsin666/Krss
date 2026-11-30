@@ -30,7 +30,7 @@ const feedTimeout = 30 * time.Second
 const maxFeedSummaryPromptReminderLength = 2000
 
 type FeedService interface {
-	Add(ctx context.Context, feedURL string, folderID *int64, titleOverride string, feedType string) (model.Feed, error)
+	Add(ctx context.Context, feedURL string, folderID *int64, titleOverride string, feedType string, isR18 bool) (model.Feed, error)
 	// AddMCP 新建一条 MCP 订阅（16 批）：落一条普通 feed 行（source_type='mcp'），
 	// 并**立刻拉一次首批条目** —— 这是本项目两条入库路径里的第二条，不能被绕过。
 	AddMCP(ctx context.Context, input MCPFeedAddInput) (model.Feed, error)
@@ -53,8 +53,9 @@ type FeedService interface {
 	MergePreview(ctx context.Context, sourceID int64, targetURL string) (FeedMergePreview, error)
 	// MergeInto 把 source 订阅并入 target（条目改归属、去重、补分类，然后删掉 source）
 	MergeInto(ctx context.Context, sourceID, targetID int64) (FeedMergeResult, error)
-	// UpdateAIOverrides 单独设置某个订阅的自动翻译/自动摘要（nil = 跟随全局）
-	UpdateAIOverrides(ctx context.Context, id int64, autoTranslate, autoSummary, readerMode *bool) (model.Feed, error)
+	// UpdateAIOverrides 单独设置某个订阅的自动翻译/自动摘要/正文打开方式（nil = 跟随全局）；
+	// isR18 为 nil 时保持原值不变（迁移 42）。
+	UpdateAIOverrides(ctx context.Context, id int64, autoTranslate, autoSummary, readerMode, isR18 *bool) (model.Feed, error)
 	// UpdateProxyOverride 单独设置某个订阅的代理覆盖（迁移 26）：跟随上级 / 走代理 / 直连
 	UpdateProxyOverride(ctx context.Context, id int64, update ProxyOverrideUpdate) (model.Feed, error)
 	// UpdateMCPConfig 改 MCP 订阅的取数配置（16-14 编辑模式）：连接/工具-资源/参数/映射/分页/标题/文件夹。
@@ -118,7 +119,7 @@ func NewFeedService(feeds repository.FeedRepository, folders repository.FolderRe
 	return svc
 }
 
-func (s *feedService) Add(ctx context.Context, feedURL string, folderID *int64, titleOverride string, feedType string) (model.Feed, error) {
+func (s *feedService) Add(ctx context.Context, feedURL string, folderID *int64, titleOverride string, feedType string, isR18 bool) (model.Feed, error) {
 	trimmedURL := strings.TrimSpace(feedURL)
 	if !isValidURL(trimmedURL) {
 		return model.Feed{}, ErrInvalid
@@ -158,6 +159,7 @@ func (s *feedService) Add(ctx context.Context, feedURL string, folderID *int64, 
 			URL:          trimmedURL,
 			Type:         feedType,
 			ErrorMessage: &errMsg,
+			IsR18:        isR18,
 		}
 		return s.feeds.Create(ctx, feed)
 	}
@@ -180,6 +182,7 @@ func (s *feedService) Add(ctx context.Context, feedURL string, folderID *int64, 
 		Type:         feedType,
 		ETag:         optionalString(fetched.etag),
 		LastModified: optionalString(fetched.lastModified),
+		IsR18:        isR18,
 	}
 
 	created, err := s.feeds.Create(ctx, feed)
@@ -711,9 +714,9 @@ func (s *feedService) UpdateMCPConfig(ctx context.Context, id int64, input MCPFe
 	return updated, nil
 }
 
-// UpdateAIOverrides 覆盖单个订阅的自动翻译/自动摘要/正文打开方式；
-// 传 nil 表示恢复「跟随全局」。readerMode: true=阅读模式，false=原文。
-func (s *feedService) UpdateAIOverrides(ctx context.Context, id int64, autoTranslate, autoSummary, readerMode *bool) (model.Feed, error) {
+// UpdateAIOverrides 覆盖单个订阅的自动翻译/自动摘要/正文打开方式/R18 标记；
+// 传 nil 表示恢复「跟随全局」（isR18 为 nil 时保持原值不变）。readerMode: true=阅读模式，false=原文。
+func (s *feedService) UpdateAIOverrides(ctx context.Context, id int64, autoTranslate, autoSummary, readerMode, isR18 *bool) (model.Feed, error) {
 	feed, err := s.feeds.GetByID(ctx, id)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -725,6 +728,9 @@ func (s *feedService) UpdateAIOverrides(ctx context.Context, id int64, autoTrans
 	feed.AutoTranslate = autoTranslate
 	feed.AutoSummary = autoSummary
 	feed.ReaderMode = readerMode
+	if isR18 != nil {
+		feed.IsR18 = *isR18
+	}
 
 	updated, err := s.feeds.Update(ctx, feed)
 	if err != nil {

@@ -32,6 +32,8 @@ type createFeedRequest struct {
 	// 16 批：sourceType=mcp 时走 MCP 建源（url 可空，改由 mcpConfig 描述怎么取数）。
 	SourceType string            `json:"sourceType"`
 	MCPConfig  *mcpFeedConfigReq `json:"mcpConfig"`
+	// IsR18 可选：订阅级 R18 内容标记（迁移 42），缺省 false。
+	IsR18 *bool `json:"isR18"`
 }
 
 // mcpFeedConfigReq 建 MCP 订阅时带过来的配置（连接 + 工具/资源 + 参数 + 字段映射 + 分页）。
@@ -115,6 +117,8 @@ type updateFeedAIRequest struct {
 	AutoSummary   *bool `json:"autoSummary"`
 	// ReaderMode：正文打开方式，nil = 跟随全局；true = 阅读模式，false = 原文
 	ReaderMode *bool `json:"readerMode"`
+	// IsR18：订阅级 R18 内容标记（迁移 42），nil = 保持原值不变。
+	IsR18 *bool `json:"isR18"`
 }
 
 type deleteFeedsRequest struct {
@@ -147,6 +151,8 @@ type feedResponse struct {
 	// 16 批：rss（默认）/ mcp；MCPConfig 只有 mcp 源才有。
 	SourceType string          `json:"sourceType"`
 	MCPConfig  json.RawMessage `json:"mcpConfig,omitempty"`
+	// IsR18 订阅级 R18 内容标记（迁移 42）。
+	IsR18 bool `json:"isR18"`
 }
 
 // feedProxyResponse PATCH /feeds/:id/proxy 的回显：订阅本体 + 这一条**实际生效**的结果
@@ -288,10 +294,19 @@ func (h *FeedHandler) Create(c echo.Context) error {
 			return writeServiceError(c, err)
 		}
 		logger.Info("mcp feed created", "module", "handler", "action", "create", "resource", "feed", "result", "ok", "feed_id", created.ID, "mcp_server_id", serverID)
+		// MCP 建源落库后再按需补写 R18 标记（AddMCP 本身不接收 isR18）。
+		if req.IsR18 != nil && *req.IsR18 != created.IsR18 {
+			updated, err := h.service.UpdateAIOverrides(c.Request().Context(), created.ID, nil, nil, nil, req.IsR18)
+			if err != nil {
+				logger.Error("mcp feed r18 update failed", "module", "handler", "action", "create", "resource", "feed", "result", "failed", "feed_id", created.ID, "error", err)
+				return writeServiceError(c, err)
+			}
+			created = updated
+		}
 		return c.JSON(http.StatusCreated, toFeedResponse(created))
 	}
 
-	feed, err := h.service.Add(c.Request().Context(), req.URL, folderID, req.Title, feedType)
+	feed, err := h.service.Add(c.Request().Context(), req.URL, folderID, req.Title, feedType, req.IsR18 != nil && *req.IsR18)
 	if err != nil {
 		var conflictErr *service.FeedConflictError
 		if errors.As(err, &conflictErr) {
@@ -576,7 +591,7 @@ func (h *FeedHandler) UpdateAIOverrides(c echo.Context) error {
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, errorResponse{Error: "invalid request"})
 	}
-	feed, err := h.service.UpdateAIOverrides(c.Request().Context(), id, req.AutoTranslate, req.AutoSummary, req.ReaderMode)
+	feed, err := h.service.UpdateAIOverrides(c.Request().Context(), id, req.AutoTranslate, req.AutoSummary, req.ReaderMode, req.IsR18)
 	if err != nil {
 		logger.Error("feed ai overrides update failed", "module", "handler", "action", "update", "resource", "feed", "result", "failed", "feed_id", id, "error", err)
 		return writeServiceError(c, err)
@@ -900,6 +915,7 @@ func toFeedResponse(feed model.Feed) feedResponse {
 		ProxyConfig:           toProxyConfigResponse(feed.ProxyConfig),
 		SourceType:            feedSourceTypeOrRSS(feed),
 		MCPConfig:             rawJSONOrNil(feed.MCPConfig),
+		IsR18:                 feed.IsR18,
 	}
 }
 

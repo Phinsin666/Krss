@@ -744,6 +744,11 @@ func runMigrations(db *sql.DB) error {
 		return err
 	}
 
+	// Migration 42: R18 内容标记（订阅级）—— feeds.is_r18，0=普通 1=R18 内容。
+	if err := addColumnIfMissing(db, "feeds", "is_r18", `ALTER TABLE feeds ADD COLUMN is_r18 INTEGER NOT NULL DEFAULT 0`); err != nil {
+		return err
+	}
+
 	return nil
 }
 
