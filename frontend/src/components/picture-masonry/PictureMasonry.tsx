@@ -265,6 +265,18 @@ export function PictureMasonry({
   );
 
   /**
+   * hover 档的 R18 保护：这一档直接把条目标题与正文原图铺出来（PictureHoverList
+   * 不做模糊），所以 R18 订阅若混进来会原样清晰露出。与 PictureWall 同一套处理：
+   * 把 R18 条目整条剔除，记下被隐藏数量用于视图顶部提示。
+   */
+  const r18Protection = useUISettingKey("r18Protection");
+  const hoverItems = useMemo(
+    () => items.filter((it) => !(r18Protection && it.feed?.isR18)),
+    [items, r18Protection],
+  );
+  const hiddenHoverCount = items.length - hoverItems.length;
+
+  /**
    * 灯箱画廊：把「当前已加载的条目」按顺序交给灯箱，这样左右箭头能跨条目走
    * （用户 2026-09-17 要求：同条目内先切图，切到头跳到下一条目并给简洁提示）。
    */
@@ -506,8 +518,13 @@ export function PictureMasonry({
           />
         ) : isReady && isHover ? (
           <div className={cn("p-4", !usesDocumentScroll && "h-full overflow-auto")}>
+            {hiddenHoverCount > 0 && (
+              <div className="mb-3 flex items-center gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-300">
+                <span>{t("appearance_view.picture_hover_r18_hidden")}</span>
+              </div>
+            )}
             <PictureHoverList
-              items={items}
+              items={hoverItems}
               rowHeight={hoverRowHeight}
               imageSize={hoverImageSize}
             />
