@@ -113,6 +113,8 @@ export function scheduleSettingsFlush(key: SettingsGroupKey): void {
   if (applying) return;
 
   pending.add(key);
+  // 记住「这一组有未推上去的改动」（落盘），重载后据此只补推这几组，不误盖别的设备
+  addChangedGroup(key);
   // 只要本机出现了未落盘的改动，立刻打脏标记 —— 哪怕下一秒防抖窗口或 GET→PUT 往返
   // 被系统冻结（iOS 后台会冻结定时器）乃至进程被杀，下次启动 initSettingsSync 也会
   // 走「以本地为准补推」，而不是被服务端旧值把改动覆盖回去。
@@ -168,6 +170,8 @@ export async function pullSettingsFromServer(): Promise<void> {
   const remote = await getUISettings();
   applyRemote(remote);
   clearDirtyFlag();
+  clearChangedUiKeys();
+  clearChangedGroups();
   active = true;
 }
 
@@ -188,28 +192,49 @@ async function flushSettings(): Promise<void> {
   if (sending.size === 0) return;
   pending = new Set();
 
+  // 这次要推上去的 ui 键：用「快照」而不是「取走」—— 推成功才清，失败/被杀还得留着下次重试。
+  // 注意快照可能来自 localStorage（上次会话改的、进程被杀没推完），这正是 iPad 场景的兜底。
+  const sentUiKeys = sending.has("ui") ? snapshotChangedUiKeys() : [];
+
   try {
     // 写前先取：另一台设备的尺寸档、以及别的组的最新值都在这一份里
     const remote = await getUISettings();
-    // 28-9：只有这次真的要推 ui 组时才取走键表 —— 不然这一批没带 ui 的话，
-    // 取走（清空）就等于把「本机改过哪几个键」白扔了，下一次推 ui 时无从得知。
+    const remoteSharedEmpty =
+      !remote?.ui || Object.keys(remote.ui.shared ?? {}).length === 0;
     const payload = buildSettingsPayload(
       remote,
       collectLocalValues(),
       sending,
-      sending.has("ui") ? takeChangedUiKeys() : [],
+      sentUiKeys,
     );
     if (Object.keys(payload).length === 0) return;
     await putUISettings(payload);
-    // 只有这一批落盘后没有新的改动在排队，才算真正对齐、清掉脏标记；
-    // 否则留给下一轮 flush 去清（避免刚把新改动的脏标记误清掉）。
-    if (pending.size === 0) clearDirtyFlag();
+    // 推成功才清键表：服务端 shared 本来就空时这次整份都是本地基线，全清；
+    // 否则只清这次真正推上去的那几个键（不误伤排队中的新改动）。
+    if (remoteSharedEmpty) clearChangedUiKeys();
+    else if (sentUiKeys.length > 0) clearChangedUiKeys(sentUiKeys);
+    // 这几组这次推上去了，从「待推送组」里移除
+    removeChangedGroups(sending);
+    // 只有「没有新改动在排队」且「所有改动组都已推上去」才算真正对齐、清掉脏标记；
+    // 否则留给下一轮 flush 去清（避免刚把新改动的脏标记误清掉，或漏推别的组）。
+    if (pending.size === 0 && changedGroups.size === 0) clearDirtyFlag();
   } catch (error) {
     // 失败要让用户看见（不许静默）：把改动放回去、留脏标记，下次改动/下次登录再推
     for (const key of sending) pending.add(key);
     markDirtyFlag();
     notifySettingsSyncFailed(error);
   }
+}
+
+/**
+ * 启动补推时决定推哪几组：首次迁移（服务端一条都没存过）→ 四组全推（当基线）；
+ * 否则只推「本机改过还没推上去」的那几组（changedGroups 来自持久化）—— 避免把别的设备
+ * 刚改的主题/语言/侧栏按本地旧缓存覆盖。changedGroups 意外为空则退回全推（宁多推不丢）。
+ */
+function seedPendingForRecovery(seedAll: boolean): void {
+  const keys: SettingsGroupKey[] =
+    seedAll || changedGroups.size === 0 ? ALL_GROUP_KEYS : [...changedGroups];
+  for (const key of keys) pending.add(key);
 }
 
 /**
@@ -224,7 +249,7 @@ export async function initSettingsSync(): Promise<void> {
 
   if (active) {
     if (isDirtyFlag()) {
-      for (const key of ALL_GROUP_KEYS) pending.add(key);
+      seedPendingForRecovery(false);
       await flushSettings();
     }
     return;
@@ -235,13 +260,15 @@ export async function initSettingsSync(): Promise<void> {
 
     if (remote.empty || isDirtyFlag()) {
       active = true;
-      for (const key of ALL_GROUP_KEYS) pending.add(key);
+      seedPendingForRecovery(remote.empty);
       await flushSettings();
       return;
     }
 
     applyRemote(remote);
     clearDirtyFlag();
+    clearChangedUiKeys();
+    clearChangedGroups();
     active = true;
   } catch (error) {
     // 拉不到就维持「未启用」：本地照旧可用，改动进脏标记，下次再试
@@ -278,28 +305,161 @@ function collectLocalValues(): Partial<SettingsGroupValues> {
  * 记到键级之后，推送时只盖这几个键，其余以服务端为基线。
  * device 段不需要这么处理：那一档是本机独占的，别人不会改。
  */
-const changedUiKeys = new Set<string>();
+/**
+ * 本机改动过、但还没成功推给服务端的那几个 ui 键。
+ *
+ * **必须持久化到 localStorage**：脏标记（settingsDirty）跨进程/重载保留，但若键表只放内存，
+ * 重载后 initSettingsSync 走「以本地为准补推」时键表是空的，`mergeUiPackage` 在服务端 shared
+ * 非空时一个键都不盖 —— 结果是「改了的值没推上去、却把脏标记清了」，iPad 上「按视图改完切走
+ * 又变回旧值」正是这条路径。持久化后重载仍知道改过哪几个键，补推能命中，且不误盖别的设备的键。
+ */
+const LS_CHANGED_UI_KEYS = "krss-settings-changed-ui-keys";
 
-/** 记录一个被本机改动过的 UI 键（`setUISetting` 调用）。 */
+function readStoredChangedUiKeys(): Set<string> {
+  try {
+    if (typeof localStorage === "undefined") return new Set();
+    const raw = localStorage.getItem(LS_CHANGED_UI_KEYS);
+    if (!raw) return new Set();
+    const parsed: unknown = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return new Set(parsed.filter((k): k is string => typeof k === "string"));
+    }
+  } catch {
+    /* 存储不可用 / 内容坏掉：当作没记录 */
+  }
+  return new Set();
+}
+
+function persistChangedUiKeys(): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    if (changedUiKeys.size === 0) localStorage.removeItem(LS_CHANGED_UI_KEYS);
+    else localStorage.setItem(LS_CHANGED_UI_KEYS, JSON.stringify([...changedUiKeys]));
+  } catch {
+    /* 写不进去也没关系：内存里这份本次会话仍生效 */
+  }
+}
+
+let changedUiKeys = readStoredChangedUiKeys();
+
+/**
+ * 本机改动过、但还没成功推给服务端的那几组（ui / ui.theme / ui.lang / ui.sidebar_state）。
+ *
+ * 和 changedUiKeys 一样必须落盘：进程被杀/切走后重载，initSettingsSync 走「以本地为准补推」
+ * 时**只补推这几组**，而不是把四组全用本地旧缓存覆盖一遍 —— 否则 iPad 改个滑动设置顺手把
+ * 手机上刚改的主题/语言/侧栏一起按旧值盖回去（多设备互相覆盖）。
+ */
+const LS_CHANGED_GROUPS = "krss-settings-changed-groups";
+
+function readStoredChangedGroups(): Set<SettingsGroupKey> {
+  const out = new Set<SettingsGroupKey>();
+  try {
+    if (typeof localStorage === "undefined") return out;
+    const raw = localStorage.getItem(LS_CHANGED_GROUPS);
+    if (!raw) return out;
+    const parsed: unknown = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      for (const item of parsed) {
+        if (
+          typeof item === "string" &&
+          (ALL_GROUP_KEYS as readonly string[]).includes(item)
+        ) {
+          out.add(item as SettingsGroupKey);
+        }
+      }
+    }
+  } catch {
+    /* 存储不可用 / 内容坏掉：当作没记录 */
+  }
+  return out;
+}
+
+function persistChangedGroups(): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    if (changedGroups.size === 0) localStorage.removeItem(LS_CHANGED_GROUPS);
+    else localStorage.setItem(LS_CHANGED_GROUPS, JSON.stringify([...changedGroups]));
+  } catch {
+    /* 写不进去也没关系：内存里这份本次会话仍生效 */
+  }
+}
+
+let changedGroups = readStoredChangedGroups();
+
+function addChangedGroup(key: SettingsGroupKey): void {
+  if (changedGroups.has(key)) return;
+  changedGroups.add(key);
+  persistChangedGroups();
+}
+
+function removeChangedGroups(keys: Iterable<SettingsGroupKey>): void {
+  let changed = false;
+  for (const key of keys) {
+    if (changedGroups.delete(key)) changed = true;
+  }
+  if (changed) persistChangedGroups();
+}
+
+function clearChangedGroups(): void {
+  if (changedGroups.size === 0) return;
+  changedGroups.clear();
+  persistChangedGroups();
+}
+
+/** 仅供测试：当前还没推上去的组。 */
+export function snapshotChangedGroups(): SettingsGroupKey[] {
+  return [...changedGroups];
+}
+
+/** 记录一个被本机改动过的 UI 键（`setUISetting` 调用），并落盘（跨重载保留）。 */
 export function markUiSettingsChanged(key: string): void {
+  if (changedUiKeys.has(key)) return;
   changedUiKeys.add(key);
+  persistChangedUiKeys();
 }
 
 /** 整包替换（恢复默认等）时标记一批键都动过。 */
 export function markManyUiSettingsChanged(keys: Iterable<string>): void {
-  for (const key of keys) changedUiKeys.add(key);
+  let changed = false;
+  for (const key of keys) {
+    if (!changedUiKeys.has(key)) {
+      changedUiKeys.add(key);
+      changed = true;
+    }
+  }
+  if (changed) persistChangedUiKeys();
 }
 
-/** 取走并清空本次累积的键（推送时调用一次）。 */
+/** 当前累积的键（只读快照，不清空——成功后才清，失败要留给重试）。 */
+export function snapshotChangedUiKeys(): string[] {
+  return [...changedUiKeys];
+}
+
+/** 成功推送后清掉「已经推上去的那几个键」；不传则清空全部。 */
+export function clearChangedUiKeys(keys?: Iterable<string>): void {
+  if (keys === undefined) {
+    if (changedUiKeys.size === 0) return;
+    changedUiKeys.clear();
+    persistChangedUiKeys();
+    return;
+  }
+  let changed = false;
+  for (const key of keys) {
+    if (changedUiKeys.delete(key)) changed = true;
+  }
+  if (changed) persistChangedUiKeys();
+}
+
+/** 取走并清空本次累积的键（旧接口，保留给外部/测试；内部 flush 已改用快照+成功后清）。 */
 export function takeChangedUiKeys(): string[] {
   const keys = [...changedUiKeys];
-  changedUiKeys.clear();
+  clearChangedUiKeys();
   return keys;
 }
 
 /** 仅供测试：清掉累积状态。 */
 export function resetChangedUiKeys(): void {
-  changedUiKeys.clear();
+  clearChangedUiKeys();
 }
 
 /**
@@ -449,6 +609,10 @@ export function resetSettingsSyncForTests(): void {
   applying = false;
   pending = new Set();
   groups.clear();
+  // 模拟一次「重新加载」：内存态清空后，从 localStorage 重新读回「改过哪些 ui 键」，
+  // 与真实进程重启后模块重新初始化的行为保持一致（测试里 localStorage 不被清时即保留键表）。
+  changedUiKeys = readStoredChangedUiKeys();
+  changedGroups = readStoredChangedGroups();
   if (hideFlushInstalled) {
     window.removeEventListener("pagehide", onPageHide);
     document.removeEventListener("visibilitychange", onVisibilityChange);

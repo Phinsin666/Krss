@@ -22,6 +22,7 @@ import {
   flushSettingsNow,
   initSettingsSync,
   installSettingsFlushOnHide,
+  markUiSettingsChanged,
   mergeUiPackage,
   registerSettingsGroup,
   resetSettingsSyncForTests,
@@ -313,18 +314,25 @@ describe("initSettingsSync：首次迁移 vs 服务端为准", () => {
     expect(local.ui).toEqual(serverRemote().ui);
   });
 
-  it("本地有脏标记（离线时改的 / 上次推失败）→ 以本地为准补推一次", async () => {
-    // 先按服务端有值初始化一次（active=true），再模拟「未登录时的改动」留下的脏标记
+  it("本地有脏标记（离线时改的 / 上次推失败）→ 以本地为准补推一次（含 shared 子键）", async () => {
+    // 先按服务端有值初始化一次（active=true，local.ui 会被服务端值覆盖）
     mockedGetUISettings.mockResolvedValue(serverRemote());
     await initSettingsSync();
 
+    // 模拟「离线时改了一个 shared 子键」：本机把 cardPreviewLines 改回 3（服务端是 9）并记键
+    local.ui = {
+      shared: { cardPreviewLines: 3 },
+      device: { desktop: { feedColWidth: 256 }, mobile: { feedColWidth: 120 } },
+    };
+    markUiSettingsChanged("cardPreviewLines");
     localStorage.setItem(LS_KEYS.settingsDirty.key, "1");
     mockedPutUISettings.mockClear();
 
     await initSettingsSync();
 
     expect(mockedPutUISettings).toHaveBeenCalledTimes(1);
-    expect(sentPayload().ui).toEqual(local.ui);
+    // 关键：脏标记补推必须把本机改过的 shared 子键推上去，而不是拿服务端旧值原样回写
+    expect(sentPayload().ui?.shared?.cardPreviewLines).toBe(3);
     expect(readLocalValue(LS_KEYS.settingsDirty)).toBeNull();
   });
 
@@ -446,6 +454,65 @@ describe("改动即置脏 + 卸载兜底（iPad 切走丢失修复）", () => {
     // 脏标记在 → 走「以本地为准补推」，PUT 带上本地 lang=zh，且推完清脏
     expect(mockedPutUISettings).toHaveBeenCalledTimes(1);
     expect(sentPayload().lang).toBe("zh");
+    expect(readLocalValue(LS_KEYS.settingsDirty)).toBeNull();
+  });
+
+  it("shared 子键改动未落盘就「重启」→ 重载后仍能把本地 shared 值补推上去（B1 回归）", async () => {
+    await initSettingsSync(); // 首次 empty 推送，active=true
+    mockedGetUISettings.mockResolvedValue(serverRemote()); // 服务端 shared.cardPreviewLines=9
+    mockedPutUISettings.mockClear();
+
+    // 本机改一个 shared 子键（非设备级，正是 scrollReadByView 这一类）：
+    // 模拟 setUISetting 的两步——先记键、再排 flush
+    local.ui = {
+      shared: { cardPreviewLines: 5 },
+      device: { desktop: { feedColWidth: 256 }, mobile: { feedColWidth: 120 } },
+    };
+    markUiSettingsChanged("cardPreviewLines");
+    scheduleSettingsFlush("ui"); // 进防抖窗口，页面瞬间被杀，定时器不触发
+    expect(readLocalValue(LS_KEYS.settingsDirty)).toBe("1");
+
+    // 模拟重启：内存态清空（localStorage 保留脏标记 + 改过的键表 + 本地值仍在 local）
+    resetSettingsSyncForTests();
+    registerFakeGroups();
+    mockedGetUISettings.mockResolvedValue(serverRemote());
+    mockedPutUISettings.mockClear();
+
+    await initSettingsSync();
+
+    // 关键：必须把本机 shared.cardPreviewLines=5 推上去，而不是把服务端 9 原样回写（B1）
+    expect(mockedPutUISettings).toHaveBeenCalledTimes(1);
+    expect(sentPayload().ui?.shared?.cardPreviewLines).toBe(5);
+    expect(readLocalValue(LS_KEYS.settingsDirty)).toBeNull();
+  });
+
+  it("重载补推只推本机改过的组，不覆盖别的设备刚改的主题（S3）", async () => {
+    await initSettingsSync();
+    mockedGetUISettings.mockResolvedValue(serverRemote());
+    mockedPutUISettings.mockClear();
+
+    // 本机只改了 ui 组的一个 shared 键
+    local.ui = {
+      shared: { cardPreviewLines: 5 },
+      device: { desktop: { feedColWidth: 256 }, mobile: { feedColWidth: 120 } },
+    };
+    markUiSettingsChanged("cardPreviewLines");
+    // 本地主题缓存里是旧的 dark，而服务端此刻是 light（另一台设备改过）；本机没改主题、没记组
+    local.theme = { mode: "dark", lightTheme: "stone", darkTheme: "nord-dark" };
+    scheduleSettingsFlush("ui");
+    expect(readLocalValue(LS_KEYS.settingsDirty)).toBe("1");
+
+    resetSettingsSyncForTests();
+    registerFakeGroups();
+    mockedGetUISettings.mockResolvedValue(serverRemote());
+    mockedPutUISettings.mockClear();
+
+    await initSettingsSync();
+
+    expect(mockedPutUISettings).toHaveBeenCalledTimes(1);
+    const p = sentPayload();
+    expect(p.ui?.shared?.cardPreviewLines).toBe(5); // 改过的 ui 推上去
+    expect(p.theme).toBeUndefined(); // 没改过的主题不覆盖服务端
     expect(readLocalValue(LS_KEYS.settingsDirty)).toBeNull();
   });
 
