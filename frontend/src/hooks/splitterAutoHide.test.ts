@@ -87,6 +87,7 @@ describe("提示里点「文章也关闭」后的自动恢复（11-24）", () =>
       picture: false,
       notification: false,
       social: false,
+      video: false,
     });
   });
 
@@ -157,6 +158,7 @@ describe("提示里点「文章也关闭」后的自动恢复（11-24）", () =>
       picture: false,
       notification: false,
       social: false,
+      video: false,
     });
   });
 

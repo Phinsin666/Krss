@@ -10,9 +10,10 @@
  *   host→plugin  host:data.result     {id, value?, error?}
  *   host→plugin  host:entries.result  {id, entry?, error?}
  *   host→plugin  host:confirm.result  {id, confirmed}
+ *   host→plugin  host:net.result      {id, status?, headers?, body?, error?}
  *   host→plugin  host:export.result   {id, error}（v1 不做导出）
  *   plugin→host  plugin:ready | plugin:data.get|set|list|remove | plugin:entries.get
- *                | plugin:ui.toast | plugin:ui.confirm | plugin:navigate | plugin:export
+ *                | plugin:ui.toast | plugin:ui.confirm | plugin:navigate | plugin:net.get | plugin:export
  *
  * 三条硬规矩：
  *   1. **只认自己那个 iframe**：`event.source === frameWindow`，否则整条丢掉（连回执都不发 ——
@@ -28,6 +29,7 @@ import type { Entry } from "@/types/api";
 import {
   deletePluginData,
   fetchPluginData,
+  fetchPluginNet,
   listPluginData,
   putPluginData,
 } from "./api";
@@ -40,6 +42,12 @@ export const BRIDGE_VERSION = 1;
  * 就回 `{error:"timeout"}`：沙箱那边至少能收尾、能给用户一句失败，而不是永远转圈。
  */
 export const BRIDGE_TIMEOUT_MS = 10_000;
+
+/**
+ * 网络代抓的超时（比默认 10s 宽）。评论接口偶尔慢，且后端本身给 15s 整体超时，
+ * 两端口径对齐：宿主在 15s 内没拿到就回 `{error:"timeout"}`。
+ */
+export const BRIDGE_NET_TIMEOUT_MS = 15_000;
 
 /**
  * 抄给插件的主题变量。
@@ -197,6 +205,31 @@ function errorMessage(error: unknown): string {
 }
 
 /**
+ * 网络代抓的 url 必须是 http/https 绝对地址。
+ *
+ * 只在这里做「形状」校验；白名单 / SSRF / 超时 / 大小上限都在后端 net 端点。
+ * 沙箱不能借 net.get 揣任意 scheme（file:、javascript: 等）进来。
+ */
+function isHttpUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+/** 把插件传来的 headers 收成「只留字符串值」的 Record（非对象/非字符串一律丢）。 */
+function readHeaders(value: unknown): Record<string, string> | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const out: Record<string, string> = {};
+  for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof val === "string") out[key] = val;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/**
  * 建一个宿主侧 bridge。
  *
  * 纯函数 + 闭包，不碰 React 状态：SandboxFrame 只负责把 `contentWindow`、确认框、路由
@@ -333,6 +366,66 @@ export function createPluginBridge(options: PluginBridgeOptions): PluginBridge {
     }
   }
 
+  /**
+   * 网络代抓（规格 §2）：插件在沙箱里不能联网，请宿主代抓。
+   *
+   * 三道门：权限 `network`（没有就回 error，**不打后端、不发外网**）→ url 必须是 http/https
+   * 绝对地址 → 调后端 `POST /api/plugins/:id/net`（白名单 / SSRF / 超时 / 大小都在后端）。
+   * 回执统一走 `host:net.result`：成功 `{status, headers, body}`、失败 `{error}`。
+   */
+  async function handleNet(
+    payload: Record<string, unknown>,
+    id: string,
+  ): Promise<void> {
+    const reply = (body: {
+      status?: number;
+      headers?: Record<string, string>;
+      body?: string;
+      error?: string;
+    }) => post("host:net.result", { id, ...body });
+
+    if (!can("network")) {
+      reply({ error: "permission denied: network" });
+      return;
+    }
+    const url = str(payload.url);
+    if (!isHttpUrl(url)) {
+      reply({ error: "invalid url: only absolute http/https url is allowed" });
+      return;
+    }
+    const method = (str(payload.method).toUpperCase() || "GET") as string;
+    if (method !== "GET" && method !== "POST") {
+      reply({ error: "invalid method: only GET or POST is allowed" });
+      return;
+    }
+    const headers = readHeaders(payload.headers);
+    const body = str(payload.body);
+
+    try {
+      const outcome = await withTimeout(
+        fetchPluginNet(pluginId, {
+          url,
+          method,
+          headers,
+          body: body || undefined,
+        }),
+        BRIDGE_NET_TIMEOUT_MS,
+      );
+      if (!outcome.ok) {
+        reply({ error: outcome.error });
+        return;
+      }
+      const result = outcome.value;
+      reply({
+        status: result.status,
+        headers: result.headers ?? {},
+        body: result.body ?? "",
+      });
+    } catch (error) {
+      reply({ error: errorMessage(error) });
+    }
+  }
+
   async function handleConfirm(
     payload: Record<string, unknown>,
     id: string,
@@ -398,6 +491,9 @@ export function createPluginBridge(options: PluginBridgeOptions): PluginBridge {
         return;
       case "plugin:entries.get":
         void handleEntriesGet(payload, id);
+        return;
+      case "plugin:net.get":
+        void handleNet(payload, id);
         return;
       case "plugin:ui.toast":
         toast(str(payload.message));

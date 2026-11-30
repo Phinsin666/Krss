@@ -31,6 +31,10 @@ type UIAssets interface {
 // PermissionUICustom 声明「我有自定义界面」；没有它不许访问 /ui/。
 const PermissionUICustom = "ui:custom"
 
+// PermissionNetwork 声明「我要宿主代抓网络」；没有它调用 POST /api/plugins/:id/net 一律 403。
+// 沙箱 iframe（opaque origin + CSP connect-src 'none'）自己不能联网，评论插件靠这条让宿主代抓。
+const PermissionNetwork = "network"
+
 // UISandboxCSP 沙箱界面的内容安全策略。
 //
 // 为什么这里**不绑定 origin**（不用 'self'，也不写死某个 host）：

@@ -14,10 +14,12 @@
  *               plugin:ui.toast                   {message}
  *               plugin:ui.confirm                 {id, title, body}
  *               plugin:navigate                   {viewId|entryId}
+ *               plugin:net.get                    {id, url, method?, headers?, body?}
  *   宿主 → 插件  host:init                         {version, pluginId, permissions, locale, theme, entry?, view?}
  *               host:data.result                  {id, value?, error?}
  *               host:entries.result               {id, entry?, error?}
  *               host:confirm.result               {id, confirmed, error?}
+ *               host:net.result                   {id, status?, headers?, body?, error?}
  *               host:export.result                {id, error?}
  *               host:event                        {…}（selection 等主动事件，v1 尚未发出）
  *
@@ -62,7 +64,8 @@
    * 发一条要回执的请求：`id` 放进 payload（宿主 `requestIdOf` 先读 payload.id），
    * 超时后从 pending 里摘掉并 reject —— 迟到的回执不会二次结算。
    */
-  function request(type, payload) {
+  function request(type, payload, timeoutMs) {
+    var wait = timeoutMs || TIMEOUT_MS;
     return new Promise(function (resolve, reject) {
       var id = nextID();
       var body = { id: id };
@@ -71,8 +74,8 @@
       }
       var timer = setTimeout(function () {
         delete pending[id];
-        reject(new Error("bridge 超时：宿主 10 秒没有回执（" + type + "）"));
-      }, TIMEOUT_MS);
+        reject(new Error("bridge 超时：宿主 " + Math.round(wait / 1000) + " 秒没有回执（" + type + "）"));
+      }, wait);
       pending[id] = { resolve: resolve, reject: reject, timer: timer };
       post(type, body);
     });
@@ -95,6 +98,15 @@
     }
     if (type === "host:entries.result") {
       waiter.resolve(payload.entry);
+      return;
+    }
+    if (type === "host:net.result") {
+      // 代抓回执：{status, headers, body}（错误已在上面按 payload.error reject 掉）。
+      waiter.resolve({
+        status: payload.status,
+        headers: payload.headers || {},
+        body: payload.body === undefined || payload.body === null ? "" : payload.body
+      });
       return;
     }
     waiter.resolve(payload.value);
@@ -204,6 +216,29 @@
       /** 读一条条目（正文要不要得到看插件声明的 entries:read / entries:full） */
       get: function (id) {
         return request("plugin:entries.get", { entryId: requireText("entryId", id) });
+      }
+    },
+
+    /**
+     * 宿主的网络代抓（视频评论插件用）。
+     *
+     * 沙箱页面自己不能联网（opaque origin + CSP connect-src 'none'），只能请宿主代抓。
+     * 要声明 network 权限，否则宿主回 permission denied。返回 Promise<{status, headers, body}>。
+     * 网络请求偶尔慢：这条给 15s 超时（比默认 10s 宽），与宿主侧一致。
+     */
+    net: {
+      get: function (url, opts) {
+        var options = opts || {};
+        return request(
+          "plugin:net.get",
+          {
+            url: requireText("url", url),
+            method: options.method ? String(options.method) : "",
+            headers: options.headers || {},
+            body: options.body === undefined || options.body === null ? "" : String(options.body)
+          },
+          15000
+        );
       }
     },
 

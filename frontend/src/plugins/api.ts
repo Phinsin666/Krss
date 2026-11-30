@@ -76,6 +76,38 @@ export function uploadPlugin(file: File): Promise<PluginMeta[]> {
   }).then(normalizeList);
 }
 
+/** 网络代抓的请求体（对应后端 POST /api/plugins/:id/net 的 body） */
+export type PluginNetPayload = {
+  url: string;
+  method?: string;
+  headers?: Record<string, string>;
+  body?: string;
+};
+
+/** 网络代抓的回包：只有 status + content-type + 文本 body */
+export type PluginNetResult = {
+  status: number;
+  headers?: Record<string, string>;
+  body?: string;
+};
+
+/**
+ * 让宿主代抓一个外部 URL（视频评论插件的地基，规格 §2/§3）。
+ *
+ * 插件在沙箱里不能联网（opaque origin + CSP connect-src 'none'），只能请宿主代抓：
+ * 由 bridge 校验 network 权限 + url 后调这个接口，后端再做白名单 + SSRF 拦截 + 超时 + 大小上限。
+ * 路径参数 encodeURIComponent：插件 id 可能带 `.` / 空格 / 中文。
+ */
+export function fetchPluginNet(
+  pluginId: string,
+  payload: PluginNetPayload,
+): Promise<PluginNetResult> {
+  return request<PluginNetResult>(
+    `/api/plugins/${encodeURIComponent(pluginId)}/net`,
+    { method: "POST", body: JSON.stringify(payload) },
+  ).then((data) => data ?? { status: 0 });
+}
+
 /** 读插件设置（secret 字段是掩码，不是明文） */
 export function fetchPluginSettings(
   id: string,

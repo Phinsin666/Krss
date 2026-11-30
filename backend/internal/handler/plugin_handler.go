@@ -10,10 +10,12 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/labstack/echo/v4"
 
 	"krss/backend/internal/plugin"
+	"krss/backend/internal/plugin/sdk"
 	"krss/backend/internal/service"
 	"krss/backend/pkg/logger"
 )
@@ -55,6 +57,9 @@ func (h *PluginHandler) RegisterRoutes(g *echo.Group) {
 	g.PUT("/plugins/:id/settings", h.PutSettings)
 	g.POST("/plugins/:id/actions/:actionId/test", h.TestAction)
 	g.POST("/plugins/:id/actions/:actionId/invoke", h.InvokePluginAction)
+	// 网络代抓（视频评论插件的地基，规格 §3）：同 /plugins/:id/data/* 一样走登录态 JWT。
+	// 插件在沙箱里不能联网，由宿主按白名单 + SSRF 拦截代抓第三方 API。
+	g.POST("/plugins/:id/net", h.PluginNet)
 	// 插件专属数据（56-19）。段数不同（整 collection 2 段 / 单键 3 段）⇒ 不会互相吃掉；
 	// 宿主只认「插件碰自己」：id 由路由给出，外部插件走 socket 时由宿主注入，插件填不了别人的。
 	g.GET("/plugins/:id/data/:collection", h.ListPluginData)
@@ -531,6 +536,60 @@ func (h *PluginHandler) DeletePluginDataCollection(c echo.Context) error {
 	return c.NoContent(http.StatusNoContent)
 }
 
+// pluginNetRequester 网络代抓能力。用类型断言取（同 DataTokenResolver）：只有真实现有它，
+// 不往 PluginService 接口上加方法，免得逼所有 mock 跟着改。
+type pluginNetRequester interface {
+	PluginNet(ctx context.Context, pluginID string, req service.PluginNetRequest) (service.PluginNetResponse, error)
+}
+
+// PluginNet godoc
+// @Summary 插件网络代抓（宿主按白名单 + SSRF 拦截代抓第三方 API）
+// @Description 只对声明了 network 权限的插件开放。目标必须过主机白名单、不是私网 / loopback，
+// @Description 整体 15s 超时、响应体截断到 2 MiB、只回文本类（json/text/javascript）。
+// @Description 安全红线：不把宿主 cookie / token 透传给外网；日志不打印敏感头。
+// @Tags plugins
+// @Accept json
+// @Produce json
+// @Param id path string true "插件 id"
+// @Param body body service.PluginNetRequest true "目标 {url, method, headers, body}"
+// @Success 200 {object} service.PluginNetResponse
+// @Failure 400 {object} errorResponse "参数不合法 / 白名单外 host / 私网地址 / 非文本内容"
+// @Failure 403 {object} errorResponse "插件没有 network 权限"
+// @Failure 404 {object} errorResponse
+// @Failure 409 {object} errorResponse "插件已停用"
+// @Failure 502 {object} errorResponse "联系不上目标 / 超时"
+// @Router /api/plugins/{id}/net [post]
+func (h *PluginHandler) PluginNet(c echo.Context) error {
+	requester, ok := h.service.(pluginNetRequester)
+	if !ok {
+		return c.JSON(http.StatusServiceUnavailable, errorResponse{Error: "plugin net is not available"})
+	}
+	var req service.PluginNetRequest
+	if err := c.Bind(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, errorResponse{Error: "invalid request"})
+	}
+	start := time.Now()
+	resp, err := requester.PluginNet(c.Request().Context(), c.Param("id"), req)
+	if err != nil {
+		// 失败日志：action=fetch / host / 耗时 / 错误；不打印 cookie 等敏感头。
+		logger.Warn("plugin net fetch failed",
+			"module", "handler", "action", "fetch", "resource", "plugin-net",
+			"result", "failed", "id", c.Param("id"), "host", hostOfURL(req.URL),
+			"elapsed_ms", time.Since(start).Milliseconds(), "error", err)
+		return writeServiceError(c, err)
+	}
+	return c.JSON(http.StatusOK, resp)
+}
+
+// hostOfURL 从 URL 串里取 host 只用于日志（解析失败给空串，不影响主流程）。
+func hostOfURL(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return ""
+	}
+	return u.Hostname()
+}
+
 // entryDecorationsResponse 一条条目的正文装饰。空时是 []（不是 null）—— 阅读器直接遍历，不必判空。
 type entryDecorationsResponse struct {
 	Decorations []plugin.Decoration `json:"decorations"`
@@ -564,6 +623,9 @@ func (h *PluginHandler) ListEntryDecorations(c echo.Context) error {
 
 // uiIndexFile 目录访问的默认文件（访问 /ui/ 或 /ui 时补上）。
 const uiIndexFile = "index.html"
+
+// uiBridgeFileName 沙箱 SDK 的 bridge.js 文件名。内置插件直读 FS 时宿主特判直出 SDK 内嵌那份。
+const uiBridgeFileName = "bridge.js"
 
 // GetUIAssets godoc
 // @Summary 插件自带的界面资源（沙箱 iframe 用；内置插件读 embed.FS、外部插件代理到 socket）
@@ -614,6 +676,17 @@ func (h *PluginHandler) GetUIAssets(c echo.Context) error {
 
 	if assets.Files != nil {
 		setUIAssetHeaders(c)
+		// bridge.js 特判：内置插件用 FileServer 直读插件 embed.FS，不会走 SDK 的 uiAsset 特判，
+		// 插件页的 <script src="./bridge.js"> 会 404。这里直出 SDK 内嵌的那份（与外部插件口径一致：
+		// bridge.js 永远发 SDK 的，插件目录里放同名文件也不生效）。CSP / nosniff / no-store 已由
+		// setUIAssetHeaders 设好。
+		if assetPath == uiBridgeFileName {
+			c.Response().Header().Set(echo.HeaderContentType, "text/javascript; charset=utf-8")
+			if _, err := c.Response().Write(sdk.BridgeJS()); err != nil {
+				return err
+			}
+			return nil
+		}
 		serveUIAssetFile(c, assetPath, assets.Files)
 		return nil
 	}

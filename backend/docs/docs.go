@@ -1390,6 +1390,77 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/plugins/{id}/net": {
+            "post": {
+                "description": "只对声明了 network 权限的插件开放。目标必须过主机白名单、不是私网 / loopback，\n整体 15s 超时、响应体截断到 2 MiB、只回文本类（json/text/javascript）。\n安全红线：不把宿主 cookie / token 透传给外网；日志不打印敏感头。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "plugins"
+                ],
+                "summary": "插件网络代抓（宿主按白名单 + SSRF 拦截代抓第三方 API）",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "插件 id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "目标 {url, method, headers, body}",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/krss_backend_internal_service.PluginNetRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/krss_backend_internal_service.PluginNetResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "参数不合法 / 白名单外 host / 私网地址 / 非文本内容",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.errorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "插件没有 network 权限",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.errorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.errorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "插件已停用",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.errorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "联系不上目标 / 超时",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.errorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/plugins/{id}/settings": {
             "get": {
                 "produces": [
@@ -7567,8 +7638,23 @@ const docTemplate = `{
                 "label": {
                     "type": "string"
                 },
+                "match": {
+                    "description": "Match 主机后缀匹配（如 bilibili.com / youtube.com）：前端按当前条目 URL 的 host 过滤，\n空 = 不限制。只对带 Page 的富面板有意义。",
+                    "type": "string"
+                },
                 "op": {
                     "type": "string"
+                },
+                "page": {
+                    "description": "Page 富面板挂点（entry.detail.footer）的 HTML 入口，相对 ` + "`" + `/api/plugins/:id/ui/` + "`" + `。\n声明了 Page 的贡献必须是富面板 surface（见 registry.sanitizeContributions），\n否则丢弃 —— 防止把 iframe 面板塞进按钮 / 右键菜单。",
+                    "type": "string"
+                },
+                "permissions": {
+                    "description": "Permissions 由宿主在聚合时注入该插件声明的 Meta.Permissions（与 View.Permissions 同口径），\n前端据此建沙箱 bridge（缺了 network / data 之类会 permission denied）。",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "plugin": {
                     "description": "Plugin 由宿主在聚合时注入（插件自己声明时不用填）：前端靠它知道该调哪个插件。",
@@ -7754,7 +7840,8 @@ const docTemplate = `{
                 "filter.editor.footer",
                 "settings.section",
                 "app.command",
-                "view.toolbar"
+                "view.toolbar",
+                "entry.detail.footer"
             ],
             "x-enum-varnames": [
                 "SurfaceEntryContextMenu",
@@ -7765,7 +7852,8 @@ const docTemplate = `{
                 "SurfaceFilterEditorFooter",
                 "SurfaceSettingsSection",
                 "SurfaceAppCommand",
-                "SurfaceViewToolbar"
+                "SurfaceViewToolbar",
+                "SurfaceEntryDetailFooter"
             ]
         },
         "krss_backend_internal_plugin.TextRange": {
@@ -8302,6 +8390,43 @@ const docTemplate = `{
                 },
                 "state": {
                     "type": "string"
+                }
+            }
+        },
+        "krss_backend_internal_service.PluginNetRequest": {
+            "type": "object",
+            "properties": {
+                "body": {
+                    "type": "string"
+                },
+                "headers": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "method": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
+        "krss_backend_internal_service.PluginNetResponse": {
+            "type": "object",
+            "properties": {
+                "body": {
+                    "type": "string"
+                },
+                "headers": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "status": {
+                    "type": "integer"
                 }
             }
         },

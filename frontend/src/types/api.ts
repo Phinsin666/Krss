@@ -1,6 +1,11 @@
 import type { MCPFeedConfig } from "@/types/mcp";
 
-export type ContentType = "article" | "picture" | "notification" | "social";
+export type ContentType =
+  | "article"
+  | "picture"
+  | "notification"
+  | "social"
+  | "video";
 
 
 export interface Folder {
@@ -175,6 +180,8 @@ export interface Entry {
   content?: string;
   readableContent?: string;
   thumbnailUrl?: string;
+  /** 视频时长（秒）；仅视频条目可能有，缺省 = 卡片不显示时长角标 */
+  durationSeconds?: number;
   author?: string;
   publishedAt?: string;
   read: boolean;

@@ -197,14 +197,16 @@ func TestSettingsService_AppearanceSettings_Validate(t *testing.T) {
 	err := svc.SetAppearanceSettings(context.Background(), &service.AppearanceSettings{ContentTypes: []string{}})
 	require.Error(t, err)
 
-	err = svc.SetAppearanceSettings(context.Background(), &service.AppearanceSettings{ContentTypes: []string{"picture", "picture", "invalid", "article"}})
+	// 用户 2026-11-30：外观可选内容类型新增 video，去重后应保留在合规值里。
+	err = svc.SetAppearanceSettings(context.Background(), &service.AppearanceSettings{ContentTypes: []string{"picture", "picture", "invalid", "article", "video"}})
 	require.NoError(t, err)
 
 	settings, err := svc.GetAppearanceSettings(context.Background())
 	require.NoError(t, err)
-	require.Len(t, settings.ContentTypes, 2)
+	require.Len(t, settings.ContentTypes, 3)
 	require.Equal(t, "picture", settings.ContentTypes[0])
 	require.Equal(t, "article", settings.ContentTypes[1])
+	require.Equal(t, "video", settings.ContentTypes[2])
 }
 
 func TestSettingsService_GetNetworkSettings_StoredValues(t *testing.T) {

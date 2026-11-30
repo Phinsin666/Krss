@@ -42,7 +42,19 @@
     "picture": "图片",
     "notification": "通知",
     "social": "社交媒体",
+    "video": "视频",
     "nav_label": "内容类型"
+  },
+  "video": {
+    "select_video": "选择一个视频开始观看",
+    "back": "返回",
+    "open_video": "打开视频",
+    "play_preview": "播放预览",
+    "view_on_original": "在原站查看",
+    "comments": "评论",
+    "comments_placeholder": "评论功能即将上线，这里会显示评论区。",
+    "view_comments_on_original": "在原站查看评论",
+    "no_thumbnail": "暂无封面"
   },
   "actions": {
     "expand": "展开",
@@ -980,10 +992,12 @@
     "all_pictures": "全部图片",
     "all_notifications": "全部通知",
     "all_social": "全部社交媒体",
+    "all_videos": "全部视频",
     "starred": "星标",
     "feed": "订阅源",
     "folder": "文件夹",
     "no_articles": "暂无文章",
+    "no_videos": "暂无视频",
     "back_to_top": "回到顶部"
   },
   "update": {
