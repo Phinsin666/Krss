@@ -87,7 +87,7 @@ describe("BiliNativePlayer", () => {
     // 首次起播（currentTime 越过 0）→ 提示出现
     act(() => {
       (articleVideoProps.onTimeUpdate as TimeUpdateHandler)({
-        currentTarget: { currentTime: 1.2 },
+        currentTarget: { currentTime: 1.2, paused: false },
       });
     });
     expect(screen.getByText("video.bili_no_cookie_hint")).toBeTruthy();
@@ -104,7 +104,7 @@ describe("BiliNativePlayer", () => {
     // 二次起播（重播 / 拖进度）不再重闪
     act(() => {
       (articleVideoProps.onTimeUpdate as TimeUpdateHandler)({
-        currentTarget: { currentTime: 5 },
+        currentTarget: { currentTime: 5, paused: false },
       });
     });
     expect(screen.queryByText("video.bili_no_cookie_hint")).toBeNull();
@@ -118,9 +118,38 @@ describe("BiliNativePlayer", () => {
 
     act(() => {
       (articleVideoProps.onTimeUpdate as TimeUpdateHandler)({
-        currentTarget: { currentTime: 1.2 },
+        currentTarget: { currentTime: 1.2, paused: false },
       });
     });
     expect(screen.queryByText("video.bili_no_cookie_hint")).toBeNull();
+  });
+
+  it("同一实例切换到新视频地址后，新视频也能各自闪一次", async () => {
+    requestMock.mockResolvedValue({ ...baseResponse });
+    const { rerender } = render(
+      <BiliNativePlayer entryUrl="https://www.bilibili.com/video/BVAAA/" feedId="2" />,
+    );
+    await waitFor(() => expect(screen.getByTestId("article-video")).toBeTruthy());
+
+    // 视频 A 首次起播 → 闪一次
+    act(() => {
+      (articleVideoProps.onTimeUpdate as TimeUpdateHandler)({
+        currentTarget: { currentTime: 1.2, paused: false },
+      });
+    });
+    expect(screen.getByText("video.bili_no_cookie_hint")).toBeTruthy();
+
+    // 同一实例仅换 entryUrl 到视频 B → B 起播也应再闪一次
+    rerender(<BiliNativePlayer entryUrl="https://www.bilibili.com/video/BVBBB/" feedId="2" />);
+    await waitFor(() => expect(requestMock).toHaveBeenCalledTimes(2));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    act(() => {
+      (articleVideoProps.onTimeUpdate as TimeUpdateHandler)({
+        currentTarget: { currentTime: 1.2, paused: false },
+      });
+    });
+    expect(screen.getByText("video.bili_no_cookie_hint")).toBeTruthy();
   });
 });
