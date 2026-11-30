@@ -13,8 +13,7 @@
  *   host→plugin  host:net.result      {id, status?, headers?, body?, error?}
  *   host→plugin  host:export.result   {id, error}（v1 不做导出）
  *   plugin→host  plugin:ready | plugin:data.get|set|list|remove | plugin:entries.get
- *                | plugin:ui.toast | plugin:ui.confirm | plugin:navigate | plugin:net.get
- *                | plugin:openExternal | plugin:export
+ *                | plugin:ui.toast | plugin:ui.confirm | plugin:navigate | plugin:net.get | plugin:export
  *
  * 三条硬规矩：
  *   1. **只认自己那个 iframe**：`event.source === frameWindow`，否则整条丢掉（连回执都不发 ——
@@ -505,15 +504,6 @@ export function createPluginBridge(options: PluginBridgeOptions): PluginBridge {
       case "plugin:navigate":
         handleNavigate(payload);
         return;
-      case "plugin:openExternal": {
-        // 沙箱没有 allow-popups，<a target="_blank"> 点不出去；由宿主代开新标签页。
-        // 只认 http/https 绝对地址，且要求插件声明 network 权限（不声明就当没有这个能力）。
-        if (!can("network")) return;
-        const url = str(payload.url);
-        if (!isHttpUrl(url)) return;
-        window.open(url, "_blank", "noopener,noreferrer");
-        return;
-      }
       case "plugin:export":
         // v1 不做导出（下载由宿主接管是 56-31 的事）：有权限也回 error，别让插件以为写成功
         post("host:export.result", {

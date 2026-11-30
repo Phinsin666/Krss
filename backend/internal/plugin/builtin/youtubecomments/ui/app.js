@@ -235,13 +235,8 @@
   function makeLink(url, text) {
     var a = make("a", "kc-link", text);
     a.href = url || "#";
-    // 沙箱没有 allow-popups，target=_blank 会被浏览器拦；改由宿主代开新标签页。
-    a.addEventListener("click", function (ev) {
-      ev.preventDefault();
-      if (url && window.krss && window.krss.openExternal) {
-        window.krss.openExternal(url);
-      }
-    });
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
     return a;
   }
 
