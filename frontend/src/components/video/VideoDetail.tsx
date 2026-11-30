@@ -164,32 +164,29 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
               </Button>
             </div>
 
-            <section className="mt-6 rounded-xl border border-border/60 bg-card/50 p-4">
-              <h2 className="mb-3 text-base font-semibold text-foreground">
-                {t("video.comments")}
-              </h2>
-              <PluginPanel
-                surface="entry.detail.footer"
-                entry={{ id: entry.id, title: entry.title, url: entry.url }}
-                fallback={
-                  <div className="space-y-2">
-                    <p className="text-sm text-muted-foreground">
-                      {t("video.comments_placeholder")}
-                    </p>
-                    {entry.url && (
-                      <a
-                        href={entry.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-block text-sm font-medium text-primary underline-offset-2 hover:underline"
-                      >
-                        {t("video.view_comments_on_original")}
-                      </a>
-                    )}
-                  </div>
-                }
-              />
-            </section>
+            {/* 评论面板由插件贡献（自带卡片与标题）；没有匹配插件时才回落到占位卡片，
+                避免宿主再套一层卡片 / 标题造成「评论」重复。 */}
+            <PluginPanel
+              surface="entry.detail.footer"
+              entry={{ id: entry.id, title: entry.title, url: entry.url }}
+              fallback={
+                <div className="mt-6 space-y-2 rounded-xl border border-border/60 bg-card/50 p-4">
+                  <p className="text-sm text-muted-foreground">
+                    {t("video.comments_placeholder")}
+                  </p>
+                  {entry.url && (
+                    <a
+                      href={entry.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-block text-sm font-medium text-primary underline-offset-2 hover:underline"
+                    >
+                      {t("video.view_comments_on_original")}
+                    </a>
+                  )}
+                </div>
+              }
+            />
           </div>
         )}
       </div>
