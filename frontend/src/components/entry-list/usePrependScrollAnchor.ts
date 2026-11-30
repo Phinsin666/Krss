@@ -351,9 +351,18 @@ export function usePrependScrollAnchor({
     };
   }, [compensate, contentRootRef, enabled, holdAnchor, measureAnchors, pausedRef, surface]);
 
-  // 用户一旦自己滚/点/按键，立刻解锁 —— 锁定只服务于「插入造成的位移」，不能跟用户抢。
+  // 用户一旦自己滚/点/按键，立刻解锁 / 停掉残差校正 —— 只服务于「插入造成的位移」，不能跟用户抢。
   useEffect(() => {
-    const cancel = () => stopLock();
+    const cancelSettle = () => {
+      if (settleFrameRef.current !== null) {
+        cancelAnimationFrame(settleFrameRef.current);
+        settleFrameRef.current = null;
+      }
+    };
+    const cancel = () => {
+      stopLock();
+      cancelSettle();
+    };
     window.addEventListener("wheel", cancel, { passive: true });
     window.addEventListener("touchstart", cancel, { passive: true });
     window.addEventListener("pointerdown", cancel, { passive: true });
@@ -364,6 +373,7 @@ export function usePrependScrollAnchor({
       window.removeEventListener("pointerdown", cancel);
       window.removeEventListener("keydown", cancel);
       stopLock();
+      cancelSettle();
     };
   }, [stopLock]);
 
