@@ -17,6 +17,9 @@ interface BilibiliPlayResponse {
   options: BilibiliQualityOption[];
   cid: number;
   cookieUsed: boolean;
+  /** DASH 模式：mpd 为后端合成好的单档 MPD 文本（BaseURL 仍是站内相对路径）。 */
+  dash?: boolean;
+  mpd?: string;
 }
 
 interface BiliNativePlayerProps {
@@ -50,7 +53,35 @@ export function BiliNativePlayer({
   const [data, setData] = useState<BilibiliPlayResponse | null>(null);
   const [qn, setQn] = useState(112);
   const [startAt, setStartAt] = useState(0);
+  const [dashSrc, setDashSrc] = useState<string | undefined>(undefined);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const dashUrlRef = useRef<string | undefined>(undefined);
+
+  // 把后端合成的 MPD 文本转成 blob URL 交给 dash-video；BaseURL 补上当前 origin 使其绝对化。
+  const applyDashMpd = useCallback((mpd?: string) => {
+    if (dashUrlRef.current) {
+      URL.revokeObjectURL(dashUrlRef.current);
+      dashUrlRef.current = undefined;
+    }
+    if (!mpd) {
+      setDashSrc(undefined);
+      return;
+    }
+    const xml = mpd.replaceAll("<BaseURL>", `<BaseURL>${window.location.origin}`);
+    const url = URL.createObjectURL(new Blob([xml], { type: "application/dash+xml" }));
+    dashUrlRef.current = url;
+    setDashSrc(url);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (dashUrlRef.current) {
+        URL.revokeObjectURL(dashUrlRef.current);
+        dashUrlRef.current = undefined;
+      }
+    },
+    [],
+  );
 
   const load = useCallback(
     async (nextQn: number, keepPosition: boolean) => {
@@ -62,23 +93,55 @@ export function BiliNativePlayer({
         setAutoPlay(false);
       }
       setStatus("loading");
+      const body = JSON.stringify({
+        url: entryUrl,
+        feedId: Number(feedId) > 0 ? Number(feedId) : undefined,
+        qn: nextQn,
+      });
       try {
-        const result = await request<BilibiliPlayResponse>("/api/video/bilibili/playurl", {
+        // 先探渐进式：拿到是否带 Cookie、有哪些清晰度档。
+        const prog = await request<BilibiliPlayResponse>("/api/video/bilibili/playurl", {
           method: "POST",
-          body: JSON.stringify({
-            url: entryUrl,
-            feedId: Number(feedId) > 0 ? Number(feedId) : undefined,
-            qn: nextQn,
-          }),
+          body,
         });
-        setData(result);
-        setQn(result.quality || nextQn);
+        // 有 Cookie 且该视频支持 >720P（options 含更高档）、且用户选了 >720P，才走 DASH。
+        const wantDash =
+          nextQn > 64 && prog.cookieUsed && prog.options.some((o) => o.qn > 64);
+        if (wantDash) {
+          try {
+            const dash = await request<BilibiliPlayResponse>("/api/video/bilibili/dash", {
+              method: "POST",
+              body,
+            });
+            if (dash.mpd) {
+              applyDashMpd(dash.mpd);
+              setData({
+                ...prog,
+                url: "",
+                dash: true,
+                mpd: dash.mpd,
+                quality: dash.quality,
+                qualityLabel: dash.qualityLabel,
+                options: dash.options,
+                cookieUsed: dash.cookieUsed,
+              });
+              setQn(dash.quality || nextQn);
+              setStatus("ready");
+              return;
+            }
+          } catch {
+            // DASH 失败就退回渐进式，至少能播 720P。
+          }
+        }
+        applyDashMpd(undefined);
+        setData(prog);
+        setQn(prog.quality || nextQn);
         setStatus("ready");
       } catch {
         setStatus("error");
       }
     },
-    [entryUrl, feedId],
+    [entryUrl, feedId, applyDashMpd],
   );
 
   useEffect(() => {
@@ -89,11 +152,14 @@ export function BiliNativePlayer({
     currentTimeRef.current = event.currentTarget.currentTime;
   };
 
+  const playableSrc = data ? (data.dash ? dashSrc : data.url) : undefined;
+
   return (
     <div className={cn("relative aspect-video w-full overflow-hidden rounded-xl bg-black", className)}>
-      {data ? (
+      {data && playableSrc ? (
         <ArticleVideo
-          src={data.url}
+          src={playableSrc}
+          dash={data.dash}
           poster={poster}
           referer="https://www.bilibili.com/"
           startTime={startAt}

@@ -19,7 +19,7 @@ import {
 } from "@/components/settings/settings-primitives";
 import { MCPSubscriptionWizard } from "@/components/settings/tabs/MCPSubscriptionWizard";
 import { cn } from "@/lib/utils";
-import { Copy } from "lucide-react";
+import { Copy, Pencil, X } from "lucide-react";
 import type { Feed, ProxyEffective, ProxyMode } from "@/types/api";
 import {
   ApiError,
@@ -334,24 +334,6 @@ export function EditFeedDialog({
               >
                 {t("feeds.feed_url")}
               </label>
-              <button
-                type="button"
-                onClick={() => {
-                  if (urlEditing) {
-                    // 退出编辑：把输入框复位回已保存的地址
-                    setUrl(feed?.url ?? "");
-                    setUrlEditing(false);
-                  } else {
-                    setUrlEditing(true);
-                  }
-                }}
-                className={cn(
-                  "rounded-[var(--radius)] px-3 py-1.5 text-xs font-medium transition-colors",
-                  "border border-border bg-background hover:bg-secondary",
-                )}
-              >
-                {urlEditing ? t("feeds.url_edit_cancel") : t("feeds.url_edit")}
-              </button>
             </div>
             {/* 52-3：URL 可复制；点「修改」后才可编辑（长地址用单行输入框，聚焦后左右滚动查看） */}
             <div className="flex items-center gap-2">
@@ -396,6 +378,28 @@ export function EditFeedDialog({
                   <Copy className="size-4" />
                 </button>
               )}
+              {/* 「修改」与「复制」并排、同款方形图标按钮：点它切换地址可编辑 */}
+              <button
+                type="button"
+                onClick={() => {
+                  if (urlEditing) {
+                    // 退出编辑：把输入框复位回已保存的地址
+                    setUrl(feed?.url ?? "");
+                    setUrlEditing(false);
+                  } else {
+                    setUrlEditing(true);
+                  }
+                }}
+                title={urlEditing ? t("feeds.url_edit_cancel") : t("feeds.url_edit")}
+                aria-label={urlEditing ? t("feeds.url_edit_cancel") : t("feeds.url_edit")}
+                className={cn(
+                  "flex size-9 shrink-0 items-center justify-center rounded-[var(--radius)]",
+                  "border border-border bg-background text-muted-foreground",
+                  "transition-colors hover:bg-secondary hover:text-foreground",
+                )}
+              >
+                {urlEditing ? <X className="size-4" /> : <Pencil className="size-4" />}
+              </button>
             </div>
             {urlEditing && (
               <p className="text-xs text-muted-foreground">

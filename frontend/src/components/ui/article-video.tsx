@@ -50,6 +50,8 @@ interface ArticleVideoProps extends React.VideoHTMLAttributes<HTMLVideoElement> 
   onToggleWide?: () => void;
   wideLabel?: string;
   exitWideLabel?: string;
+  /** 用 DASH（MPD）播放：src 已是 MPD 的 blob URL，跳过图片代理与鉴权 blob 包装。 */
+  dash?: boolean;
 }
 
 const LazyArticleVideoPlayer = lazy(() =>
@@ -87,9 +89,12 @@ export function ArticleVideo({
   onToggleWide,
   wideLabel,
   exitWideLabel,
+  dash,
   className,
   children,
   onTimeUpdate,
+  onPlay,
+  onPause,
 }: ArticleVideoProps) {
   const articleUrl = useContext(ArticleLinkContext);
   const { i18n } = useTranslation();
@@ -113,8 +118,13 @@ export function ArticleVideo({
 
   const proxyRef = referer ?? articleUrl;
   const proxiedSrc = useMemo(
-    () => (primarySrc ? getProxiedImageUrl(primarySrc, proxyRef) : undefined),
-    [primarySrc, proxyRef],
+    () =>
+      primarySrc
+        ? dash
+          ? primarySrc
+          : getProxiedImageUrl(primarySrc, proxyRef)
+        : undefined,
+    [primarySrc, proxyRef, dash],
   );
   const proxiedPoster = useMemo(
     () => (poster ? getProxiedImageUrl(poster, proxyRef) : undefined),
@@ -123,9 +133,10 @@ export function ArticleVideo({
 
   // 同源网页构建：直接透传代理地址（可流式 + Range 拖动）。
   // App 构建：带 token fetch 成 blob（整段下载，受 §2.61 Range 限制，属既有取舍）。
-  const authedSrc = useAuthedImageUrl(proxiedSrc, {
-    enabled: Boolean(API_BASE_URL),
+  const authedSrcRaw = useAuthedImageUrl(proxiedSrc, {
+    enabled: Boolean(API_BASE_URL) && !dash,
   });
+  const authedSrc = dash ? proxiedSrc : authedSrcRaw;
   const authedPoster = useAuthedImageUrl(proxiedPoster);
 
   const locale = i18n.language?.toLowerCase().startsWith("zh")
@@ -160,6 +171,8 @@ export function ArticleVideo({
             startTime={startTime}
             autoPlay={autoPlay}
             onTimeUpdate={onTimeUpdate}
+            onPlay={onPlay}
+            onPause={onPause}
             qualityOptions={qualityOptions}
             qualityValue={qualityValue}
             onSelectQuality={onSelectQuality}
@@ -168,6 +181,7 @@ export function ArticleVideo({
             onToggleWide={onToggleWide}
             wideLabel={wideLabel}
             exitWideLabel={exitWideLabel}
+            dash={dash}
           />
         ) : (
           <div

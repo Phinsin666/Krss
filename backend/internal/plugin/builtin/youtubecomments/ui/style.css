@@ -51,6 +51,54 @@ body {
   letter-spacing: 0.01em;
 }
 
+/* 评论计数与排序胶囊同一行 */
+.kc-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.kc-toolbar .kc-status {
+  margin-bottom: 0;
+}
+
+.kc-toolbar .kc-sort {
+  margin-bottom: 0;
+}
+
+/* 排序切换：最新 / 最热 */
+.kc-sort {
+  display: flex;
+  gap: 8px;
+}
+
+.kc-sort-btn {
+  appearance: none;
+  border: 1px solid var(--kc-border, rgba(128, 128, 128, 0.28));
+  background: transparent;
+  color: var(--kc-muted, rgba(128, 128, 128, 0.95));
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.kc-sort-btn:hover {
+  color: var(--kc-fg, currentColor);
+  border-color: color-mix(in oklab, var(--kc-primary, #3b82f6) 40%, transparent);
+}
+
+.kc-sort-btn-active {
+  color: var(--kc-primary, #3b82f6);
+  border-color: color-mix(in oklab, var(--kc-primary, #3b82f6) 55%, transparent);
+  background: color-mix(in oklab, var(--kc-primary, #3b82f6) 12%, transparent);
+}
+
 .kc-list {
   list-style: none;
   margin: 0;

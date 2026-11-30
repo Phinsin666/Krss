@@ -514,6 +514,15 @@ export function createPluginBridge(options: PluginBridgeOptions): PluginBridge {
         return;
       }
       post("host:settings.result", { id, values: outcome.value });
+      // B 站评论面板（iframe）里扫码/保存 Cookie 成功后，宿主播放器不会自动重取流；
+      // 刷新一次让播放器以新 Cookie 换到更高清晰度（iframe 沙箱内无法刷新父页，只能由宿主做）。
+      if (
+        action === "set" &&
+        pluginId === "bilicomments" &&
+        str(payload.key) === "bili_cookie"
+      ) {
+        window.setTimeout(() => window.location.reload(), 600);
+      }
     } catch (error) {
       post("host:settings.result", { id, error: errorMessage(error) });
     }

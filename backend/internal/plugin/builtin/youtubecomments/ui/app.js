@@ -25,8 +25,10 @@
   var CLIENT_VERSION = "2.20240726.00.00";
 
   var locale = "zh";
-  var state = { vid: "", token: "", loaded: 0, loading: false, url: "", seen: Object.create(null), countText: "" };
+  var state = { vid: "", token: "", loaded: 0, loading: false, url: "", seen: Object.create(null), countText: "", sort: "top", sortTokens: { top: "", newest: "" } };
   var observer = null;
+  var sortButtons = null;
+  var loadEpoch = 0;
 
   function setState(s) {
     appEl.setAttribute("data-state", s);
@@ -171,6 +173,77 @@
   // 头部没给具体数字时退回「已加载条数」，别只写一个「评论」。
   function statusText() {
     return state.loaded > 0 ? "评论 · " + state.loaded : "评论";
+  }
+
+  // 从首屏数据里找「排序」菜单（sortFilterSubMenuRenderer）：Top=最热、Newest=最新，各带 continuation token。
+  function findSortTokens(root) {
+    var out = { top: "", newest: "" };
+    deepWalk(root, function (o) {
+      if (!o || !o.sortFilterSubMenuRenderer) return;
+      var items = o.sortFilterSubMenuRenderer.subMenuItems || [];
+      items.forEach(function (it, idx) {
+        if (!it) return;
+        var title = runsText(it.title);
+        if (!title && typeof it.title === "string") title = it.title;
+        var t = String(title || "").toLowerCase();
+        var ep = it.serviceEndpoint || it.navigationEndpoint || {};
+        var cmd = ep.continuationCommand || {};
+        var token = cmd.token || "";
+        if (!token) return;
+        var key = "";
+        if (/new|最新|最新/.test(t)) key = "newest";
+        else if (/top|hot|最热|热门/.test(t)) key = "top";
+        if (!key) key = idx === 0 ? "top" : idx === 1 ? "newest" : "";
+        if (key && !out[key]) out[key] = token;
+      });
+    });
+    return out;
+  }
+
+  function renderSortBar() {
+    // 排序胶囊与「评论 · N」同一行（.kc-toolbar 里 space-between）。
+    var host = document.getElementById("sort");
+    if (!host) return;
+    if (host.childElementCount) {
+      updateSortBar();
+      return;
+    }
+    var options = [
+      { key: "newest", label: "最新" },
+      { key: "top", label: "最热" },
+    ];
+    sortButtons = {};
+    options.forEach(function (opt) {
+      var btn = make("button", "kc-sort-btn" + (state.sort === opt.key ? " kc-sort-btn-active" : ""), opt.label);
+      btn.type = "button";
+      btn.setAttribute("data-sort", opt.key);
+      btn.addEventListener("click", function () {
+        switchSort(opt.key);
+      });
+      sortButtons[opt.key] = btn;
+      host.appendChild(btn);
+    });
+  }
+
+  function updateSortBar() {
+    if (!sortButtons) return;
+    Object.keys(sortButtons).forEach(function (k) {
+      sortButtons[k].classList.toggle("kc-sort-btn-active", k === state.sort);
+    });
+  }
+
+  // 切换排序：清空列表，用该排序的 token 重新拉第一页（loadEpoch 防止旧响应污染）。
+  function switchSort(key) {
+    if (state.sort === key || !state.sortTokens[key]) return;
+    state.sort = key;
+    updateSortBar();
+    loadEpoch += 1;
+    state.loading = false;
+    state.loaded = 0;
+    state.token = "";
+    state.seen = Object.create(null);
+    renderSkeleton();
+    loadPage(state.sortTokens[key]);
   }
 
   // 一页响应里的评论项：优先取 continuationItems（顺序稳定），没有就深搜 commentThreadRenderer。
@@ -402,9 +475,11 @@
   function loadPage(token) {
     if (state.loading || !token) return;
     state.loading = true;
+    var epoch = loadEpoch;
     renderFooter();
     innertube({ context: clientContext(), continuation: token })
       .then(function (page) {
+        if (epoch !== loadEpoch) return; // 已切换排序 / 重载，丢弃这一页旧响应
         var comments = commentsFromPage(page);
         state.loaded += comments.length;
         if (state.loaded === comments.length) clear(listEl); // 第一页到达时清掉骨架
@@ -424,6 +499,7 @@
         }
       })
       .catch(function () {
+        if (epoch !== loadEpoch) return;
         state.loading = false;
         if (state.loaded === 0) renderFallback(state.url);
         else renderFooter();
@@ -431,7 +507,8 @@
   }
 
   function load(url) {
-    state = { vid: "", token: "", loaded: 0, loading: false, url: url || "", seen: Object.create(null), countText: "" };
+    loadEpoch += 1;
+    state = { vid: "", token: "", loaded: 0, loading: false, url: url || "", seen: Object.create(null), countText: "", sort: "top", sortTokens: { top: "", newest: "" } };
     if (observer) {
       observer.disconnect();
       observer = null;
@@ -447,6 +524,8 @@
       .then(function (data) {
         var section = findCommentsSection(data);
         state.countText = findCountText(data);
+        // 提取「最新 / 最热」两个排序的 continuation token。
+        state.sortTokens = findSortTokens(data);
         var token = "";
         if (section) {
           deepWalk(section, function (o) {
@@ -465,6 +544,9 @@
             if (cmd && cmd.token) token = cmd.token;
           });
         }
+        // 「最热(Top)」是默认排序：菜单没给 token 时用评论区首屏 token 兜底。
+        if (!state.sortTokens.top && token) state.sortTokens.top = token;
+        renderSortBar();
         // 少数视频首屏就带评论（无 continuation）：直接渲染 section 里的线程。
         var first = commentsFromPage({ contents: section || {} });
         if (first.length > 0) {
