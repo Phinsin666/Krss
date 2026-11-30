@@ -200,24 +200,24 @@ export function MobileTabBar({
             >
               <span
                 className={cn(
-                  "flex h-8 w-12 items-center justify-center rounded-full transition-colors duration-200",
+                  "relative flex h-8 w-12 items-center justify-center rounded-full transition-colors duration-200",
                   active && "bg-accent/12",
                 )}
               >
                 <Icon className="size-[21px]" />
+                {count > 0 ? (
+                  <span
+                    className={cn(
+                      "absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-semibold leading-none tabular-nums",
+                      active
+                        ? "bg-accent text-accent-foreground"
+                        : "bg-default text-muted-foreground",
+                    )}
+                  >
+                    {count}
+                  </span>
+                ) : null}
               </span>
-              {count > 0 ? (
-                <span
-                  className={cn(
-                    "absolute right-1.5 top-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-semibold leading-none tabular-nums",
-                    active
-                      ? "bg-accent text-accent-foreground"
-                      : "bg-default text-muted-foreground",
-                  )}
-                >
-                  {count > 99 ? "99+" : count}
-                </span>
-              ) : null}
               <span className="max-w-full truncate px-1 text-[10px] font-semibold leading-3">
                 {t(meta.labelKey)}
               </span>
