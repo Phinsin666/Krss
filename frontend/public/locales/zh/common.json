@@ -1349,7 +1349,7 @@
     "plugin_view_empty": "这个视图目前没有条目",
     "bili_comments": {
       "label": "B 站 Cookie（可选，解锁更高画质）",
-      "description": "评论匿名即可完整加载，无需登录；Cookie 只用来让应用内播放器拿到更高清晰度（匿名最高 720P）。可粘贴浏览器里的 B 站 Cookie（需包含 SESSDATA），只保存在本机设置，仅随请求发往 bilibili.com。",
+      "description": "Cookie 只用来让应用内播放器拿到更高清晰度（匿名最高 720P）。可粘贴浏览器里的 B 站 Cookie（需包含 SESSDATA），只保存在本机设置，仅随请求发往 bilibili.com。",
       "saved": "已保存",
       "save_failed": "保存失败",
       "dirty_label": "B 站 Cookie",

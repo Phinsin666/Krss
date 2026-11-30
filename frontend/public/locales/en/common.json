@@ -1352,7 +1352,7 @@
     "plugin_view_empty": "No entries in this view",
     "bili_comments": {
       "label": "Bilibili cookie (optional, for higher video quality)",
-      "description": "Comments load fully without login; the cookie only lets the in-app player get higher video quality (anonymous is capped at 720P). Paste your Bilibili cookie (must include SESSDATA); it is stored only in local settings and sent only to bilibili.com.",
+      "description": "The cookie only lets the in-app player get higher video quality (anonymous is capped at 720P). Paste your Bilibili cookie (must include SESSDATA); it is stored only in local settings and sent only to bilibili.com.",
       "saved": "Saved",
       "save_failed": "Failed to save",
       "dirty_label": "Bilibili cookie",

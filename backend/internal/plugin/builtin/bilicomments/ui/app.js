@@ -72,7 +72,7 @@
     var hint = make(
       "p",
       "kc-settings-hint",
-      "登录只用于让应用内播放器拿到更高清晰度（匿名最高 720P），不会多出评论——评论匿名即可完整加载。可粘贴浏览器里的 B 站 Cookie（需包含 SESSDATA），只存本机插件数据，仅随请求发往 bilibili.com。"
+      "登录只用于让应用内播放器拿到更高清晰度（匿名最高 720P），不会多出评论。可粘贴浏览器里的 B 站 Cookie（需包含 SESSDATA），只存本机插件数据，仅随请求发往 bilibili.com。"
     );
     var input = make("textarea", "kc-settings-input");
     input.rows = 2;
@@ -129,8 +129,9 @@
 
   // 排序切换：最新(mode=2) / 最热(mode=3)。切换时从第 1 页重载。
   function renderSortBar() {
-    if (appEl.querySelector(".kc-sort")) return;
-    var bar = make("div", "kc-sort");
+    // 排序胶囊放在 #sort 里，与「评论 · N」同处 .kc-toolbar 一行（不另起一行）。
+    var host = document.getElementById("sort");
+    if (!host || host.childElementCount) return;
     var options = [
       { mode: 2, label: "最新" },
       { mode: 3, label: "最热" },
@@ -147,10 +148,8 @@
         if (state.url) load(state.url, opt.mode);
       });
       sortButtons[opt.mode] = btn;
-      bar.appendChild(btn);
+      host.appendChild(btn);
     });
-    // 放在状态行与列表之间。
-    appEl.insertBefore(bar, listEl);
   }
 
   function updateSortBar() {
@@ -744,7 +743,6 @@
         locale = p.locale || "zh";
         applyTheme(p.theme);
         var url = p.entry && p.entry.url ? String(p.entry.url) : "";
-        renderSettings();
         renderSortBar();
         loadSavedCookie().then(function () {
           load(url, state.mode);
