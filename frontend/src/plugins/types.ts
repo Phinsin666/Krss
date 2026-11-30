@@ -99,6 +99,18 @@ export type PluginContribution = {
   selection: PluginSelectionMode;
   /** 动作跑完后要失效的前端 caches，例如 ["entries"] */
   refresh?: string[];
+  /**
+   * 富面板挂点（entry.detail.footer）的 HTML 入口，相对 `/api/plugins/:id/ui/`。
+   * 声明了 page 的贡献渲染成沙箱 iframe 面板（见 PluginPanel），不带 action。
+   */
+  page?: string;
+  /**
+   * 主机后缀匹配（如 bilibili.com / youtube.com）：前端按当前条目 URL 的 host 过滤；
+   * 空 = 不限制。只对带 page 的富面板有意义。
+   */
+  match?: string;
+  /** 宿主注入：该插件声明的权限（sandbox bridge 靠它放行 network / data 等） */
+  permissions?: string[];
 };
 
 export type PluginViewQuery = {

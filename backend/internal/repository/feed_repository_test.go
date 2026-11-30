@@ -337,7 +337,7 @@ func TestFeedRepository_RecordFeedFetched(t *testing.T) {
 	require.Equal(t, 0, got.NoChangeStreak)
 }
 
-// TestFeedRepository_IsR18 覆盖迁移 42 的 is_r18 字段：Create 落库 → GetByID 读回；
+// TestFeedRepository_IsR18 覆盖迁移 43 的 is_r18 字段：Create 落库 → GetByID 读回；
 // 默认创建为 false；Update 也能持久化 is_r18。
 func TestFeedRepository_IsR18(t *testing.T) {
 	db := testutil.NewTestDB(t)

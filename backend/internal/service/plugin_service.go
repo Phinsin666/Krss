@@ -12,6 +12,7 @@ import (
 	"krss/backend/internal/plugin"
 	"krss/backend/internal/repository"
 	"krss/backend/pkg/logger"
+	"krss/backend/pkg/network"
 )
 
 // PluginMaskedValue 出接口的掩码（凭据不进前端、不进日志；照 MCP 的 ••••••••）。
@@ -80,6 +81,10 @@ type pluginService struct {
 	filters InvokeFilterReader
 	// data 插件专属数据（56-19，迁移 34 的表）。nil = 该部署没开这块（调用回 ErrPluginDataUnavailable）。
 	data repository.PluginDataRepository
+	// net 插件网络代抓（评论插件的地基，规格 §3）：handler 只取插件 + 转调，SSRF / 白名单 / 超时在这里。
+	net *PluginNetService
+	// netClientFactory 代抓的出网客户端工厂（与 RSS 抓取同一套代理配置，含智能档）。
+	netClientFactory *network.ClientFactory
 }
 
 // InvokeEntryReader / InvokeFeedReader / InvokeFilterReader 是界面直调需要的只读能力。
@@ -119,12 +124,36 @@ func WithPluginDataRepo(data repository.PluginDataRepository) PluginServiceOptio
 	return func(s *pluginService) { s.data = data }
 }
 
+// WithPluginNetOutboundClient 让评论插件的代抓走统一出网客户端（复用 Feed/全局代理与智能档）。
+func WithPluginNetOutboundClient(f *network.ClientFactory) PluginServiceOption {
+	return func(s *pluginService) { s.netClientFactory = f }
+}
+
 func NewPluginService(registry *plugin.Registry, plugins repository.PluginRepository, settings repository.SettingsRepository, opts ...PluginServiceOption) PluginService {
 	svc := &pluginService{registry: registry, plugins: plugins, settings: settings}
 	for _, opt := range opts {
 		opt(svc)
 	}
+	var netOpts []PluginNetOption
+	if svc.netClientFactory != nil {
+		netOpts = append(netOpts, WithPluginNetClientFactory(svc.netClientFactory))
+	}
+	svc.net = NewPluginNetService(registry, netOpts...)
 	return svc
+}
+
+// PluginNet 代抓一次（POST /api/plugins/:id/net）。handler 用类型断言取这条能力
+// （与 DataTokenResolver 同一套做法）：只有真实现有它，不往 PluginService 接口上加方法，
+// 免得逼所有 mock 跟着改（本批在多棵树上并行，少动接口少冲突）。
+func (s *pluginService) PluginNet(ctx context.Context, pluginID string, req PluginNetRequest) (PluginNetResponse, error) {
+	if s.net == nil {
+		var netOpts []PluginNetOption
+		if s.netClientFactory != nil {
+			netOpts = append(netOpts, WithPluginNetClientFactory(s.netClientFactory))
+		}
+		s.net = NewPluginNetService(s.registry, netOpts...)
+	}
+	return s.net.Fetch(ctx, pluginID, req)
 }
 
 // ensureBuiltin 把表里没有的内置插件补进行（默认启用 ⇒ 老实例升级后行为零变化）。

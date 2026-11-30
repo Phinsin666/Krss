@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import { BarkNotifySection } from "./bark/BarkNotifySection";
+import { BiliCommentsSettingsSection } from "./bilicomments/BiliCommentsSettingsSection";
 import { RssHubSettingsSection } from "./rsshub/RssHubSettingsSection";
 
 /**
@@ -16,4 +17,6 @@ export const PLUGIN_SETTINGS_SECTIONS: Record<string, ComponentType> = {
   bark: BarkNotifySection,
   // 55-18：RSSHub 实例地址从「设置 → 通用」搬到这里（键 plugin.rsshub.base_url / access_key）
   rsshub: RssHubSettingsSection,
+  // 视频评论插件：B 站 Cookie（与评论面板内设置共用 plugin.bilicomments.bili_cookie）
+  bilicomments: BiliCommentsSettingsSection,
 };

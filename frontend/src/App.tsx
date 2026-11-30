@@ -34,6 +34,7 @@ import {
   entryListScrollPositions,
 } from "@/components/entry-list/scroll-key";
 import { PictureMasonry, Lightbox } from "@/components/picture-masonry";
+import { VideoGrid, VideoDetail } from "@/components/video";
 import { MobileTabBar } from "@/components/mobile/MobileTabBar";
 import {
   applyMobileTabTap,
@@ -113,6 +114,7 @@ const defaultContentTypes: ContentType[] = [
   "picture",
   "notification",
   "social",
+  "video",
 ];
 const LazyEntryContent = lazy(async () => {
   const module = await import("@/components/entry-content");
@@ -583,7 +585,8 @@ function AuthenticatedApp() {
         item === "article" ||
         item === "picture" ||
         item === "notification" ||
-        item === "social",
+        item === "social" ||
+        item === "video",
     );
   }, [appearanceSettings]);
 
@@ -976,6 +979,63 @@ function AuthenticatedApp() {
           />
         </div>
       );
+    } else if (contentType === "video") {
+      mobileContent = (
+        <div className="mobile-reading-stack relative min-h-[var(--app-dvh)] w-screen max-w-full bg-background">
+          <section
+            className={cn(
+              "mobile-list-page min-h-[var(--app-dvh)] bg-background pb-[calc(4.5rem+env(safe-area-inset-bottom))]",
+              mobileView === "detail" && "pointer-events-none select-none",
+            )}
+            aria-hidden={mobileView === "detail"}
+            inert={mobileView === "detail" ? true : undefined}
+          >
+            <VideoGrid
+              selection={selection}
+              contentType={contentType}
+              unreadOnly={unreadOnly}
+              onToggleUnreadOnly={toggleUnreadOnly}
+              onMarkAllRead={handleMarkAllRead}
+              selectedEntryId={selectedEntryId}
+              onSelectEntry={selectEntry}
+              isMobile
+              onMenuClick={openSidebar}
+              onSelectFeedFromEntry={handleJumpToFeed}
+              feedJumpBackHref={jumpBackHref}
+              onBackFromFeedJump={handleBackFromFeedJump}
+              onSearchClick={() => setIsSearchOpen(true)}
+            />
+          </section>
+          <section
+            className={cn(
+              "mobile-detail-page fixed inset-0 z-30 h-[var(--app-dvh)] overflow-hidden bg-background",
+              isDetailInstantClose
+                ? "transition-none"
+                : "transition-transform duration-300 ease-out",
+              mobileView === "detail"
+                ? mobileDetailVertical
+                  ? "translate-y-0"
+                  : "translate-x-0"
+                : mobileDetailVertical
+                  ? "pointer-events-none translate-y-full"
+                  : "pointer-events-none translate-x-full",
+            )}
+            aria-hidden={mobileView !== "detail"}
+            inert={mobileView !== "detail" ? true : undefined}
+            onTransitionEnd={handleDetailTransitionEnd}
+          >
+            {retainedDetailEntryId ? (
+              <VideoDetail
+                entryId={retainedDetailEntryId}
+                onBack={handleMobileBack}
+                isMobile
+              />
+            ) : (
+              <EntryContentPlaceholder message={t("video.select_video")} />
+            )}
+          </section>
+        </div>
+      );
     } else {
       // List and detail views rendered together, controlled by CSS
       mobileContent = (
@@ -1219,6 +1279,64 @@ function AuthenticatedApp() {
           showSidebar={showSidebar}
         />
         <Lightbox />
+      </>
+    );
+  }
+
+  // Desktop video mode - two column layout (sidebar + full-width grid);
+  // 列表常驻不卸载，点卡片只在网格上盖一层详情。
+  if (contentType === "video") {
+    return (
+      <>
+        <ThreeColumnLayout
+          sidebar={sidebarContent}
+          list={null}
+          content={
+            <div className="relative h-full min-h-0">
+              <section
+                className={cn(
+                  "h-full min-h-0",
+                  selectedEntryId && "pointer-events-none select-none",
+                )}
+                aria-hidden={selectedEntryId ? true : undefined}
+                inert={selectedEntryId ? true : undefined}
+              >
+                <VideoGrid
+                  selection={selection}
+                  contentType={contentType}
+                  unreadOnly={unreadOnly}
+                  onToggleUnreadOnly={toggleUnreadOnly}
+                  onMarkAllRead={handleMarkAllRead}
+                  selectedEntryId={selectedEntryId}
+                  onSelectEntry={selectEntry}
+                  isTablet={isTablet}
+                  onToggleSidebar={toggleSidebarVisible}
+                  sidebarVisible={sidebarVisible}
+                  onSelectFeedFromEntry={handleJumpToFeed}
+                  feedJumpBackHref={jumpBackHref}
+                  onBackFromFeedJump={handleBackFromFeedJump}
+                />
+              </section>
+
+              {selectedEntryId && (
+                <section className="absolute inset-0 z-10 overflow-hidden bg-background">
+                  <VideoDetail
+                    entryId={selectedEntryId}
+                    onBack={() => selectEntry(null)}
+                  />
+                </section>
+              )}
+            </div>
+          }
+          hideList
+          showSidebar={showSidebar}
+        />
+        <ImagePreview />
+        <ShortcutsHelpDialog
+          open={isShortcutsOpen}
+          onOpenChange={(open) => shortcutsHelp.set(open)}
+        />
+        <SearchModal open={isSearchOpen} onOpenChange={setIsSearchOpen} />
       </>
     );
   }

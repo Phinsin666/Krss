@@ -20,8 +20,8 @@ type Feed struct {
 	ProxyMode   *ProxyMode
 	ProxyConfig *ProxyOverrideConfig
 	IconPath    *string
-	Type        string // article, picture, notification, social
-	// IsR18 R18 内容标记（迁移 42）：true = 该订阅为 R18 内容，默认 false。
+	Type        string // article, picture, video, notification, social
+	// IsR18 R18 内容标记（迁移 43）：true = 该订阅为 R18 内容，默认 false。
 	IsR18 bool
 	// SourceType：这条订阅「怎么取数」——rss（默认）/ mcp（16 批：MCP 取到的内容当 Feed 处理）。
 	// 老数据是列默认值 'rss' ⇒ 行为零变化。

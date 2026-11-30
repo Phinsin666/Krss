@@ -12,7 +12,8 @@ import type {
  * 插件自带界面的沙箱容器（56-25）。
  *
  * 插件的 HTML/JS 由 `GET /api/plugins/:id/ui/*` 发（56-24），这里只做三件事：
- *   1. 用 `sandbox="allow-scripts"` 把页面装进 opaque origin —— **不给** `allow-same-origin`，
+ *   1. 用 `sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"` 把页面装进
+ *      opaque origin —— **不给** `allow-same-origin`（那才是能掀桌的那个），
  *      于是插件脚本碰不到宿主的 DOM / localStorage / 登录态（`window.parent.document` 直接抛
  *      SecurityError），也不能读宿主的 cookie。`referrerPolicy="no-referrer"` 免得把宿主地址带出去。
  *   2. 载入完成（onLoad）发一条 `host:init`：协议版本、插件 id、权限、语言、主题变量、
@@ -88,6 +89,7 @@ export function SandboxFrame({
   const entryId = entry?.id ?? "";
   const entryTitle = entry?.title ?? "";
   const entryUrl = entry?.url ?? "";
+  const entryFeedId = entry?.feedId;
   const viewId = view?.id ?? "";
   const viewTitle = view?.title ?? "";
 
@@ -120,6 +122,7 @@ export function SandboxFrame({
               id: entryId,
               ...(entryTitle ? { title: entryTitle } : {}),
               ...(entryUrl ? { url: entryUrl } : {}),
+              ...(entryFeedId ? { feedId: entryFeedId } : {}),
             }
           : undefined,
         view: viewId
@@ -138,6 +141,7 @@ export function SandboxFrame({
       entryId,
       entryTitle,
       entryUrl,
+      entryFeedId,
       viewId,
       viewTitle,
       onNavigate,
@@ -172,7 +176,7 @@ export function SandboxFrame({
         src={`/api/plugins/${encodeURIComponent(pluginId)}/ui/${encodePluginPath(page)}`}
         // 关键：只有 allow-scripts。加了 allow-same-origin 就等于把插件放进宿主源里，
         // 沙箱形同虚设（插件能直接读 localStorage 里的 token）。
-        sandbox="allow-scripts"
+        sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
         referrerPolicy="no-referrer"
         className={cn("h-full w-full border-0", className)}
         title={title}

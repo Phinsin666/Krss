@@ -1,0 +1,124 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Entry, Feed } from "@/types/api";
+
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+}));
+
+vi.mock("@/lib/use-authed-image", () => ({
+  useAuthedImageUrl: (src?: string) => src,
+}));
+
+vi.mock("@/lib/image-proxy", () => ({
+  getProxiedImageUrl: (url: string) => url,
+  toAbsoluteUrl: (url: string) => url,
+}));
+
+vi.mock("@/lib/server-url", () => ({
+  apiUrl: (path: string) => path,
+}));
+
+vi.mock("@/lib/date-utils", () => ({
+  formatRelativeTime: () => "2 天前",
+}));
+
+vi.mock("@/components/ui/feed-icon", () => ({
+  FeedIcon: () => <span data-testid="feed-icon" />,
+}));
+
+vi.mock("@/components/entry-list/entry-source-jump", () => ({
+  useEntrySourceJump: () => ({ sourceProps: null }),
+}));
+
+// 悬停判定与起播被 mock：测试只需关心「是否挂载 <video> / <iframe>」。
+vi.mock("./hover-preview", () => ({
+  HOVER_DELAY_MS: 0,
+  canHoverPreview: () => true,
+  startMutedPreview: vi.fn(),
+}));
+
+import { VideoCard } from "./VideoCard";
+
+function makeEntry(overrides: Partial<Entry>): Entry {
+  return {
+    id: "1",
+    feedId: "10",
+    title: "一个视频标题",
+    url: "https://example.com/watch",
+    content: "",
+    thumbnailUrl: "https://example.com/thumb.jpg",
+    read: false,
+    starred: false,
+    muted: false,
+    createdAt: "2026-01-01T00:00:00Z",
+    updatedAt: "2026-01-01T00:00:00Z",
+    ...overrides,
+  } as Entry;
+}
+
+const feed = { id: "10", title: "频道名", iconPath: undefined } as unknown as Feed;
+
+describe("VideoCard", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("渲染标题与频道，并在有 durationSeconds 时显示时长角标", () => {
+    render(
+      <VideoCard
+        entry={makeEntry({ durationSeconds: 125 })}
+        feed={feed}
+        onOpen={() => undefined}
+      />,
+    );
+    expect(screen.getByText("一个视频标题")).toBeTruthy();
+    expect(screen.getByText("频道名")).toBeTruthy();
+    // 125 秒 → 2:05
+    expect(screen.getByText("2:05")).toBeTruthy();
+  });
+
+  it("没有时长时不显示角标", () => {
+    render(
+      <VideoCard entry={makeEntry({ durationSeconds: undefined })} feed={feed} onOpen={() => undefined} />,
+    );
+    expect(screen.queryByText(/^\d+:\d{2}$/)).toBeNull();
+  });
+
+  it("直接视频地址悬停约 120ms 后挂载静音预览 <video>（不挂 iframe）", () => {
+    const { container } = render(
+      <VideoCard
+        entry={makeEntry({ url: "https://example.com/clip.mp4" })}
+        feed={feed}
+        onOpen={() => undefined}
+      />,
+    );
+    const card = screen.getByTestId("video-card");
+    fireEvent.mouseEnter(card);
+    act(() => {
+      vi.runAllTimers();
+    });
+    expect(container.querySelector("video")).not.toBeNull();
+    expect(container.querySelector("iframe")).toBeNull();
+  });
+
+  it("iframe 源（bilibili / youtube）悬停只做微动效，不挂 iframe、不挂 video", () => {
+    const { container } = render(
+      <VideoCard
+        entry={makeEntry({ url: "https://www.bilibili.com/video/BV1xx411c7mD" })}
+        feed={feed}
+        onOpen={() => undefined}
+      />,
+    );
+    const card = screen.getByTestId("video-card");
+    fireEvent.mouseEnter(card);
+    act(() => {
+      vi.runAllTimers();
+    });
+    expect(container.querySelector("iframe")).toBeNull();
+    expect(container.querySelector("video")).toBeNull();
+  });
+});

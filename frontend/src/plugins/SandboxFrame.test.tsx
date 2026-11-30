@@ -6,7 +6,7 @@ import { SandboxFrame } from "./SandboxFrame";
  * 56-25：沙箱 iframe 本身。
  *
  * bridge 的协议在 `bridge.test.ts` 里逐条测；这里只钉三件「宿主非做不可」的事：
- *   - `sandbox` 只有 `allow-scripts`（多一个 `allow-same-origin` 沙箱就废了）；
+ *   - `sandbox` 只能是 allow-scripts + allow-popups[-to-escape-sandbox]（多一个 `allow-same-origin` 沙箱就废了）；
  *   - `src` 指向插件自带的 UI 通道，且不吃 referrer；
  *   - onLoad 之后真的发 `host:init`，以及 `plugin:ui.confirm` 能走一趟 HeroUI 弹窗。
  */
@@ -52,10 +52,12 @@ describe("SandboxFrame", () => {
     document.documentElement.style.removeProperty("--foreground");
   });
 
-  it("沙箱属性：只有 allow-scripts（无 allow-same-origin）+ 不带 referrer", () => {
+  it("沙箱属性：allow-scripts + 允许开新标签页（无 allow-same-origin）+ 不带 referrer", () => {
     const { frame } = renderFrame();
 
-    expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(frame.getAttribute("sandbox")).toBe(
+      "allow-scripts allow-popups allow-popups-to-escape-sandbox",
+    );
     // 有 allow-same-origin 就等于把插件放进宿主源里（能读 localStorage 的 token）
     expect(frame.getAttribute("sandbox")).not.toContain("allow-same-origin");
     expect(frame.getAttribute("referrerpolicy")).toBe("no-referrer");

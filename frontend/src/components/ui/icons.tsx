@@ -134,6 +134,29 @@ export function SocialIcon({ className }: IconProps) {
   );
 }
 
+export function VideoIcon({ className }: IconProps) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.7}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {/* 圆角卡片轮廓，与文章/图片同形 */}
+      <rect x="3" y="4.5" width="18" height="15" rx="4.5" />
+      {/* 实心播放三角（与图片/通知的实心点同一语汇） */}
+      <path
+        d="M10 9.2v5.6a.6.6 0 0 0 .92.5l4.2-2.8a.6.6 0 0 0 0-1l-4.2-2.8a.6.6 0 0 0-.92.5z"
+        fill="currentColor"
+        stroke="none"
+      />
+    </svg>
+  );
+}
+
 export function BackIcon({ className }: IconProps) {
   return (
     <svg

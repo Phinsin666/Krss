@@ -99,6 +99,20 @@ func TestPluginUIHandler_NoPermission(t *testing.T) {
 	require.NotEqual(t, "no-store", rec.Header().Get("Cache-Control"), "403 不该带上资源响应头")
 }
 
+// TestPluginUIHandler_BridgeJS 内置插件 FS 里没有 bridge.js 时，宿主仍直出 SDK 内嵌那份：
+// 插件页的 <script src="./bridge.js"> 不能 404（内置插件走 FileServer，不经过 SDK 的 uiAsset 特判）。
+func TestPluginUIHandler_BridgeJS(t *testing.T) {
+	e, _ := newUIServer(t)
+
+	rec := doJSON(e, http.MethodGet, "/api/plugins/ui-demo/ui/bridge.js", "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Contains(t, rec.Body.String(), "window.krss", "要发 SDK 那份 bridge（暴露 window.krss）")
+	require.Contains(t, rec.Header().Get("Content-Type"), "javascript")
+	require.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
+	// 沙箱 CSP 照旧（bridge 也是沙箱资源，出网仍然封死）
+	require.Contains(t, rec.Header().Get("Content-Security-Policy"), "connect-src 'none'")
+}
+
 // TestPluginUIHandler_Disabled 停用的插件 409（与 /settings、/invoke、/data 同口径）。
 func TestPluginUIHandler_Disabled(t *testing.T) {
 	e, registry := newUIServer(t)

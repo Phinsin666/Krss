@@ -10,9 +10,12 @@
  *   host→plugin  host:data.result     {id, value?, error?}
  *   host→plugin  host:entries.result  {id, entry?, error?}
  *   host→plugin  host:confirm.result  {id, confirmed}
+ *   host→plugin  host:net.result      {id, status?, headers?, body?, error?}
+ *   host→plugin  host:bili.login.result {id, result?, error?}
  *   host→plugin  host:export.result   {id, error}（v1 不做导出）
- *   plugin→host  plugin:ready | plugin:data.get|set|list|remove | plugin:entries.get
- *                | plugin:ui.toast | plugin:ui.confirm | plugin:navigate | plugin:export
+ *   plugin→host  plugin:ready | plugin:data.get|set|list|remove | plugin:settings.get|set
+ *                | plugin:entries.get | plugin:ui.toast | plugin:ui.confirm | plugin:navigate
+ *                | plugin:net.get | plugin:bili.login.start|poll | plugin:export
  *
  * 三条硬规矩：
  *   1. **只认自己那个 iframe**：`event.source === frameWindow`，否则整条丢掉（连回执都不发 ——
@@ -26,10 +29,15 @@ import { getEntry } from "@/api";
 import { showToast } from "@/stores/toast-store";
 import type { Entry } from "@/types/api";
 import {
+  createBilibiliLoginQRCode,
   deletePluginData,
   fetchPluginData,
+  fetchPluginNet,
+  fetchPluginSettings,
   listPluginData,
+  pollBilibiliLoginStatus,
   putPluginData,
+  savePluginSettings,
 } from "./api";
 
 /** 协议版本：宿主与插件对齐用，插件可以据此提示「你的 SDK 太旧」 */
@@ -40,6 +48,12 @@ export const BRIDGE_VERSION = 1;
  * 就回 `{error:"timeout"}`：沙箱那边至少能收尾、能给用户一句失败，而不是永远转圈。
  */
 export const BRIDGE_TIMEOUT_MS = 10_000;
+
+/**
+ * 网络代抓的超时（比默认 10s 宽）。评论接口偶尔慢，且后端本身给 15s 整体超时，
+ * 两端口径对齐：宿主在 15s 内没拿到就回 `{error:"timeout"}`。
+ */
+export const BRIDGE_NET_TIMEOUT_MS = 15_000;
 
 /**
  * 抄给插件的主题变量。
@@ -102,7 +116,13 @@ export type PluginBridgeView = { id: string; title?: string };
  * 正文**不在这里**：正文要插件自己 `plugin:entries.get` 并按权限拿，否则「打开一个插件视图」
  * 这个动作本身就成了绕过权限的全文通道。
  */
-export type PluginBridgeEntry = { id: string; title?: string; url?: string };
+export type PluginBridgeEntry = {
+  id: string;
+  title?: string;
+  url?: string;
+  /** 条目所属订阅：给 plugin:net.get 用它按订阅解析代抓代理（含智能档） */
+  feedId?: string;
+};
 
 /** 插件发来的一条消息（只描述我们读得到的部分） */
 type IncomingMessage = {
@@ -197,6 +217,31 @@ function errorMessage(error: unknown): string {
 }
 
 /**
+ * 网络代抓的 url 必须是 http/https 绝对地址。
+ *
+ * 只在这里做「形状」校验；白名单 / SSRF / 超时 / 大小上限都在后端 net 端点。
+ * 沙箱不能借 net.get 揣任意 scheme（file:、javascript: 等）进来。
+ */
+function isHttpUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+/** 把插件传来的 headers 收成「只留字符串值」的 Record（非对象/非字符串一律丢）。 */
+function readHeaders(value: unknown): Record<string, string> | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const out: Record<string, string> = {};
+  for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof val === "string") out[key] = val;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/**
  * 建一个宿主侧 bridge。
  *
  * 纯函数 + 闭包，不碰 React 状态：SandboxFrame 只负责把 `contentWindow`、确认框、路由
@@ -218,6 +263,9 @@ export function createPluginBridge(options: PluginBridgeOptions): PluginBridge {
 
   const granted = new Set(permissions);
   const can = (permission: string) => granted.has(permission);
+  // host:init 只发一次：iframe onLoad 和插件 plugin:ready 都可能触发，
+  // 重复 init 会让插件把首屏加载跑两遍（曾导致评论设置行渲染两次）。
+  let initSent = false;
 
   function post(type: string, payload: Record<string, unknown>): void {
     const target = frameWindow();
@@ -227,6 +275,8 @@ export function createPluginBridge(options: PluginBridgeOptions): PluginBridge {
   }
 
   function sendInit(): void {
+    if (initSent) return;
+    initSent = true;
     post("host:init", {
       version: BRIDGE_VERSION,
       pluginId,
@@ -333,6 +383,69 @@ export function createPluginBridge(options: PluginBridgeOptions): PluginBridge {
     }
   }
 
+  /**
+   * 网络代抓（规格 §2）：插件在沙箱里不能联网，请宿主代抓。
+   *
+   * 三道门：权限 `network`（没有就回 error，**不打后端、不发外网**）→ url 必须是 http/https
+   * 绝对地址 → 调后端 `POST /api/plugins/:id/net`（白名单 / SSRF / 超时 / 大小都在后端）。
+   * 回执统一走 `host:net.result`：成功 `{status, headers, body}`、失败 `{error}`。
+   */
+  async function handleNet(
+    payload: Record<string, unknown>,
+    id: string,
+  ): Promise<void> {
+    const reply = (body: {
+      status?: number;
+      headers?: Record<string, string>;
+      body?: string;
+      error?: string;
+    }) => post("host:net.result", { id, ...body });
+
+    if (!can("network")) {
+      reply({ error: "permission denied: network" });
+      return;
+    }
+    const url = str(payload.url);
+    if (!isHttpUrl(url)) {
+      reply({ error: "invalid url: only absolute http/https url is allowed" });
+      return;
+    }
+    const method = (str(payload.method).toUpperCase() || "GET") as string;
+    if (method !== "GET" && method !== "POST") {
+      reply({ error: "invalid method: only GET or POST is allowed" });
+      return;
+    }
+    const headers = readHeaders(payload.headers);
+    const body = str(payload.body);
+
+    try {
+      const outcome = await withTimeout(
+        fetchPluginNet(pluginId, {
+          url,
+          method,
+          headers,
+          body: body || undefined,
+          ...(entry?.feedId && Number(entry.feedId) > 0
+            ? { feedId: Number(entry.feedId) }
+            : {}),
+        }),
+        BRIDGE_NET_TIMEOUT_MS,
+      );
+      if (!outcome.ok) {
+        reply({ error: outcome.error });
+        return;
+      }
+      const result = outcome.value;
+      reply({
+        status: result.status,
+        headers: result.headers ?? {},
+        body: result.body ?? "",
+      });
+    } catch (error) {
+      reply({ error: errorMessage(error) });
+    }
+  }
+
   async function handleConfirm(
     payload: Record<string, unknown>,
     id: string,
@@ -369,6 +482,80 @@ export function createPluginBridge(options: PluginBridgeOptions): PluginBridge {
     else if (entryId) navigate({ entryId });
   }
 
+  /**
+   * 插件读写自己的设置（plugin:settings.get/set）。
+   *
+   * 只能动**自己的**键：pluginId 是桥闭包里宿主给定的，插件传不进来；
+   * 没有 `settings` 权限一律回 error，不去打接口。设置值全部是字符串。
+   */
+  async function handleSettings(
+    action: "get" | "set",
+    payload: Record<string, unknown>,
+    id: string,
+  ): Promise<void> {
+    if (!can("settings")) {
+      post("host:settings.result", {
+        id,
+        error: "permission denied: settings",
+      });
+      return;
+    }
+    try {
+      const outcome = await withTimeout(
+        action === "get"
+          ? fetchPluginSettings(pluginId)
+          : savePluginSettings(pluginId, {
+              [str(payload.key)]: str(payload.value),
+            }),
+        timeoutMs,
+      );
+      if (!outcome.ok) {
+        post("host:settings.result", { id, error: outcome.error });
+        return;
+      }
+      post("host:settings.result", { id, values: outcome.value });
+    } catch (error) {
+      post("host:settings.result", { id, error: errorMessage(error) });
+    }
+  }
+
+  /**
+   * B 站网页扫码登录（评论面板里也能直接登录）。
+   *
+   * 插件 iframe 拿不到宿主 API，也生成不了二维码；由宿主代它调现有扫码接口，
+   * 把 `{url, qrcodeKey, image(data URL)}` 与轮询结果原样回给插件。
+   * 只认 `network` 权限（与评论代抓同一档），没有就不打接口。
+   */
+  async function handleBiliLogin(
+    action: "start" | "poll",
+    payload: Record<string, unknown>,
+    id: string,
+  ): Promise<void> {
+    if (!can("network")) {
+      post("host:bili.login.result", {
+        id,
+        error: "permission denied: network",
+      });
+      return;
+    }
+    try {
+      const outcome =
+        action === "start"
+          ? await withTimeout(createBilibiliLoginQRCode(), timeoutMs)
+          : await withTimeout(
+              pollBilibiliLoginStatus(str(payload.key)),
+              timeoutMs,
+            );
+      if (!outcome.ok) {
+        post("host:bili.login.result", { id, error: outcome.error });
+        return;
+      }
+      post("host:bili.login.result", { id, result: outcome.value });
+    } catch (error) {
+      post("host:bili.login.result", { id, error: errorMessage(error) });
+    }
+  }
+
   function handleMessage(event: MessageEvent): void {
     const frame = frameWindow();
     // ① 只认自己那个 iframe：别的窗口（含宿主自己的 top）发来的 plugin:* 是想冒充插件
@@ -382,7 +569,10 @@ export function createPluginBridge(options: PluginBridgeOptions): PluginBridge {
 
     switch (data.type) {
       case "plugin:ready":
-        // 沙箱脚本起来了。宿主不依赖它（init 是 onLoad 就发的），留个位给将来的握手日志
+        // 沙箱脚本起来了：这里补发一次 init，作为 onLoad 的兜底握手。
+        // （iframe 的 load 事件可能早于插件脚本挂好 message 监听，导致那一次 init 丢掉；
+        //   插件 ready 到达时它一定已经能收消息，补发一次既便宜又幂等。）
+        sendInit();
         return;
       case "plugin:data.get":
         void handleData("get", payload, id);
@@ -396,8 +586,23 @@ export function createPluginBridge(options: PluginBridgeOptions): PluginBridge {
       case "plugin:data.remove":
         void handleData("remove", payload, id);
         return;
+      case "plugin:settings.get":
+        void handleSettings("get", payload, id);
+        return;
+      case "plugin:settings.set":
+        void handleSettings("set", payload, id);
+        return;
       case "plugin:entries.get":
         void handleEntriesGet(payload, id);
+        return;
+      case "plugin:net.get":
+        void handleNet(payload, id);
+        return;
+      case "plugin:bili.login.start":
+        void handleBiliLogin("start", payload, id);
+        return;
+      case "plugin:bili.login.poll":
+        void handleBiliLogin("poll", payload, id);
         return;
       case "plugin:ui.toast":
         toast(str(payload.message));

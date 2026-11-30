@@ -86,10 +86,23 @@ function extractYouTubeId(url: URL): string | undefined {
   return cleanYouTubeId(id);
 }
 
+export type BilibiliPlayerMode = "external" | "mobile";
+
+export interface ResolveIframeSrcOptions {
+  /**
+   * B 站播放器形态：
+   * - `mobile`（默认，正文里的旧口径）：黑板 HTML5 移动播放页，兼容性最好但控制条没有清晰度菜单；
+   * - `external`：官方外链播放器 `player.bilibili.com/player.html`，带「清晰度」菜单（720P/480P 登录即享）。
+   *   视频详情页默认用官方外链，白屏/被拒嵌时回落到 `mobile`。
+   */
+  bilibiliPlayer?: BilibiliPlayerMode;
+}
+
 /** 把正文里的 iframe 地址归一成可安全内嵌的地址；不在白名单 / 非 http(s) 返回 null。 */
 export function resolveIframeSrc(
   raw: string | undefined,
   extraHosts: readonly string[] = [],
+  options: ResolveIframeSrcOptions = {},
 ): string | null {
   const url = toHttpUrl(raw);
   if (!url) return null;
@@ -102,6 +115,12 @@ export function resolveIframeSrc(
       url.searchParams.get("bvid") ??
       url.pathname.match(/BV[0-9A-Za-z]+/)?.[0];
     if (bvid) {
+      if (options.bilibiliPlayer === "external") {
+        // 官方外链播放器：控制条带「清晰度」菜单，登录 B 站可切 720P/1080P。
+        return `https://player.bilibili.com/player.html?bvid=${encodeURIComponent(
+          bvid,
+        )}&p=1&autoplay=0&high_quality=1&danmaku=0`;
+      }
       return `https://www.bilibili.com/blackboard/html5mobileplayer.html?isOutside=true&bvid=${encodeURIComponent(
         bvid,
       )}&p=1&hideCoverInfo=1&danmaku=0`;
@@ -149,6 +168,13 @@ const IFRAME_SANDBOX =
 export interface ArticleIframeProps
   extends React.IframeHTMLAttributes<HTMLIFrameElement> {
   src?: string;
+  /** B 站播放器形态，透传给 `resolveIframeSrc`；默认 mobile（正文旧口径）。 */
+  bilibiliPlayer?: BilibiliPlayerMode;
+  /**
+   * 是否允许 iframe 内开新标签页。视频详情默认关掉：B 站官方播放器里点「1080P」
+   * 这类需要登录的清晰度会 `window.open` 到 bilibili.com，用户要的是留在播放器里，不是跳站。
+   */
+  allowPopups?: boolean;
 }
 
 function isTinyOrHidden(
@@ -210,9 +236,14 @@ export function ArticleIframe({
   width,
   height,
   hidden,
+  bilibiliPlayer = "mobile",
+  allowPopups = true,
   ...rest
 }: ArticleIframeProps) {
   const { t } = useTranslation();
+  const sandbox = allowPopups
+    ? IFRAME_SANDBOX
+    : "allow-scripts allow-same-origin allow-presentation";
   const extraHosts = useUISettingKey("iframeVideoHosts") ?? [];
   const unknownClickToLoad =
     useUISettingKey("iframeUnknownClickToLoad") !== false;
@@ -220,7 +251,7 @@ export function ArticleIframe({
   const [activated, setActivated] = useState(false);
 
   const srcUrl = toHttpUrl(src);
-  const resolved = resolveIframeSrc(src, extraHosts);
+  const resolved = resolveIframeSrc(src, extraHosts, { bilibiliPlayer });
   const rawSrcUrl = srcUrl?.toString() ?? null;
   const srcHost = srcUrl?.hostname ?? "";
   // 已知站点但解析失败（YouTube playlist / 畸形 id）不能再给「点击加载」——
@@ -290,7 +321,7 @@ export function ArticleIframe({
               title={title || fallback.host}
               loading="lazy"
               referrerPolicy="strict-origin-when-cross-origin"
-              sandbox={IFRAME_SANDBOX}
+              sandbox={sandbox}
               allow={DEFAULT_ALLOW}
               allowFullScreen
               className="absolute inset-0 h-full w-full border-0"
@@ -331,7 +362,7 @@ export function ArticleIframe({
           title={title || t("article_iframe.embedded_video")}
           loading="lazy"
           referrerPolicy="strict-origin-when-cross-origin"
-          sandbox={IFRAME_SANDBOX}
+          sandbox={sandbox}
           allow={DEFAULT_ALLOW}
           allowFullScreen
           className="absolute inset-0 h-full w-full border-0"

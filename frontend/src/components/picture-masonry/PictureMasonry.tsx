@@ -35,6 +35,7 @@ import { getEntryImages } from "@/lib/extract-images";
 import { EntryListHeader } from "@/components/entry-list/EntryListHeader";
 import { MobileDocumentHeader } from "@/components/layout/MobileDocumentHeader";
 import { useEntryListScrollSurface } from "@/components/entry-list/scroll-surface";
+import { useViewRefresh } from "@/hooks/useViewRefresh";
 import type { ContentType, Entry, Feed } from "@/types/api";
 
 interface PictureMasonryProps {
@@ -199,6 +200,8 @@ export function PictureMasonry({
 
   const { data: feeds = [] } = useFeeds();
   const { data: folders = [] } = useFolders();
+  const { onRefresh, isRefreshing, refreshTotal, refreshCompleted } =
+    useViewRefresh(selection, contentType);
   const { data: unreadCounts } = useUnreadCounts();
   const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading } =
     useEntriesInfinite({
@@ -471,6 +474,10 @@ export function PictureMasonry({
           onToggleUnreadOnly={onToggleUnreadOnly}
           onMarkAllRead={onMarkAllRead}
           scrollToTopScope="picture"
+          onRefresh={onRefresh}
+          isRefreshing={isRefreshing}
+          refreshTotal={refreshTotal}
+          refreshCompleted={refreshCompleted}
           isMobile={isMobile}
           onMenuClick={onMenuClick}
           isTablet={isTablet}

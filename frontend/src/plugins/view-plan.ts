@@ -27,6 +27,7 @@ const CONTENT_TYPES: readonly ContentType[] = [
   "picture",
   "notification",
   "social",
+  "video",
 ];
 
 export function isContentType(value: string): value is ContentType {

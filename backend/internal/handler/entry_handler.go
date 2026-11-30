@@ -196,7 +196,7 @@ func (h *EntryHandler) Search(c echo.Context) error {
 // @Produce json
 // @Param feedId query int false "Filter by feed ID"
 // @Param folderId query int false "Filter by folder ID"
-// @Param contentType query string false "Filter by content type (article, picture, notification, social)"
+// @Param contentType query string false "Filter by content type (article, picture, video, notification, social)"
 // @Param unreadOnly query bool false "Only return unread entries"
 // @Param starredOnly query bool false "Only return starred entries"
 // @Param includeMuted query bool false "Include entries muted by filter rules"
@@ -238,7 +238,7 @@ func (h *EntryHandler) List(c echo.Context) error {
 	}
 
 	if raw := c.QueryParam("contentType"); raw != "" {
-		if raw != "article" && raw != "picture" && raw != "notification" && raw != "social" {
+		if raw != "article" && raw != "picture" && raw != "notification" && raw != "social" && raw != "video" {
 			return c.JSON(http.StatusBadRequest, errorResponse{Error: "invalid contentType"})
 		}
 		params.ContentType = &raw
@@ -348,7 +348,7 @@ func (h *EntryHandler) Count(c echo.Context) error {
 		params.ViewID = &id
 	}
 	if raw := c.QueryParam("contentType"); raw != "" {
-		if raw != "article" && raw != "picture" && raw != "notification" && raw != "social" {
+		if raw != "article" && raw != "picture" && raw != "notification" && raw != "social" && raw != "video" {
 			return c.JSON(http.StatusBadRequest, errorResponse{Error: "invalid contentType"})
 		}
 		params.ContentType = &raw
@@ -535,7 +535,7 @@ func (h *EntryHandler) MarkAllAsRead(c echo.Context) error {
 	var contentType *string
 	if req.ContentType != nil {
 		ct := *req.ContentType
-		if ct != "article" && ct != "picture" && ct != "notification" && ct != "social" {
+		if ct != "article" && ct != "picture" && ct != "notification" && ct != "social" && ct != "video" {
 			return c.JSON(http.StatusBadRequest, errorResponse{Error: "invalid contentType"})
 		}
 		contentType = &ct
@@ -667,7 +667,7 @@ func (h *EntryHandler) GetStarredCount(c echo.Context) error {
 // @Tags entries
 // @Produce json
 // @Param id path int true "View ID"
-// @Param contentType query string false "Only count this content type (article, picture, notification, social)"
+// @Param contentType query string false "Only count this content type (article, picture, video, notification, social)"
 // @Success 200 {object} viewMatchedFeedsResponse
 // @Failure 400 {object} errorResponse
 // @Failure 404 {object} errorResponse
@@ -680,7 +680,7 @@ func (h *EntryHandler) ViewMatchedFeeds(c echo.Context) error {
 
 	var contentType *string
 	if raw := c.QueryParam("contentType"); raw != "" {
-		if raw != "article" && raw != "picture" && raw != "notification" && raw != "social" {
+		if raw != "article" && raw != "picture" && raw != "notification" && raw != "social" && raw != "video" {
 			return c.JSON(http.StatusBadRequest, errorResponse{Error: "invalid contentType"})
 		}
 		contentType = &raw

@@ -10,14 +10,20 @@
  * 协议（与宿主 bridge v1 一一对应）：
  *   插件 → 宿主  plugin:ready
  *               plugin:data.get|set|list|remove   {id, collection, key?, value?, prefix?}
+ *               plugin:settings.get|set           {id, key?, value?}（读写自己的插件设置）
  *               plugin:entries.get                {id, entryId}
  *               plugin:ui.toast                   {message}
  *               plugin:ui.confirm                 {id, title, body}
  *               plugin:navigate                   {viewId|entryId}
+ *               plugin:net.get                    {id, url, method?, headers?, body?}
+ *               plugin:bili.login.start|poll      {id, key?}
  *   宿主 → 插件  host:init                         {version, pluginId, permissions, locale, theme, entry?, view?}
  *               host:data.result                  {id, value?, error?}
  *               host:entries.result               {id, entry?, error?}
  *               host:confirm.result               {id, confirmed, error?}
+ *               host:settings.result              {id, values?, error?}
+ *               host:net.result                   {id, status?, headers?, body?, error?}
+ *               host:bili.login.result            {id, result?, error?}
  *               host:export.result                {id, error?}
  *               host:event                        {…}（selection 等主动事件，v1 尚未发出）
  *
@@ -62,7 +68,8 @@
    * 发一条要回执的请求：`id` 放进 payload（宿主 `requestIdOf` 先读 payload.id），
    * 超时后从 pending 里摘掉并 reject —— 迟到的回执不会二次结算。
    */
-  function request(type, payload) {
+  function request(type, payload, timeoutMs) {
+    var wait = timeoutMs || TIMEOUT_MS;
     return new Promise(function (resolve, reject) {
       var id = nextID();
       var body = { id: id };
@@ -71,8 +78,8 @@
       }
       var timer = setTimeout(function () {
         delete pending[id];
-        reject(new Error("bridge 超时：宿主 10 秒没有回执（" + type + "）"));
-      }, TIMEOUT_MS);
+        reject(new Error("bridge 超时：宿主 " + Math.round(wait / 1000) + " 秒没有回执（" + type + "）"));
+      }, wait);
       pending[id] = { resolve: resolve, reject: reject, timer: timer };
       post(type, body);
     });
@@ -95,6 +102,25 @@
     }
     if (type === "host:entries.result") {
       waiter.resolve(payload.entry);
+      return;
+    }
+    if (type === "host:settings.result") {
+      // 设置回执：{values: {key: value}}
+      waiter.resolve(payload.values || {});
+      return;
+    }
+    if (type === "host:bili.login.result") {
+      // B 站扫码登录：{url, qrcodeKey, image} 或 {status, cookie?, message?}
+      waiter.resolve(payload.result || {});
+      return;
+    }
+    if (type === "host:net.result") {
+      // 代抓回执：{status, headers, body}（错误已在上面按 payload.error reject 掉）。
+      waiter.resolve({
+        status: payload.status,
+        headers: payload.headers || {},
+        body: payload.body === undefined || payload.body === null ? "" : payload.body
+      });
       return;
     }
     waiter.resolve(payload.value);
@@ -136,6 +162,14 @@
     return request("plugin:data." + action, payload);
   }
 
+  function settingsRequest(action, payload) {
+    return request("plugin:settings." + action, payload);
+  }
+
+  function biliLoginRequest(action, payload) {
+    return request("plugin:bili.login." + action, payload || {});
+  }
+
   function requireText(name, value) {
     var text = value === undefined || value === null ? "" : String(value);
     if (!text) throw new Error(name + " 不能为空");
@@ -171,6 +205,29 @@
       if (typeof fn === "function") eventHandlers.push(fn);
     },
 
+    /** 插件设置：与「设置 → 插件」里那张卡片共用同一份值（键 plugin.<id>.<key>） */
+    settings: {
+      get: function () {
+        return settingsRequest("get", {});
+      },
+      set: function (key, value) {
+        return settingsRequest("set", {
+          key: requireText("key", key),
+          value: typeof value === "string" ? value : JSON.stringify(value)
+        });
+      }
+    },
+
+    /** B 站扫码登录：宿主代调扫码接口，插件只显示二维码与轮询状态。需 network 权限 */
+    biliLogin: {
+      start: function () {
+        return biliLoginRequest("start", {});
+      },
+      poll: function (key) {
+        return biliLoginRequest("poll", { key: requireText("key", key) });
+      }
+    },
+
     data: {
       get: function (collection, key) {
         return dataRequest("get", {
@@ -204,6 +261,29 @@
       /** 读一条条目（正文要不要得到看插件声明的 entries:read / entries:full） */
       get: function (id) {
         return request("plugin:entries.get", { entryId: requireText("entryId", id) });
+      }
+    },
+
+    /**
+     * 宿主的网络代抓（视频评论插件用）。
+     *
+     * 沙箱页面自己不能联网（opaque origin + CSP connect-src 'none'），只能请宿主代抓。
+     * 要声明 network 权限，否则宿主回 permission denied。返回 Promise<{status, headers, body}>。
+     * 网络请求偶尔慢：这条给 15s 超时（比默认 10s 宽），与宿主侧一致。
+     */
+    net: {
+      get: function (url, opts) {
+        var options = opts || {};
+        return request(
+          "plugin:net.get",
+          {
+            url: requireText("url", url),
+            method: options.method ? String(options.method) : "",
+            headers: options.headers || {},
+            body: options.body === undefined || options.body === null ? "" : String(options.body)
+          },
+          15000
+        );
       }
     },
 

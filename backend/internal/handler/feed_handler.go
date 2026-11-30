@@ -32,7 +32,7 @@ type createFeedRequest struct {
 	// 16 批：sourceType=mcp 时走 MCP 建源（url 可空，改由 mcpConfig 描述怎么取数）。
 	SourceType string            `json:"sourceType"`
 	MCPConfig  *mcpFeedConfigReq `json:"mcpConfig"`
-	// IsR18 可选：订阅级 R18 内容标记（迁移 42），缺省 false。
+	// IsR18 可选：订阅级 R18 内容标记（迁移 43），缺省 false。
 	IsR18 *bool `json:"isR18"`
 }
 
@@ -117,7 +117,7 @@ type updateFeedAIRequest struct {
 	AutoSummary   *bool `json:"autoSummary"`
 	// ReaderMode：正文打开方式，nil = 跟随全局；true = 阅读模式，false = 原文
 	ReaderMode *bool `json:"readerMode"`
-	// IsR18：订阅级 R18 内容标记（迁移 42），nil = 保持原值不变。
+	// IsR18：订阅级 R18 内容标记（迁移 43），nil = 保持原值不变。
 	IsR18 *bool `json:"isR18"`
 }
 
@@ -151,7 +151,7 @@ type feedResponse struct {
 	// 16 批：rss（默认）/ mcp；MCPConfig 只有 mcp 源才有。
 	SourceType string          `json:"sourceType"`
 	MCPConfig  json.RawMessage `json:"mcpConfig,omitempty"`
-	// IsR18 订阅级 R18 内容标记（迁移 42）。
+	// IsR18 订阅级 R18 内容标记（迁移 43）。
 	IsR18 bool `json:"isR18"`
 }
 
@@ -256,7 +256,7 @@ func (h *FeedHandler) Create(c echo.Context) error {
 	if feedType == "" {
 		feedType = "article"
 	} else if !isValidContentType(feedType) {
-		return c.JSON(http.StatusBadRequest, errorResponse{Error: "type must be article, picture, notification, or social"})
+		return c.JSON(http.StatusBadRequest, errorResponse{Error: "type must be article, picture, video, notification, or social"})
 	}
 	// 16 批：MCP 订阅建源（建源向导最后一步）—— 同样落成一条普通 feed 行
 	if req.SourceType == model.FeedSourceMCP {
@@ -716,7 +716,7 @@ func (h *FeedHandler) UpdateType(c echo.Context) error {
 		return c.JSON(http.StatusBadRequest, errorResponse{Error: "invalid request"})
 	}
 	if !isValidContentType(req.Type) {
-		return c.JSON(http.StatusBadRequest, errorResponse{Error: "type must be article, picture, notification, or social"})
+		return c.JSON(http.StatusBadRequest, errorResponse{Error: "type must be article, picture, video, notification, or social"})
 	}
 	if err := h.service.UpdateType(c.Request().Context(), id, req.Type); err != nil {
 		logger.Error("feed update type failed", "module", "handler", "action", "update", "resource", "feed", "result", "failed", "feed_id", id, "type", req.Type, "error", err)

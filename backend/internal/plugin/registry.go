@@ -363,6 +363,10 @@ func (r *Registry) FetchClassifiers() []FetchClassifier {
 func (r *Registry) PluginContributions(pluginID string) []Contribution {
 	r.mu.RLock()
 	p, ok := r.plugins[pluginID]
+	var meta Meta
+	if ok {
+		meta = withTransport(p.Meta())
+	}
 	r.mu.RUnlock()
 	if !ok {
 		return nil
@@ -371,14 +375,22 @@ func (r *Registry) PluginContributions(pluginID string) []Contribution {
 	if !ok {
 		return nil
 	}
-	return sanitizeContributions(pluginID, provider.Contributions())
+	return sanitizeContributions(pluginID, provider.Contributions(),
+		append([]string(nil), meta.Permissions...), DeclaresPermission(meta, PermissionUICustom))
 }
 
 // AllContributions 全部**已启用**插件贡献的界面项，按 surface 分组。
 // 组内按插件 id 排序（稳定输出，前端不会因 map 迭代顺序跳位）；没有贡献时返回空 map（不是 nil）。
 func (r *Registry) AllContributions() map[Surface][]Contribution {
+	type pluginContribs struct {
+		items []Contribution
+		// permissions 该插件声明的全部权限（注入给沙箱 bridge；富面板 bridge 靠它放行 network/data）
+		permissions []string
+		// customAllowed 该插件是否声明了 ui:custom（富面板 Page 的前置条件）
+		customAllowed bool
+	}
 	ids := make([]string, 0, 4)
-	raw := make(map[string][]Contribution, 4)
+	raw := make(map[string]pluginContribs, 4)
 	r.mu.RLock()
 	for id, p := range r.plugins {
 		if !r.enabled[id] {
@@ -389,35 +401,51 @@ func (r *Registry) AllContributions() map[Surface][]Contribution {
 			continue
 		}
 		ids = append(ids, id)
-		raw[id] = provider.Contributions()
+		meta := withTransport(p.Meta())
+		raw[id] = pluginContribs{
+			items:         provider.Contributions(),
+			permissions:   append([]string(nil), meta.Permissions...),
+			customAllowed: DeclaresPermission(meta, PermissionUICustom),
+		}
 	}
 	r.mu.RUnlock()
 
 	sort.Strings(ids)
 	out := make(map[Surface][]Contribution, len(ids))
 	for _, id := range ids {
-		for _, item := range sanitizeContributions(id, raw[id]) {
+		entry := raw[id]
+		for _, item := range sanitizeContributions(id, entry.items, entry.permissions, entry.customAllowed) {
 			out[item.Surface] = append(out[item.Surface], item)
 		}
 	}
 	return out
 }
 
-// sanitizeContributions 清掉插件写错的界面项：未知 surface / 没 action / 没 id / 同 surface 内 id 重复。
+// sanitizeContributions 清掉插件写错的界面项：未知 surface / 没 action（富面板改为校验 page）/
+// 没 id / 同 surface 内 id 重复。
+// 富面板（声明了 Page）：surface 必须是 SurfaceEntryDetailFooter 且插件声明了 ui:custom，
+// 否则丢弃 —— 防止把 iframe 面板塞进按钮 / 右键菜单。没声明 Page 的旧贡献行为不变。
+// permissions / customAllowed 由调用方在锁内从插件 Meta 取出传入。
 // 丢弃一律留一条 warn（插件作者的错要能在日志里查到，不能静默少一个按钮）。
-func sanitizeContributions(pluginID string, items []Contribution) []Contribution {
+func sanitizeContributions(pluginID string, items []Contribution, permissions []string, customAllowed bool) []Contribution {
 	out := make([]Contribution, 0, len(items))
 	seen := make(map[string]bool, len(items))
 	for _, item := range items {
 		key := string(item.Surface) + "|" + item.ID
+		isPanel := strings.TrimSpace(item.Page) != ""
 		reason := ""
 		switch {
 		case !IsSupportedSurface(item.Surface):
 			reason = "unsupported surface"
-		case strings.TrimSpace(item.Action) == "":
-			reason = "empty action"
 		case strings.TrimSpace(item.ID) == "":
 			reason = "empty id"
+		case isPanel && item.Surface != SurfaceEntryDetailFooter:
+			reason = "page on non-panel surface"
+		case isPanel && !customAllowed:
+			reason = "page without ui:custom"
+		case !isPanel && strings.TrimSpace(item.Action) == "":
+			// 富面板不带 Action（点不到动作，直接渲染面板）；其它挂点仍必须有 action。
+			reason = "empty action"
 		case seen[key]:
 			reason = "duplicate id in surface"
 		}
@@ -433,6 +461,7 @@ func sanitizeContributions(pluginID string, items []Contribution) []Contribution
 		}
 		// 归属插件与权限都由宿主注入，插件声明时不必（也不该）自己填。
 		item.Plugin = pluginID
+		item.Permissions = append([]string(nil), permissions...)
 		out = append(out, item)
 	}
 	return out

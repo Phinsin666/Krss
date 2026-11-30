@@ -15,6 +15,7 @@ export const SURFACES = [
   "settings.section",
   "app.command",
   "view.toolbar",
+  "entry.detail.footer",
 ] as const;
 
 export type Surface = (typeof SURFACES)[number];

@@ -3,6 +3,7 @@ import {
   FileTextIcon,
   ImageIcon,
   SocialIcon,
+  VideoIcon,
 } from "@/components/ui/icons";
 import type { ContentType } from "@/types/api";
 
@@ -17,6 +18,7 @@ export const CONTENT_TYPE_ORDER: ContentType[] = [
   "article",
   "social",
   "picture",
+  "video",
   "notification",
 ];
 
@@ -28,4 +30,5 @@ export const contentTypeMeta: Record<
   picture: { icon: ImageIcon, labelKey: "content_type.picture" },
   notification: { icon: BellIcon, labelKey: "content_type.notification" },
   social: { icon: SocialIcon, labelKey: "content_type.social" },
+  video: { icon: VideoIcon, labelKey: "content_type.video" },
 };

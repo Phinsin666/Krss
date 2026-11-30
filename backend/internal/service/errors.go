@@ -52,6 +52,15 @@ var (
 	// ErrPluginProtocolIncompatible 外部插件自报的协议版本与宿主不一致 —— 永久错误，不重试。
 	// 单独一个哨兵让 startLocked 能 fail-fast，而不是当成普通崩溃看护 5 轮。
 	ErrPluginProtocolIncompatible = errors.New("插件协议版本不兼容")
+	// 插件网络代抓（POST /api/plugins/:id/net，视频评论插件的地基）。
+	//   ErrPluginNoNetworkPermission 插件没声明 network 权限 —— 403；
+	//   ErrPluginNetBlocked         目标解析到私网 / loopback / link-local / ULA —— 400（SSRF 拦截）；
+	//   ErrPluginNetUnsupportedContentType 只回文本类，二进制回 400；
+	//   ErrPluginNetFetchFailed     联系不上目标 / 超时 / 重定向过多 —— 502（网关类故障）。
+	ErrPluginNoNetworkPermission       = errors.New("plugin has no network permission")
+	ErrPluginNetBlocked                = errors.New("plugin net target blocked")
+	ErrPluginNetUnsupportedContentType = errors.New("unsupported content-type")
+	ErrPluginNetFetchFailed            = errors.New("plugin net fetch failed")
 )
 
 // FeedConflictError is returned when a feed URL already exists.
