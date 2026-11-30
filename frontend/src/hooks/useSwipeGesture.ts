@@ -22,6 +22,12 @@ interface UseSwipeGestureOptions {
   velocityThreshold?: number; // Minimum velocity for a swipe (px/ms)
   enabledDirections?: SwipeDirection[]; // Which directions to detect
   preventScroll?: boolean; // Prevent default scroll behavior during horizontal swipe
+  /**
+   * 判定为横向滑动所需的最小横向位移（px）。默认 0（沿用旧行为）。
+   * 移动端列表用它挡掉「纵向快速滑动时几个像素的横向抖动」被误判成滑动：
+   * 只有横向位移本身够大、且明确压过纵向时才算横向手势。
+   */
+  horizontalLockMinPx?: number;
   startFrom?: {
     left?: number;
     right?: number;
@@ -75,6 +81,7 @@ export function useSwipeGesture(
     velocityThreshold = 0.3,
     enabledDirections = ["left", "right", "up", "down"],
     preventScroll = true,
+    horizontalLockMinPx = 0,
     startFrom,
     enabled = true,
   } = options;
@@ -148,7 +155,9 @@ export function useSwipeGesture(
 
         // Need at least 10px movement to determine direction
         if (deltaX > 10 || deltaY > 10) {
-          if (deltaX > deltaY * DIRECTION_LOCK_RATIO) {
+          // 横向锁定除了「横向压过纵向 1.2 倍」，还要求横向位移本身够大（horizontalLockMinPx）。
+          // 否则纵向快速滑动时起手几个像素的横向抖动会被误判为滑动（内容被拖动/露出动作条）。
+          if (deltaX > deltaY * DIRECTION_LOCK_RATIO && deltaX >= horizontalLockMinPx) {
             state.isScrolling = false;
           } else if (deltaY > deltaX * DIRECTION_LOCK_RATIO) {
             state.isScrolling = true;
@@ -194,7 +203,7 @@ export function useSwipeGesture(
         }
       }
     },
-    [preventScroll, enabledDirections],
+    [preventScroll, enabledDirections, horizontalLockMinPx],
   );
 
   const handleTouchEnd = useCallback(() => {

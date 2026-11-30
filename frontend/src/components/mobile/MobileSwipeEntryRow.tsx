@@ -21,6 +21,13 @@ const ACTION_WIDTH = 132;
 /** 松手判定的横向速度阈值（px/ms）：超过则按速度方向吸附 */
 const FLING_VELOCITY = 0.4;
 
+/**
+ * 松手按速度吸附所需的最小净横向位移（px）。
+ * 纵向快速滑动时手指会有几像素横向抖动，偶尔会瞬时速度很快但净位移几乎为 0；
+ * 若只看速度就会把整行「甩」开、露出已读/星标动作条。位移不足这里就当作没真的横滑，不按甩动处理。
+ */
+const MIN_FLING_DISPLACEMENT = 24;
+
 /** 打开某一行时广播，其它行收到后收起自己（保证同时只展开一条） */
 const SWIPE_OPEN_EVENT = "krss:mobile-swipe-open";
 
@@ -211,12 +218,13 @@ export function MobileSwipeEntryRow({
       // touchcancel 属于「取消」：不按位移/速度判定，直接回到手势前的 open 状态
       const wasOpen = baseOffsetRef.current === -ACTION_WIDTH;
       const offset = baseOffsetRef.current + offsetX;
+      const movedEnough = Math.abs(offset) >= MIN_FLING_DISPLACEMENT;
       let shouldOpen: boolean;
       if (canceled) {
         shouldOpen = wasOpen;
-      } else if (velocityX <= -FLING_VELOCITY) {
+      } else if (movedEnough && velocityX <= -FLING_VELOCITY) {
         shouldOpen = true; // 快速左甩 → 展开
-      } else if (velocityX >= FLING_VELOCITY) {
+      } else if (movedEnough && velocityX >= FLING_VELOCITY) {
         shouldOpen = false; // 快速右甩 → 收起
       } else {
         shouldOpen = Math.abs(offset) > ACTION_WIDTH / 2;
@@ -321,6 +329,8 @@ export function MobileSwipeEntryRow({
     threshold: 30,
     velocityThreshold: 0.2,
     preventScroll: true,
+    // 纵向快速滑动常带几像素横向抖动；要求横向位移先到 18px 才认定为横滑，避免误触动作条
+    horizontalLockMinPx: 18,
     onDragStart: handleDragStart,
     onDragMove: handleDragMove,
     onDragEnd: handleDragEnd,

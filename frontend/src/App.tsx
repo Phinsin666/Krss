@@ -1044,10 +1044,16 @@ function AuthenticatedApp() {
               }
             />
           </section>
-          {/* Detail remains an internal scroller and slides over the document list. */}
+          {/* Detail remains an internal scroller and slides over the document list.
+              高度固定用 100dvh（可视视口），**不要**用 var(--app-dvh)：
+              standalone PWA 下 --app-dvh 被覆盖成 100lvh，iOS 实测 100lvh 比可视区高约 40pt
+              （iPhone 390×844 上 lvh≈885、dvh=844）。本 section 带 translate transform，
+              会成为内部 absolute 胶囊与 fixed「回到顶部」的包含块；用 lvh 会把两者一起锚到
+              超高 section 的底边，沉到 home indicator 之下（桌面 F12 display-mode:browser 用 dvh
+              所以正常）。用 100dvh 让包含块等于可视底，两者都回到安全区之上。 */}
           <section
             className={cn(
-              "mobile-detail-page fixed inset-0 z-30 h-[var(--app-dvh)] overflow-hidden bg-background",
+              "mobile-detail-page fixed inset-0 z-30 h-[100dvh] overflow-hidden bg-background",
               isDetailInstantClose
                 ? "transition-none"
                 : "transition-transform duration-300 ease-out",

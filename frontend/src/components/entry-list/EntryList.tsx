@@ -49,6 +49,10 @@ import { EntryListItem } from "./EntryListItem";
 import { ArticleRowsListRow } from "./ArticleRowsList";
 import { ArticlePlainListRow } from "./ArticlePlainList";
 import { MobileSwipeEntryRow } from "@/components/mobile/MobileSwipeEntryRow";
+import {
+  ErrorBoundary,
+  EntryRowErrorFallback,
+} from "@/components/error-boundary";
 import { EntryListHeader } from "./EntryListHeader";
 import { needsListTranslation as needsListTranslationAsync } from "@/lib/language-detect-async";
 import {
@@ -2294,14 +2298,26 @@ export function EntryList({
                         onSelectFeedFromEntry={onSelectFeedFromEntry}
                       />
                     );
+                    /* 逐条兜底：单条渲染崩了只跳过这张卡，不拖垮整页（社媒白屏） */
+                    const guarded = (
+                      <ErrorBoundary
+                        resetKey={entry.id}
+                        context={`entry:${entry.id}`}
+                        fallback={(error, reset) => (
+                          <EntryRowErrorFallback error={error} onRetry={reset} />
+                        )}
+                      >
+                        {item}
+                      </ErrorBoundary>
+                    );
                     return (
                       <>
                         {isMobile ? (
                           <MobileSwipeEntryRow entry={entry}>
-                            {item}
+                            {guarded}
                           </MobileSwipeEntryRow>
                         ) : (
-                          item
+                          guarded
                         )}
                         {inlinePaneFor(entry.id)}
                       </>
@@ -2331,14 +2347,26 @@ export function EntryList({
                       onSelectFeedFromEntry={onSelectFeedFromEntry}
                     />
                   );
+                  /* 逐条兜底：单条渲染崩了只跳过这张卡，不拖垮整页（社媒白屏） */
+                  const guarded = (
+                    <ErrorBoundary
+                      resetKey={entry.id}
+                      context={`entry:${entry.id}`}
+                      fallback={(error, reset) => (
+                        <EntryRowErrorFallback error={error} onRetry={reset} />
+                      )}
+                    >
+                      {item}
+                    </ErrorBoundary>
+                  );
                   return (
                     <Fragment key={entry.id}>
                       {isMobile ? (
                         <MobileSwipeEntryRow entry={entry} contentVisibility={isSocialView}>
-                          {item}
+                          {guarded}
                         </MobileSwipeEntryRow>
                       ) : (
-                        item
+                        guarded
                       )}
                       {inlinePaneFor(entry.id)}
                     </Fragment>
