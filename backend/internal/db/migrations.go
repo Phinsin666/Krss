@@ -744,6 +744,81 @@ func runMigrations(db *sql.DB) error {
 		return err
 	}
 
+	// Migration 42: 新内容类型 video（视频视图）。已经存过 appearance.content_types 的老用户，
+	// 升级后要能看到「视频」——否则视频视图永远不进侧栏。只补一次（schema_migrations 记版本 42），
+	// 补完之后用户仍可在「外观设置」里自己关掉。
+	if err := migrateAppearanceAddVideo(db); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+// migrateAppearanceAddVideo 把 "video" 追加进已保存的 appearance.content_types（迁移 42）。
+// 没存过该键（新装用户）不用管：GetAppearanceSettings 的默认值已含 video。
+func migrateAppearanceAddVideo(db *sql.DB) error {
+	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
+		version    INTEGER PRIMARY KEY,
+		applied_at TEXT NOT NULL
+	)`); err != nil {
+		return fmt.Errorf("create schema_migrations: %w", err)
+	}
+
+	var applied int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM schema_migrations WHERE version = 42`).Scan(&applied); err != nil {
+		return fmt.Errorf("check appearance video migration: %w", err)
+	}
+	if applied > 0 {
+		return nil
+	}
+
+	tx, err := db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin appearance video migration: %w", err)
+	}
+	defer tx.Rollback()
+
+	var raw string
+	err = tx.QueryRow(`SELECT value FROM settings WHERE key = 'appearance.content_types'`).Scan(&raw)
+	if err != nil && err != sql.ErrNoRows {
+		return fmt.Errorf("read appearance content types: %w", err)
+	}
+	if err == nil && raw != "" {
+		var list []string
+		if json.Unmarshal([]byte(raw), &list) == nil {
+			has := false
+			for _, v := range list {
+				if v == "video" {
+					has = true
+					break
+				}
+			}
+			if !has {
+				list = append(list, "video")
+				payload, marshalErr := json.Marshal(list)
+				if marshalErr != nil {
+					return fmt.Errorf("marshal appearance content types: %w", marshalErr)
+				}
+				if _, err := tx.Exec(
+					`UPDATE settings SET value = ?, updated_at = ? WHERE key = 'appearance.content_types'`,
+					string(payload), time.Now().UTC().Format(time.RFC3339),
+				); err != nil {
+					return fmt.Errorf("update appearance content types: %w", err)
+				}
+			}
+		}
+	}
+
+	if _, err := tx.Exec(
+		`INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (42, ?)`,
+		time.Now().UTC().Format(time.RFC3339),
+	); err != nil {
+		return fmt.Errorf("record appearance video migration: %w", err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit appearance video migration: %w", err)
+	}
 	return nil
 }
 
