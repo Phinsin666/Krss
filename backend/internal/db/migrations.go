@@ -794,7 +794,21 @@ func migrateAppearanceAddVideo(db *sql.DB) error {
 				}
 			}
 			if !has {
-				list = append(list, "video")
+				// 按默认顺序 (article, social, picture, video, notification) 插入：
+				// 放在 notification 前，避免老用户和新用户的侧栏顺序不一致。
+				ordered := make([]string, 0, len(list)+1)
+				inserted := false
+				for _, v := range list {
+					if !inserted && v == "notification" {
+						ordered = append(ordered, "video")
+						inserted = true
+					}
+					ordered = append(ordered, v)
+				}
+				if !inserted {
+					ordered = append(ordered, "video")
+				}
+				list = ordered
 				payload, marshalErr := json.Marshal(list)
 				if marshalErr != nil {
 					return fmt.Errorf("marshal appearance content types: %w", marshalErr)

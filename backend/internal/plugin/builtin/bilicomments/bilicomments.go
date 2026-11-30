@@ -69,7 +69,7 @@ func (Plugin) Contributions() []plugin.Contribution {
 		ID:        "comments",
 		Surface:   plugin.SurfaceEntryDetailFooter,
 		Page:      "index.html",
-		Match:     "bilibili.com",
+		Match:     "bilibili.com,b23.tv",
 		Label:     "评论",
 		Icon:      "message-circle",
 		Selection: plugin.SelectionNone,

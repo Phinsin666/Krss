@@ -52,7 +52,8 @@ var allowedPluginNetRequestHeaders = map[string]bool{
 	"accept":          true,
 	"accept-language": true,
 	"origin":          true,
-	"cookie":          true,
+	// 不透传 cookie：插件沙箱本来也拿不到宿主 cookie，没有必要给插件一条「让宿主
+	// 带着自己的 cookie 去请求第三方」的路。
 }
 
 // PluginNetRequest 插件发起的一次代抓请求（对应 POST /api/plugins/:id/net 的 body）。

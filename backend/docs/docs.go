@@ -1995,7 +1995,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Filter by content type (article, picture, notification, social)",
+                        "description": "Filter by content type (article, picture, video, notification, social)",
                         "name": "contentType",
                         "in": "query"
                     },
@@ -5039,7 +5039,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Only count this content type (article, picture, notification, social)",
+                        "description": "Only count this content type (article, picture, video, notification, social)",
                         "name": "contentType",
                         "in": "query"
                     }

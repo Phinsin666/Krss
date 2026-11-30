@@ -28,6 +28,7 @@ const DIRECT_VIDEO_EXTENSIONS = [
 /** 内置允许内嵌的 iframe 视频站点（用户白名单是在此之上追加）。 */
 export const BUILTIN_IFRAME_VIDEO_HOSTS: readonly string[] = [
   "bilibili.com",
+  "b23.tv",
   "youtube.com",
   "youtube-nocookie.com",
   "youtu.be",
