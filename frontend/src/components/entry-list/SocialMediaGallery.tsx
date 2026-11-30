@@ -50,6 +50,12 @@ const SINGLE_MAX_HEIGHT_RATIO = 2 / 3;
 const FALLBACK_CONTAINER_WIDTH = 600;
 const FALLBACK_VIEWPORT_HEIGHT = 900;
 
+/**
+ * 已经问过 IndexedDB 的 src。组件随虚拟列表反复挂载/卸载，滚动回同一段时
+ * 不必每次重读同一批图；尺寸后来由 `onLoad` 写进 store，仍然实时生效。
+ */
+const dbRequestedSrcs = new Set<string>();
+
 export interface SocialMediaGalleryProps {
   media: ContentMedia[];
   /** 条目地址：作图片代理的 referer */
@@ -221,13 +227,27 @@ export const SocialMediaGallery = memo(function SocialMediaGallery({
   );
 
   /**
-   * 首屏先查 IndexedDB —— 上次量过的图同步命中，渲染即正确高度，
-   * 不经历「3:4 占位 → 重排」。key 用原始 URL（`media.src`）。
-   * 进入视口附近才查，离线卡片不白读 DB。
+   * 先查 IndexedDB —— 上次量过的图同步命中，**首帧**就是正确高度，
+   * 不经历「空占位 → 真实高度」的重排。key 用原始 URL（`media.src`）。
+   *
+   * 2026-11-30：不再等 `inView`。虚拟列表只挂视口附近十来行，
+   * 提前读这一小批不会像「整份 entries 全挂」那样打爆 DB；而晚读的代价是
+   * 行高先按占位算、进入 900px 预取区再撑高，虚拟列表的 `measureElement`
+   * 随后修正总高度 —— 正是用户看到的「划着划着跳一下」的来源之一。
    */
   useEffect(() => {
-    if (inView && visible.length > 0) void loadFromDB(visible.map((m) => m.src));
-  }, [inView, visible, loadFromDB]);
+    if (visible.length === 0) return;
+    const pending = visible
+      .map((m) => m.src)
+      .filter((src) => !dbRequestedSrcs.has(src));
+    if (pending.length === 0) return;
+    for (const src of pending) dbRequestedSrcs.add(src);
+    // 测试里的 store 可能被 mock 成同步 no-op，统一按 Promise 收口
+    void Promise.resolve(loadFromDB(pending)).catch(() => {
+      // 读失败就把标记撤掉，下次挂载再试
+      for (const src of pending) dbRequestedSrcs.delete(src);
+    });
+  }, [visible, loadFromDB]);
 
   /** 量容器宽 + 视口高：横排分支算盒子、封顶要用 `2/3 屏高` */
   useEffect(() => {
@@ -272,8 +292,25 @@ export const SocialMediaGallery = memo(function SocialMediaGallery({
 
   const open = (index: number) => onOpenImage?.(proxiedUrls, index);
 
-  // 外层容器始终保持挂载（占位 ↔ 真实共享同一节点，ResizeObserver 只 observe 一次），
-  // 仅当进入视口附近（inView）才渲染真实图片。
+  /**
+   * 每张图的盒子在「真实图片 / 占位」两个分支里必须一致，否则占位换真图时
+   * 行高还是会变。单图按已知比例封顶，多图按各自比例；grid 分支交给 CSS
+   * `aspect-square`（高度只取决于列宽，与图片比例无关）。
+   */
+  const layout = visible.map((item) => {
+    const known = sameRatio ? resolveKnown(item) : null;
+    const ratio = known ? known.height / known.width : DEFAULT_RATIO;
+    const box = !sameRatio
+      ? undefined
+      : visible.length === 1 && known
+        ? computeSingleBox(itemWidth, known.width, known.height, maxHeight)
+        : { width: itemWidth, height: itemWidth * ratio };
+    return { item, box };
+  });
+
+  // 外层容器始终保持挂载（占位 ↔ 真实共享同一节点，ResizeObserver 只 observe 一次）。
+  // 进入视口附近（inView）才渲染真实 `<img>`；在此之前按同一套盒子渲染占位，
+  // 让虚拟列表在首帧就量到接近最终的高度，而不是先 0 再撑高。
   return (
     <div
       ref={setRootRef}
@@ -281,46 +318,34 @@ export const SocialMediaGallery = memo(function SocialMediaGallery({
       data-branch={!inView ? "pending" : sameRatio ? "row" : "grid"}
       className={cn(
         "mt-3",
-        inView &&
-          (sameRatio
-            ? "flex items-start gap-2 overflow-x-auto pb-1"
-            : cn("grid gap-2", cols === 3 ? "grid-cols-3" : "grid-cols-2")),
+        sameRatio
+          ? "flex items-start gap-2 overflow-x-auto pb-1"
+          : cn("grid gap-2", cols === 3 ? "grid-cols-3" : "grid-cols-2"),
         className,
       )}
     >
-      {inView &&
-        (sameRatio
-          ? visible.map((item, i) => {
-              const known = resolveKnown(item);
-              const ratio = known ? known.height / known.width : DEFAULT_RATIO;
-              // 单图才封顶（Folo 口径）；多图按各自的真实比例算高
-              const box =
-                visible.length === 1 && known
-                  ? computeSingleBox(
-                      itemWidth,
-                      known.width,
-                      known.height,
-                      maxHeight,
-                    )
-                  : { width: itemWidth, height: itemWidth * ratio };
-              return (
-                <GalleryImage
-                  key={item.src}
-                  item={item}
-                  proxied={proxiedUrls[i] ?? item.src}
-                  box={box}
-                  onOpen={() => open(i)}
-                />
-              );
-            })
-          : visible.map((item, i) => (
-              <GalleryImage
-                key={item.src}
-                item={item}
-                proxied={proxiedUrls[i] ?? item.src}
-                onOpen={() => open(i)}
-              />
-            )))}
+      {layout.map(({ item, box }, i) =>
+        inView ? (
+          <GalleryImage
+            key={item.src}
+            item={item}
+            proxied={proxiedUrls[i] ?? item.src}
+            box={box}
+            onOpen={() => open(i)}
+          />
+        ) : (
+          <div
+            key={item.src}
+            aria-hidden
+            data-slot="social-media-gallery-placeholder"
+            className={cn(
+              "relative shrink-0 overflow-hidden rounded-lg bg-secondary",
+              !box && "aspect-square w-full",
+            )}
+            style={box ? { width: box.width, height: box.height } : undefined}
+          />
+        ),
+      )}
     </div>
   );
 });

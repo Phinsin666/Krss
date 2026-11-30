@@ -297,6 +297,13 @@ describe("EntryList · 标准文章列表虚拟化", () => {
     expect(ids[0]).toBe("e-1");
   });
 
+  it("社交列表（虚拟化）关掉原生 scroll anchoring，交给 JS 只补头部插入", () => {
+    render(<EntryList {...defaultProps} contentType="social" />);
+    const viewport = screen.getByTestId("entry-list-viewport");
+    expect(viewport.className).toContain("[overflow-anchor:none]");
+    expect(viewport.className).not.toContain("[overflow-anchor:auto]");
+  });
+
   it("滚动到底部能加载出后面的卡（range 跟着 scrollTop 走）", async () => {
     render(<EntryList {...defaultProps} />);
     const viewport = screen.getByTestId("entry-list-viewport");

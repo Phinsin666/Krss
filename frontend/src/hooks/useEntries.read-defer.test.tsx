@@ -59,6 +59,43 @@ function wrapper(client: QueryClient) {
   );
 }
 
+describe("useMarkAsRead —— 乐观 patch 不污染其它视图的 freshness", () => {
+  it("只改含该条目的列表，且保留各查询原来的 dataUpdatedAt", async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    seed(client);
+    client.setQueryData(["entries", { unreadOnly: false, tag: "other" }], {
+      pages: [{ entries: [makeEntry("z")], hasMore: false }],
+    });
+    // 把三份缓存都伪造成「两分钟前取的」—— 这正是切回旧视图时不该被当成新鲜数据的现场
+    const stale = Date.now() - 120_000;
+    const keys = [
+      ["entries", { unreadOnly: true, tag: "u" }],
+      ["entries", { unreadOnly: false, tag: "all" }],
+      ["entries", { unreadOnly: false, tag: "other" }],
+    ] as const;
+    for (const key of keys) {
+      client.setQueryData(key, client.getQueryData(key), { updatedAt: stale });
+    }
+    const before = keys.map(
+      (key) => client.getQueryState(key)?.dataUpdatedAt,
+    );
+
+    const { result } = renderHook(() => useMarkAsRead(), {
+      wrapper: wrapper(client),
+    });
+    await act(async () => {
+      result.current.mutate({ id: "a", read: true });
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    expect(keys.map((key) => client.getQueryState(key)?.dataUpdatedAt)).toEqual(
+      before,
+    );
+  });
+});
+
 describe("useMarkAsRead —— 47-1 手动标已读不当场摘条目", () => {
   beforeEach(() => {
     resetDeferredRemovals();

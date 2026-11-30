@@ -73,6 +73,16 @@ interface UsePrependScrollAnchorOptions {
    */
   compensate?: boolean;
   /**
+   * 补偿之后要不要「锁住锚点」、并把图片/翻译晚一帧撑高的变化继续拉回（默认 true）。
+   *
+   * 社媒虚拟列表只补「头部插入」这一次：锁定期会跨帧把 scrollTop 拉回旧锚点，
+   * 而虚拟行随滚动持续测量、换行，锁定期里每帧拉回会把正常滚动拖回去 ——
+   * 用户 2026-11-30 报的「划着划着突然跳回看过的前一两条」正是这个形态。
+   * 关掉后 `startLock` 与 ResizeObserver 的 stabilize 都不再执行，
+   * 只保留 prepend 的一次性补偿。
+   */
+  holdAnchor?: boolean;
+  /**
    * 发现刷新带来新条目时回调：
    * - `headIds` = 插在**列表最前面**的 id（按列表顺序，用来判断要不要补偿滚动）；
    * - `newIds` = 这次更新里**新增到已加载列表里**的全部 id（新条目可能按发布时间
@@ -123,6 +133,7 @@ export function usePrependScrollAnchor({
   enabled,
   pausedRef,
   compensate = true,
+  holdAnchor = true,
   onHeadAdditions,
 }: UsePrependScrollAnchorOptions): void {
   const prevIdsRef = useRef<Set<string> | null>(null);
@@ -245,7 +256,7 @@ export function usePrependScrollAnchor({
 
     const stabilize = () => {
       frame = 0;
-      if (!compensate) return;
+      if (!compensate || !holdAnchor) return;
       if (pausedRef?.current || lockRef.current || compensatingRef.current) return;
       const scroller = contentRootRef.current;
       if (!scroller) return;
@@ -329,7 +340,7 @@ export function usePrependScrollAnchor({
         idleStabilizeTimer.current = null;
       }
     };
-  }, [compensate, contentRootRef, enabled, measureAnchors, pausedRef, surface]);
+  }, [compensate, contentRootRef, enabled, holdAnchor, measureAnchors, pausedRef, surface]);
 
   // 用户一旦自己滚/点/按键，立刻解锁 —— 锁定只服务于「插入造成的位移」，不能跟用户抢。
   useEffect(() => {
@@ -463,8 +474,9 @@ export function usePrependScrollAnchor({
           });
           const locked: Anchor = { id: chosen.id, top: chosen.top };
           anchorsRef.current = [locked, ...anchorsRef.current.filter((a) => a.id !== locked.id)];
-          // 提交后异步落下来的高度变化（图片/翻译）也拉回锚点
-          startLock(locked);
+          // 提交后异步落下来的高度变化（图片/翻译）也拉回锚点；
+          // 虚拟列表（社媒）不要跨帧锁，只补这一次，见 holdAnchor 注释。
+          if (holdAnchor) startLock(locked);
         }
       }
     }
@@ -487,6 +499,7 @@ export function usePrependScrollAnchor({
     contentRootRef,
     enabled,
     entries,
+    holdAnchor,
     measureAnchors,
     onHeadAdditions,
     resetKey,

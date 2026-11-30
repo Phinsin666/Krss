@@ -24,7 +24,10 @@ import { useListTranslations } from "@/hooks/useListTranslations";
 import { useListSummaryStatuses } from "@/hooks/useListSummaryStatuses";
 import { useRefreshStatus } from "@/hooks/useRefreshStatus";
 import { queryClient } from "@/lib/queryClient";
-import { requestEntriesHeadSync } from "@/lib/entries-head-sync";
+import {
+  requestEntriesHeadSync,
+  syncEntriesHeadOnActivate,
+} from "@/lib/entries-head-sync";
 import { getRefreshStatus, refreshAllFeeds, refreshFeeds } from "@/api";
 import { showToast } from "@/stores/toast-store";
 import { useFolders } from "@/hooks/useFolders";
@@ -597,6 +600,21 @@ export function EntryList({
     };
   }, [isActive, scrollKey, scrollSurface]);
 
+  /**
+   * 2026-11-30：切回一个「刷新时不在前台」的列表时补一次头部同步。
+   *
+   * 刷新完成时 `requestEntriesHeadSync` 只并 active 查询；用户在文件夹里看时，
+   * 社媒根视图的缓存没有新条目。若这份缓存还在 staleTime（30s）内，切回来
+   * `refetchOnMount` 不重拉，就会一直显示旧列表（用户报「点进文件夹有、点根视图没有」）。
+   * 这里按「列表身份」补一次激活同步；去重交给 `entries-head-sync` 里
+   * 「同一 stamp 已同步过」的 WeakMap，失败的下次切回来还能重试。
+   */
+  const activationSyncKey = `${scrollKey}\u0000${effectiveUnreadOnly ? "unread" : "all"}\u0000${filterValue}\u0000${activeViewId ?? ""}\u0000${mutedOnly ? "muted" : ""}`;
+  useEffect(() => {
+    if (!isActive || contentType === "article") return;
+    void syncEntriesHeadOnActivate(queryClient);
+  }, [activationSyncKey, contentType, isActive]);
+
   const maybeFetchNextPage = useCallback(() => {
     if (!isActive || !hasNextPage || isFetchingNextPage) return;
     if (scrollSurface.getDistanceToBottom() <= 600) {
@@ -735,17 +753,33 @@ export function EntryList({
      - 移动端：文档滚动 + 行只有几十像素，沿用非虚拟（content-visibility 渲染跳过）。 */
   const inlineNoVirtual = inlineActive && isMobile;
   /**
-   * 非虚拟列表（社媒 / 通知时间线）：直接交给浏览器原生 scroll anchoring。
+   * 虚拟化覆盖「标准文章扁平流」与「社交列表（桌面 + 移动端）」：
+   *   - article 内容类型 + 非 hover 档（含 list 与 rows）走原路径；
+   *   - 社交视图动态行高，整份 entries 全挂会卡：桌面与移动端共用同一份
+   *     EntryListItem，统一接入同一虚拟容器（桌面走元素滚动、移动端走 window
+   *     滚动，由 scrollSurface 决定，无需在此分叉）；
+   *   - 通知时间线（吸附分组 + sticky 日期头，见 NotificationTimeline 结构说明）
+   *     与 hover 浮层档仍走原路径，一字不动。
    *
-   * 2026-11-01 用户「还是不行」的根因就在这里：`overflow-anchor:none` 把浏览器
-   * 自带的补偿关掉之后，只能靠 `usePrependScrollAnchor` 的 JS 兜底 —— 它拿的是
-   * 上一帧量到的锚点坐标，图片/翻译异步撑高、或者锚点条目被换掉之后，那串旧坐标
-   * 会被当成「应该在哪」反复拉，于是整块往下走一段就停住（用户看到的形态）。
-   * 原生 anchoring 和布局在同一帧里补偿，不存在这个时间差。
+   * 这个判定必须早于 `nativeScrollAnchor`：2026-11-25 桌面社媒接入虚拟列表后，
+   * 下面那份 11-01 的「非虚拟 → 原生 anchoring」口径没同步改，社媒于是同时
+   * 挂着 `overflow-anchor:auto` 又关掉了 JS 补偿 —— 头部并入新条目时行靠
+   * `transform: translateY()` 整体平移，Chrome 认不出这种位移，视口就后跳 S 行。
+   */
+  const useVirtualList =
+    !isArticleHover &&
+    !inlineNoVirtual &&
+    (contentType === "article" || isSocialView);
+  /**
+   * 虚拟列表（文章 / 社媒）必须 `overflow-anchor:none` + JS 补「头部插入」：
+   * 行是按 `estimateSize` 绝对定位的（社媒用 `transform: translateY(start)`），
+   * 插入新条目会让所有行整体平移、总高度却可能不变，Chrome 的 anchoring 认不出
+   * 这种「垫片内位移」（实测 3 条 148px 估计行 = 下移 444px 且没人补）。
    *
-   * 虚拟化文章列表仍走 JS 补偿 —— 行是按 `estimateSize` 绝对定位的，插入新条目会让
-   * 所有行整体平移、总高度却可能不变，Chrome 的 anchoring 认不出这种「垫片内位移」
-   * （实测 3 条 148px 估计行 = 下移 444px 且没人补）。
+   * 非虚拟列表（通知时间线、文章 hover / 移动端合列）仍交给浏览器原生 anchoring：
+   * 2026-11-01 用户「还是不行」的根因是 JS 兜底拿上一帧的旧锚点坐标，图片/翻译
+   * 异步撑高后那串旧坐标被反复拉，整块往下走一段就停住；原生 anchoring 和布局
+   * 在同一帧里补偿，不存在这个时间差。
    *
    * 合列（`inlineNoVirtual`）也算非虚拟：点条目时正文 pane 插在被点行下面，下方所有行
    * 整体下移 `paneH`，而 `usePrependScrollAnchor` 的锚点坐标是**点击前**量的、且候选里
@@ -753,7 +787,7 @@ export function EntryList({
    * （2026-11-24 用户报「点条目后跑到正文底部」，实测 5/5 复现，栈就在 stabilize）。
    * 这种「正文插入」本来就不该补偿：被点行不动、正文在它下面展开正是想要的。
    */
-  const nativeScrollAnchor = contentType !== "article" || inlineNoVirtual;
+  const nativeScrollAnchor = !useVirtualList;
   /* 合列插正文后把被点行对回点击前的位置。
      只盯「打开正文后的一小段时间」（`PIN_ALIGN_MS`），且用户一动手（滚轮/触摸/按键）
      立刻收手 —— 之后 pane 里的图片再撑高也不追，否则用户正往下读会被反复拉回。
@@ -1092,19 +1126,6 @@ export function EntryList({
     }
     markManyAsRead({ ids, read: true });
   }, [entries, lastVisibleIndex, markManyAsRead, t]);
-  /**
-   * 虚拟化覆盖「标准文章扁平流」与「社交列表（桌面 + 移动端）」：
-   *   - article 内容类型 + 非 hover 档（含 list 与 rows）走原路径；
-   *   - 社交视图动态行高，整份 entries 全挂会卡：桌面与移动端共用同一份
-   *     EntryListItem，统一接入同一虚拟容器（桌面走元素滚动、移动端走 window
-   *     滚动，由 scrollSurface 决定，无需在此分叉）；
-   *   - 通知时间线（吸附分组 + sticky 日期头，见 NotificationTimeline 结构说明）
-   *     与 hover 浮层档仍走原路径，一字不动。
-   */
-  const useVirtualList =
-    !isArticleHover &&
-    !inlineNoVirtual &&
-    (contentType === "article" || isSocialView);
   const virtualList = useVirtualizedArticleList({
     enabled: useVirtualList,
     scrollSurface,
@@ -1545,9 +1566,11 @@ export function EntryList({
     resetKey: `${scrollKey}\u0000${effectiveUnreadOnly}\u0000${activeViewId ?? ""}`,
     enabled: isActive,
     pausedRef: anchorStabilizePausedRef,
-    // 有原生 anchoring 时 JS 不补：浏览器已经在同一帧补偿，JS 再补一次会重复/打架，
-    // 而且它的「锚点旧坐标」在跨帧场景里反而会把页面拉走（用户 2026-11-01 复测「还是不行」）。
+    // 虚拟列表（文章 / 社媒）由 JS 补这一次头部插入；非虚拟列表交给浏览器原生 anchoring
+    // （有原生 anchoring 时 JS 再补一次会重复/打架，2026-11-01 复测「还是不行」）。
     compensate: !nativeScrollAnchor,
+    // 社媒虚拟行随滚动持续测量/换行，跨帧锁定会把正常滚动拖回去，只补 prepend 这一次。
+    holdAnchor: !isSocialView,
     onHeadAdditions: handleHeadAdditions,
   });
 

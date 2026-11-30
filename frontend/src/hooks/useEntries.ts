@@ -4,6 +4,7 @@ import {
   useMutation,
   useQueryClient,
   useInfiniteQuery,
+  type QueryClient,
 } from "@tanstack/react-query";
 import {
   listEntries,
@@ -31,6 +32,71 @@ import type {
 
 function entriesQueryKey(params: EntryListParams) {
   return ["entries", params] as const;
+}
+
+interface EntriesPages {
+  pages: { entries: Entry[] }[];
+}
+
+/**
+ * 乐观改已读：只碰**真的含这些 id** 的 entries 查询，并保留各查询原来的 `dataUpdatedAt`。
+ *
+ * 之前用 `setQueriesData({queryKey:["entries"]})` 无条件写回新对象，连不含该 id 的
+ * 其它视图缓存也会被 `setQueryData` 打上 `dataUpdatedAt = now` —— 于是「在文件夹里
+ * 滚动标已读」会持续把社媒根视图刷成 30s 内新鲜，切回去时 `refetchOnMount` 不重拉，
+ * 新条目永远不出现（2026-11-30 用户报的「点进文件夹有、点根视图没有」）。
+ * 保留 `updatedAt` 后，这些视图该 stale 还是 stale，挂载/激活时才会去同步。
+ */
+function patchEntriesReadStatus(
+  queryClient: QueryClient,
+  ids: ReadonlySet<string>,
+  read: boolean,
+): void {
+  for (const query of queryClient.getQueryCache().findAll({
+    queryKey: ["entries"],
+  })) {
+    const data = query.state.data as EntriesPages | undefined;
+    if (!data?.pages) continue;
+    const hit = data.pages.some((page) =>
+      page.entries.some((entry) => ids.has(entry.id)),
+    );
+    if (!hit) continue;
+    const updatedAt = query.state.dataUpdatedAt;
+    queryClient.setQueryData<EntriesPages>(
+      query.queryKey,
+      (old) => {
+        if (!old) return old;
+        return {
+          ...old,
+          pages: old.pages.map((page) => ({
+            ...page,
+            entries: page.entries.map((entry) =>
+              ids.has(entry.id) ? { ...entry, read } : entry,
+            ),
+          })),
+        };
+      },
+      { updatedAt },
+    );
+  }
+}
+
+/** 回滚同样别把 `dataUpdatedAt` 刷新成「刚更新」，否则会把其它视图的 freshness 弄脏。 */
+function restoreEntriesSnapshot(
+  queryClient: QueryClient,
+  previousEntries: [readonly unknown[], unknown][],
+): void {
+  for (const [queryKey, data] of previousEntries) {
+    const query = queryClient
+      .getQueryCache()
+      .find({ queryKey: queryKey as readonly unknown[], exact: true });
+    const updatedAt = query?.state.dataUpdatedAt;
+    queryClient.setQueryData(
+      queryKey as readonly unknown[],
+      data,
+      updatedAt !== undefined ? { updatedAt } : undefined,
+    );
+  }
 }
 
 /**
@@ -129,22 +195,8 @@ export function useMarkAsRead() {
         return { ...old, read };
       });
 
-      // Optimistically update entries list cache
-      queryClient.setQueriesData<{ pages: { entries: Entry[] }[] }>(
-        { queryKey: ["entries"] },
-        (old) => {
-          if (!old) return old;
-          return {
-            ...old,
-            pages: old.pages.map((page) => ({
-              ...page,
-              entries: page.entries.map((entry) =>
-                entry.id === id ? { ...entry, read } : entry,
-              ),
-            })),
-          };
-        },
-      );
+      // Optimistically update entries list cache（只碰含该条目的列表）
+      patchEntriesReadStatus(queryClient, new Set([id]), read);
 
       return { previousEntry, previousEntries };
     },
@@ -173,9 +225,7 @@ export function useMarkAsRead() {
         queryClient.setQueryData(["entry", id], context.previousEntry);
       }
       if (context?.previousEntries) {
-        for (const [queryKey, data] of context.previousEntries) {
-          queryClient.setQueryData(queryKey, data);
-        }
+        restoreEntriesSnapshot(queryClient, context.previousEntries);
       }
     },
   });
@@ -219,21 +269,7 @@ export function useMarkManyAsRead() {
         });
       }
 
-      queryClient.setQueriesData<{ pages: { entries: Entry[] }[] }>(
-        { queryKey: ["entries"] },
-        (old) => {
-          if (!old) return old;
-          return {
-            ...old,
-            pages: old.pages.map((page) => ({
-              ...page,
-              entries: page.entries.map((entry) =>
-                idSet.has(entry.id) ? { ...entry, read } : entry,
-              ),
-            })),
-          };
-        },
-      );
+      patchEntriesReadStatus(queryClient, idSet, read);
 
       return { previousEntriesById, previousEntries };
     },
@@ -262,9 +298,7 @@ export function useMarkManyAsRead() {
         }
       }
       if (context?.previousEntries) {
-        for (const [queryKey, data] of context.previousEntries) {
-          queryClient.setQueryData(queryKey, data);
-        }
+        restoreEntriesSnapshot(queryClient, context.previousEntries);
       }
     },
   });
