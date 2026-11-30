@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@heroui/react";
 import { useEntry, useMarkAsRead } from "@/hooks/useEntries";
@@ -11,6 +11,7 @@ import { stripHtml } from "@/lib/html-utils";
 import { isDirectVideoUrl } from "@/lib/video-embed";
 import { ArticleIframe, resolveIframeSrc } from "@/components/ui/article-iframe";
 import { BackIcon, ClockIcon, GlobeIcon, UserIcon, VideoIcon } from "@/components/ui/icons";
+import { Play } from "lucide-react";
 import { PluginPanel } from "@/plugins/PluginPanel";
 import { cn } from "@/lib/utils";
 
@@ -54,6 +55,17 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
   );
 
   const isDirect = Boolean(entry?.url && isDirectVideoUrl(entry.url));
+  const directVideoRef = useRef<HTMLVideoElement | null>(null);
+  // 首次播放前盖一个大播放键：移动端原生 controls 的点击热区在部分机型/浏览器里点不动，
+  // 盖一层整块可点的按钮，点一下就用 video.play()（用户手势内）起播，起播后自动撤掉。
+  const [hasStarted, setHasStarted] = useState(false);
+  const playDirect = () => {
+    const video = directVideoRef.current;
+    if (!video) return;
+    void video.play().catch(() => {
+      /* 自动播放策略拒绝时保持盖层，等用户再点 */
+    });
+  };
   const directSrc = entry?.url
     ? toAbsoluteUrl(entry.url, entry.url) ?? undefined
     : undefined;
@@ -108,13 +120,27 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
             {isDirect && directSrc ? (
               <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black">
                 <video
+                  ref={directVideoRef}
                   className="size-full"
                   src={directSrc}
                   poster={authedThumbnail}
                   controls
                   playsInline
                   preload="metadata"
+                  onPlay={() => setHasStarted(true)}
                 />
+                {!hasStarted && (
+                  <button
+                    type="button"
+                    onClick={playDirect}
+                    aria-label={t("video.play")}
+                    className="absolute inset-0 flex items-center justify-center bg-black/10 transition-colors hover:bg-black/20"
+                  >
+                    <span className="flex size-16 items-center justify-center rounded-full bg-black/55 text-white shadow-lg backdrop-blur-sm">
+                      <Play className="ml-0.5 size-7 fill-current" />
+                    </span>
+                  </button>
+                )}
               </div>
             ) : iframeSrc ? (
               <ArticleIframe src={entry.url} className="my-0" />
@@ -167,7 +193,12 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
             {/* 评论面板完全由插件贡献（自带卡片与标题）；没有启用的评论插件时整块不渲染。 */}
             <PluginPanel
               surface="entry.detail.footer"
-              entry={{ id: entry.id, title: entry.title, url: entry.url }}
+              entry={{
+                id: entry.id,
+                title: entry.title,
+                url: entry.url,
+                feedId: entry.feedId,
+              }}
             />
           </div>
         )}

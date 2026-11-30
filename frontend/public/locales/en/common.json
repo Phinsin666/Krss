@@ -54,7 +54,8 @@
     "comments": "Comments",
     "comments_placeholder": "Comments will appear here soon.",
     "view_comments_on_original": "View comments on the original site",
-    "no_thumbnail": "No thumbnail"
+    "no_thumbnail": "No thumbnail",
+    "play": "Play"
   },
   "actions": {
     "expand": "Expand",

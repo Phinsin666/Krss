@@ -13,6 +13,7 @@ import (
 
 	"krss/backend/internal/plugin"
 	"krss/backend/internal/service"
+	"krss/backend/pkg/network"
 )
 
 // netPlugin 一个只为代抓测试存在的最小插件：只有 Meta 有意义，其余扩展点都返回空。
@@ -255,4 +256,25 @@ func TestPluginNet_Fetch_UsesProxyOnlyForConfiguredHosts(t *testing.T) {
 		require.Equal(t, "direct", resp.Body)
 		require.Equal(t, before, proxied)
 	})
+}
+
+// 装了统一出网客户端工厂时，代抓必须走工厂建出来的客户端（复用 Feed/全局代理与智能档）。
+func TestPluginNet_Fetch_UsesClientFactory(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"via":"factory"}`)
+	}))
+	defer srv.Close()
+
+	r := newNetRegistry(t, "comments", []string{plugin.PermissionNetwork}, true)
+	factory := network.NewClientFactoryForTest(srv.Client())
+	svc := service.NewPluginNetService(r,
+		service.WithPluginNetAllowPrivate(true),
+		service.WithPluginNetHosts([]string{"127.0.0.1"}),
+		service.WithPluginNetClientFactory(factory),
+	)
+	resp, err := svc.Fetch(context.Background(), "comments", service.PluginNetRequest{URL: srv.URL, FeedID: 7})
+	require.NoError(t, err)
+	require.Equal(t, 200, resp.Status)
+	require.Contains(t, resp.Body, "factory")
 }

@@ -503,7 +503,10 @@
       /* 忽略：握手失败不影响渲染 */
     }
     if (typeof krss.onInit === "function") {
+      var initialized = false;
       krss.onInit(function (p) {
+        if (initialized) return; // 宿主会因 onLoad + ready 各发一次 host:init，只认第一次
+        initialized = true;
         p = p || {};
         locale = p.locale || "zh";
         applyTheme(p.theme);

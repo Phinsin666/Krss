@@ -181,7 +181,9 @@ func main() {
 		// 界面直调（56-5）要按选择补条目/订阅/规则明细；只读 GetByID，走现成仓储。
 		service.WithInvokeRepos(entryRepo, feedRepo, filterRepo),
 		// 插件专属数据（56-19）：/api/plugins/:id/data/... 的存储。
-		service.WithPluginDataRepo(pluginDataRepo))
+		service.WithPluginDataRepo(pluginDataRepo),
+		// 评论插件代抓复用统一出网客户端：按条目所属订阅解析代理（订阅→文件夹→全局，含智能档）。
+		service.WithPluginNetOutboundClient(clientFactory))
 	// 启动即装载：表里没有的内置插件补进行（bark/rsshub 默认开 ⇒ 老实例行为零变化；demo 默认关），
 	// 同时扫一遍插件目录把外部插件拉起来（Catalog 链上就带 ensureExternal）。
 	if _, err := pluginService.Catalog(context.Background()); err != nil {

@@ -89,6 +89,7 @@ export function SandboxFrame({
   const entryId = entry?.id ?? "";
   const entryTitle = entry?.title ?? "";
   const entryUrl = entry?.url ?? "";
+  const entryFeedId = entry?.feedId;
   const viewId = view?.id ?? "";
   const viewTitle = view?.title ?? "";
 
@@ -121,6 +122,7 @@ export function SandboxFrame({
               id: entryId,
               ...(entryTitle ? { title: entryTitle } : {}),
               ...(entryUrl ? { url: entryUrl } : {}),
+              ...(entryFeedId ? { feedId: entryFeedId } : {}),
             }
           : undefined,
         view: viewId
@@ -139,6 +141,7 @@ export function SandboxFrame({
       entryId,
       entryTitle,
       entryUrl,
+      entryFeedId,
       viewId,
       viewTitle,
       onNavigate,

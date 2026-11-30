@@ -19,6 +19,8 @@ export type PluginPanelEntry = {
   id: string;
   title?: string;
   url?: string;
+  /** 条目所属订阅：插件代抓按它解析代理（订阅 → 文件夹 → 全局，含智能档） */
+  feedId?: string;
 };
 
 export type PluginPanelProps = {

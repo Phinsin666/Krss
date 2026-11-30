@@ -54,7 +54,8 @@
     "comments": "评论",
     "comments_placeholder": "评论功能即将上线，这里会显示评论区。",
     "view_comments_on_original": "在原站查看评论",
-    "no_thumbnail": "暂无封面"
+    "no_thumbnail": "暂无封面",
+    "play": "播放"
   },
   "actions": {
     "expand": "展开",

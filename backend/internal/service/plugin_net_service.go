@@ -14,6 +14,7 @@ import (
 
 	"krss/backend/internal/plugin"
 	"krss/backend/pkg/logger"
+	"krss/backend/pkg/network"
 )
 
 // 插件网络代抓（视频评论插件的地基，规格 §3）。
@@ -65,6 +66,9 @@ type PluginNetRequest struct {
 	Method  string            `json:"method"`
 	Headers map[string]string `json:"headers"`
 	Body    string            `json:"body"`
+	// FeedID 发起请求的条目所属订阅（可选）。带上它就会按该订阅生效的代理出网
+	// （订阅 → 文件夹父级链 → 全局，含「智能」档），与 RSS 抓取完全同一套解析。
+	FeedID int64 `json:"feedId,omitempty"`
 }
 
 // PluginNetResponse 代抓结果：只有 status + content-type + 文本 body（不回其它响应头，避免泄漏）。
@@ -90,6 +94,9 @@ type PluginNetService struct {
 	proxyURL *url.URL
 	// proxyHosts 使用代理的目标主机后缀（默认 youtube 家族）。
 	proxyHosts []string
+	// clientFactory 统一出网客户端工厂（与 RSS 抓取同一套代理配置，含智能档域记忆）。
+	// 装上之后优先用它按订阅解析代理；env / WithPluginNetProxy 仅作无工厂时的兜底（单测/运维）。
+	clientFactory *network.ClientFactory
 }
 
 // PluginNetOption 可选装配（便于单测注入白名单 / 超时 / 大小 / 允许私网）。
@@ -141,6 +148,12 @@ var defaultPluginNetProxyHosts = []string{
 	"ytimg.com",
 	"googleapis.com",
 	"ggpht.com",
+}
+
+// WithPluginNetClientFactory 装上统一出网客户端工厂：代抓按请求的 FeedID 解析代理，
+// 复用「订阅 → 文件夹父级链 → 全局（含智能档）」的既有逻辑；不装则用下面的简易客户端（单测/独立部署）。
+func WithPluginNetClientFactory(f *network.ClientFactory) PluginNetOption {
+	return func(s *PluginNetService) { s.clientFactory = f }
 }
 
 // WithPluginNetMaxBytes 覆盖响应体上限（单测用极小上限验截断）。
@@ -241,7 +254,7 @@ func (s *PluginNetService) Fetch(ctx context.Context, pluginID string, req Plugi
 	httpReq = httpReq.WithContext(callCtx)
 
 	start := time.Now()
-	resp, err := s.newClient().Do(httpReq)
+	resp, err := s.clientFor(callCtx, req.FeedID).Do(httpReq)
 	if err != nil {
 		// 重定向 / 白名单 / SSRF 的拒绝被 http.Client 包成 url.Error，这里还原成对应哨兵保住 4xx。
 		switch {
@@ -313,6 +326,25 @@ func (s *PluginNetService) checkTarget(ctx context.Context, u *url.URL) error {
 }
 
 // newClient 造一个只在本次抓取用的 http.Client：最多跟 3 次重定向，每次目标重新过 checkTarget。
+// clientFor 选出网客户端：装了统一 ClientFactory 就按订阅（FeedID）解析代理，
+// 否则退回简易客户端（env / 显式 proxyHosts 覆盖，供单测与独立部署）。
+func (s *PluginNetService) clientFor(ctx context.Context, feedID int64) *http.Client {
+	if s.clientFactory == nil {
+		return s.newClient()
+	}
+	client := s.clientFactory.NewHTTPClientForFeed(ctx, feedID, s.timeout)
+	client.CheckRedirect = s.checkRedirect
+	return client
+}
+
+// checkRedirect 每跳重定向都重新做白名单 + SSRF 校验（防「先给公网、再 302 到内网」）。
+func (s *PluginNetService) checkRedirect(next *http.Request, via []*http.Request) error {
+	if len(via) >= pluginNetMaxRedirects {
+		return fmt.Errorf("stopped after %d redirects", pluginNetMaxRedirects)
+	}
+	return s.checkTarget(next.Context(), next.URL)
+}
+
 func (s *PluginNetService) newClient() *http.Client {
 	dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
 	return &http.Client{
@@ -325,13 +357,7 @@ func (s *PluginNetService) newClient() *http.Client {
 			ResponseHeaderTimeout: s.timeout,
 			ExpectContinueTimeout: time.Second,
 		},
-		CheckRedirect: func(next *http.Request, via []*http.Request) error {
-			if len(via) >= pluginNetMaxRedirects {
-				return fmt.Errorf("stopped after %d redirects", pluginNetMaxRedirects)
-			}
-			// 每次重定向目标重新做白名单 + SSRF 校验（防「先给公网、再 302 到内网」）。
-			return s.checkTarget(next.Context(), next.URL)
-		},
+		CheckRedirect: s.checkRedirect,
 	}
 }
 

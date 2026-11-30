@@ -110,7 +110,13 @@ export type PluginBridgeView = { id: string; title?: string };
  * 正文**不在这里**：正文要插件自己 `plugin:entries.get` 并按权限拿，否则「打开一个插件视图」
  * 这个动作本身就成了绕过权限的全文通道。
  */
-export type PluginBridgeEntry = { id: string; title?: string; url?: string };
+export type PluginBridgeEntry = {
+  id: string;
+  title?: string;
+  url?: string;
+  /** 条目所属订阅：给 plugin:net.get 用它按订阅解析代抓代理（含智能档） */
+  feedId?: string;
+};
 
 /** 插件发来的一条消息（只描述我们读得到的部分） */
 type IncomingMessage = {
@@ -251,6 +257,9 @@ export function createPluginBridge(options: PluginBridgeOptions): PluginBridge {
 
   const granted = new Set(permissions);
   const can = (permission: string) => granted.has(permission);
+  // host:init 只发一次：iframe onLoad 和插件 plugin:ready 都可能触发，
+  // 重复 init 会让插件把首屏加载跑两遍（曾导致评论设置行渲染两次）。
+  let initSent = false;
 
   function post(type: string, payload: Record<string, unknown>): void {
     const target = frameWindow();
@@ -260,6 +269,8 @@ export function createPluginBridge(options: PluginBridgeOptions): PluginBridge {
   }
 
   function sendInit(): void {
+    if (initSent) return;
+    initSent = true;
     post("host:init", {
       version: BRIDGE_VERSION,
       pluginId,
@@ -408,6 +419,9 @@ export function createPluginBridge(options: PluginBridgeOptions): PluginBridge {
           method,
           headers,
           body: body || undefined,
+          ...(entry?.feedId && Number(entry.feedId) > 0
+            ? { feedId: Number(entry.feedId) }
+            : {}),
         }),
         BRIDGE_NET_TIMEOUT_MS,
       );

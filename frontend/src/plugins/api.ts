@@ -82,6 +82,8 @@ export type PluginNetPayload = {
   method?: string;
   headers?: Record<string, string>;
   body?: string;
+  /** 条目所属订阅：后端据此按该订阅生效的代理出网（含「智能」档） */
+  feedId?: number;
 };
 
 /** 网络代抓的回包：只有 status + content-type + 文本 body */

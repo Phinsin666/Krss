@@ -23,18 +23,88 @@
   // 只用于插件自身的匿名请求，绝不带宿主登录态。
   function biliHeaders() {
     var h = { referer: "https://www.bilibili.com/", "user-agent": BILI_UA };
-    if (state.cookie) h.cookie = state.cookie;
+    var parts = [];
+    if (state.cookie) parts.push(state.cookie);
+    if (state.userCookie) parts.push(state.userCookie);
+    if (parts.length) h.cookie = parts.join("; ");
     return h;
+  }
+
+  // 用户在面板里粘贴的 B 站 Cookie（含 SESSDATA）。只存本机插件数据，
+  // 只随代抓请求发往 bilibili.com，宿主不会读取也不会外传。
+  function normalizeCookie(raw) {
+    return String(raw || "")
+      .replace(/^\s*cookie\s*:\s*/i, "")
+      .replace(/[\r\n]+/g, "; ")
+      .trim();
   }
 
   var locale = "zh";
 
   // 分页状态：pn 当前页、total 总条数、loaded 已渲染条数；loading 防重复请求。
-  var state = { aid: "", pn: 0, total: 0, loaded: 0, loading: false, end: false, next: 0, offset: "", cookie: "", url: "" };
+  var state = { aid: "", pn: 0, total: 0, loaded: 0, loading: false, end: false, next: 0, offset: "", cookie: "", userCookie: "", url: "" };
   var observer = null;
 
   function setState(s) {
     appEl.setAttribute("data-state", s);
+  }
+
+  // 登录 B 站（可选）：匿名接口对多数视频只回 3 条最新评论，登录 Cookie 能解锁更多。
+  function renderSettings() {
+    if (appEl.querySelector(".kc-settings")) return;
+    var details = make("details", "kc-settings");
+    var summary = make("summary", "kc-settings-summary", "登录 B 站（可选，可看到更多评论）");
+    details.appendChild(summary);
+    var body = make("div", "kc-settings-body");
+    var hint = make(
+      "p",
+      "kc-settings-hint",
+      "粘贴浏览器里的 B 站 Cookie（需包含 SESSDATA）。只保存在本机插件数据里，仅随评论请求发往 bilibili.com。"
+    );
+    var input = make("textarea", "kc-settings-input");
+    input.rows = 2;
+    input.placeholder = "SESSDATA=...; bili_jct=...";
+    input.value = state.userCookie || "";
+    var actions = make("div", "kc-settings-actions");
+    var save = make("button", "kc-settings-save", "保存并刷新");
+    save.type = "button";
+    var clearBtn = make("button", "kc-settings-clear", "清除");
+    clearBtn.type = "button";
+    var feedback = make("span", "kc-settings-feedback", "");
+    actions.appendChild(save);
+    actions.appendChild(clearBtn);
+    actions.appendChild(feedback);
+    body.appendChild(hint);
+    body.appendChild(input);
+    body.appendChild(actions);
+    details.appendChild(body);
+    appEl.insertBefore(details, statusEl);
+
+    function persist(value, label) {
+      var v = normalizeCookie(value);
+      if (!krss || !krss.data) {
+        feedback.textContent = "当前环境不支持保存";
+        return;
+      }
+      krss.data
+        .set("config", "bili_cookie", v)
+        .then(function () {
+          state.userCookie = v;
+          input.value = v;
+          feedback.textContent = label;
+          if (state.url) load(state.url);
+        })
+        .catch(function () {
+          feedback.textContent = "保存失败";
+        });
+    }
+
+    save.addEventListener("click", function () {
+      persist(input.value, "已保存");
+    });
+    clearBtn.addEventListener("click", function () {
+      persist("", "已清除");
+    });
   }
 
   function applyTheme(theme) {
@@ -312,7 +382,7 @@
   }
 
   function load(url) {
-    state = { aid: "", pn: 0, total: 0, loaded: 0, loading: false, end: false, next: 0, offset: "", cookie: state.cookie, url: url || "" };
+    state = { aid: "", pn: 0, total: 0, loaded: 0, loading: false, end: false, next: 0, offset: "", cookie: state.cookie, userCookie: state.userCookie, url: url || "" };
     if (observer) {
       observer.disconnect();
       observer = null;
@@ -341,10 +411,6 @@
           renderFallback(url);
         });
     };
-    if (state.cookie) {
-      start();
-      return;
-    }
     getJSON("https://api.bilibili.com/x/frontend/finger/spi", { headers: { "user-agent": BILI_UA } })
       .then(function (spi) {
         if (spi && spi.code === 0 && spi.data && spi.data.b_3) {
@@ -353,6 +419,16 @@
       })
       .catch(function () {})
       .then(start);
+  }
+
+  function loadSavedCookie() {
+    if (!krss || !krss.data) return Promise.resolve();
+    return krss.data
+      .get("config", "bili_cookie")
+      .then(function (r) {
+        state.userCookie = normalizeCookie(r && r.value);
+      })
+      .catch(function () {});
   }
 
   function boot() {
@@ -367,12 +443,18 @@
       /* 忽略：握手失败不影响渲染 */
     }
     if (typeof krss.onInit === "function") {
+      var initialized = false;
       krss.onInit(function (p) {
+        if (initialized) return; // 宿主会因 onLoad + ready 各发一次 host:init，只认第一次
+        initialized = true;
         p = p || {};
         locale = p.locale || "zh";
         applyTheme(p.theme);
         var url = p.entry && p.entry.url ? String(p.entry.url) : "";
-        load(url);
+        renderSettings();
+        loadSavedCookie().then(function () {
+          load(url);
+        });
       });
     } else {
       renderFallback("");
