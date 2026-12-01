@@ -1,10 +1,15 @@
-import { useEffect, useMemo, useRef, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, type RefObject } from "react";
 import {
   useVirtualizer,
   useWindowVirtualizer,
   type ReactVirtualizer,
 } from "@tanstack/react-virtual";
 import type { Entry } from "@/types/api";
+import {
+  getListAverage,
+  getRowHeight,
+  recordRowHeight,
+} from "@/lib/virtual-row-heights";
 import type { ScrollSurface } from "./scroll-surface";
 
 /**
@@ -54,6 +59,11 @@ export interface VirtualizedArticleListState {
   virtualizer: ReactVirtualizer<HTMLDivElement, HTMLElement> | null;
   windowVirtualizer: ReactVirtualizer<Window, HTMLElement> | null;
   spacers: WeakMap<Entry[], { top: number; bottom: number }>;
+  /**
+   * 记录某一行的**实测高度**，供下次 estimate 命中真实值（消除占位跳动）。
+   * 可选：测试里手搓的假 state 可不实现。
+   */
+  recordMeasuredHeight?: (index: number, height: number) => void;
 }
 
 export function useVirtualizedArticleList({
@@ -94,11 +104,28 @@ export function useVirtualizedArticleList({
     return list[index]?.id ?? `index:${index}`;
   };
 
+  /**
+   * 行高估计：优先用该条目的**实测高度缓存**（再次滚到即首帧对齐），
+   * 没见过就用该列表已测行高的均值兜底，最后才用调用方给的档位估计值。
+   * 社交卡片高矮悬殊，固定 700 预排会在实测回填前出现重叠/空隙。
+   */
+  const estimateFor = useCallback(
+    (index: number): number => {
+      const id = entriesRef.current[index]?.id;
+      if (id) {
+        const cached = getRowHeight(scrollKey, id);
+        if (cached !== undefined) return cached;
+      }
+      return getListAverage(scrollKey, estimateSize);
+    },
+    [scrollKey, estimateSize],
+  );
+
   const elementVirtualizer = useVirtualizer<HTMLDivElement, HTMLElement>({
     enabled: active,
     count: entries.length,
     getScrollElement: () => containerRef.current,
-    estimateSize: () => estimateSize,
+    estimateSize: estimateFor,
     overscan: VIRTUAL_ARTICLE_OVERSCAN,
     getItemKey: itemKeyOf,
   });
@@ -106,7 +133,7 @@ export function useVirtualizedArticleList({
   const winVirtualizer = useWindowVirtualizer<HTMLElement>({
     enabled: windowActive,
     count: entries.length,
-    estimateSize: () => estimateSize,
+    estimateSize: estimateFor,
     overscan: VIRTUAL_ARTICLE_OVERSCAN,
     getItemKey: itemKeyOf,
   });
@@ -124,5 +151,13 @@ export function useVirtualizedArticleList({
     winVirtualizer.itemSizeCache.clear();
   }, [elementVirtualizer, entries, winVirtualizer]);
 
-  return { virtualizer, windowVirtualizer, spacers };
+  const recordMeasuredHeight = useCallback(
+    (index: number, height: number): void => {
+      const id = entriesRef.current[index]?.id;
+      if (id) recordRowHeight(scrollKey, id, height);
+    },
+    [scrollKey],
+  );
+
+  return { virtualizer, windowVirtualizer, spacers, recordMeasuredHeight };
 }
