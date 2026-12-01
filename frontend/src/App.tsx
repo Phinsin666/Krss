@@ -1012,7 +1012,7 @@ function AuthenticatedApp() {
           <section
             className={cn(
               "mobile-detail-page fixed inset-0 z-30 h-[var(--app-dvh)] overflow-hidden bg-background",
-              isDetailInstantClose || mobileDetailNoMotion
+              isDetailInstantClose
                 ? "transition-none"
                 : "transition-transform duration-300 ease-out",
               mobileView === "detail"

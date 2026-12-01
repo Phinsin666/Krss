@@ -30,11 +30,14 @@ describe("第三栏转场触发条件（对齐 Nextflux ArticleView.jsx）", () 
     expect(pushPaneKey("entry-1")).toBe("content");
   });
 
-  it("已选中某条后再点另一条 → 上下滑动（slide）", () => {
+  it("已选中某条后再点另一条 → 内层整块推入（kind 沿用 slide，但不再是上下 50px 滑动）", () => {
     expect(resolveReaderTransition("entry-1", "entry-2")).toBe("slide");
-    // 外层 key 不动（都是 content），只有内层 key 换 → 不触发推进
+    // 外层 key 不动（都是 content），只有内层 key 换 → 由内层 popLayout 做整块推入
     expect(pushPaneKey("entry-1")).toBe(pushPaneKey("entry-2"));
     expect(slideContentKey("entry-1")).not.toBe(slideContentKey("entry-2"));
+    // 换文章不再是旧版 ±50px 的滑动：内层按方向用 pane 相对 100% 整块推入
+    expect(innerPushInitialFor("right")).toEqual({ x: "100%" });
+    expect(innerPushExitFor("right")).toEqual({ x: "-100%" });
   });
 
   it("同 id 重复选中 / 都没选中 → 无转场", () => {

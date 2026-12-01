@@ -57,7 +57,7 @@ export function EntryContentTransition({
         /* relative：内层 popLayout 把退场块脱流成 absolute，需锚在这个固定尺寸 pane 内 */
         className="relative h-full min-h-0 w-full"
         data-transition-pane={pushPaneKey(entryId)}
-        initial={pushInitialFor(pushDirection)}
+        initial={noMotion ? {} : pushInitialFor(pushDirection)}
         animate={pushAnimateFor(pushDirection)}
         exit={
           entryId
