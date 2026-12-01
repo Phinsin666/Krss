@@ -217,12 +217,40 @@ export function ArticleVideoPlayer({
     return () => video.removeEventListener("loadedmetadata", seek);
   }, [src, startTime]);
 
-  // 换源后续播：浏览器会拦截无手势的非静音自动播放，
-  // 先静音起播、播起来再恢复音量，保证切清晰度后不会停在暂停态。
+  // 换源后续播：浏览器会拦截无手势的非静音自动播放。
+  // 先按原静音状态尝试起播；被拒就静音起播（保证不暂停），
+  // 之后再尝试恢复声音——但只在文档已有用户激活时恢复，因为
+  // 对「静音自动起播」的视频直接取消静音会让 Chromium 立刻把它暂停。
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !autoPlay) return;
     let cancelled = false;
+    const resumeMuted = () => {
+      if (cancelled) return;
+      video.muted = true;
+      const p = video.play();
+      if (p && typeof p.catch === "function") p.catch(() => {});
+    };
+    const tryRestoreSound = () => {
+      if (cancelled || !video.muted || video.paused) return;
+      const ua = (
+        navigator as Navigator & {
+          userActivation?: { hasBeenActive?: boolean };
+        }
+      ).userActivation;
+      // 没有用户激活就保持静音继续播，等用户下一次点击再恢复声音。
+      if (ua && ua.hasBeenActive === false) return;
+      video.muted = false;
+      // 取消静音仍可能被策略暂停：真发生了就退回静音并继续播，绝不留在暂停态。
+      window.setTimeout(() => {
+        if (cancelled) return;
+        if (video.paused) {
+          video.muted = true;
+          const p = video.play();
+          if (p && typeof p.catch === "function") p.catch(() => {});
+        }
+      }, 250);
+    };
     const start = () => {
       if (cancelled) return;
       const wasMuted = video.muted;
@@ -230,23 +258,22 @@ export function ArticleVideoPlayer({
       if (play && typeof play.catch === "function") {
         play.catch(() => {
           if (cancelled) return;
-          video.muted = true;
-          video
-            .play()
-            .then(() => {
-              video.muted = wasMuted;
-            })
-            .catch(() => {
-              video.muted = wasMuted;
-            });
+          resumeMuted();
+          if (!wasMuted) window.setTimeout(tryRestoreSound, 350);
         });
+      } else if (!wasMuted) {
+        window.setTimeout(tryRestoreSound, 350);
       }
     };
     if (video.readyState >= 3) start();
-    else video.addEventListener("canplay", start, { once: true });
+    else {
+      video.addEventListener("canplay", start, { once: true });
+      video.addEventListener("loadeddata", start, { once: true });
+    }
     return () => {
       cancelled = true;
       video.removeEventListener("canplay", start);
+      video.removeEventListener("loadeddata", start);
     };
   }, [src, autoPlay]);
 

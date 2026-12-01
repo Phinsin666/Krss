@@ -32,8 +32,9 @@ body {
 }
 
 .kc-root {
-  position: absolute;
-  inset: 0;
+  position: relative;
+  width: 100%;
+  height: 100%;
   overflow-y: auto;
   /* 沙箱 iframe 里 iOS/安卓的触摸滚动有时被宿主页面截走。这里用 pan-y 保留浏览器的
      原生纵向滚动做兜底（万一 JS 的 touch 处理器在跨域 iframe 里收不到事件，原生仍能滚）；
