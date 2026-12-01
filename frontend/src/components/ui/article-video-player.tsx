@@ -278,6 +278,8 @@ export function ArticleVideoPlayer({
   }, [src, autoPlay]);
 
   const sessionRef = useRef<PreviewSession | null>(null);
+  // 预览转有声的 pointerdown 已接管；紧随其后的 click 要拦掉 Video.js 的 toggle。
+  const suppressPlayClickRef = useRef(false);
   const [hovering, setHovering] = useState(false);
 
   // 预载分级：悬停 auto → 进视口 metadata → 离屏 none。鼠标不动就不会下载。
@@ -332,6 +334,31 @@ export function ArticleVideoPlayer({
     [],
   );
 
+  // 指针在预览（静音自动播放）状态下按下播放键：要在 Video.js 的 toggle 之前接管，
+  // 否则它先 pause、取消静音又被策略暂停，最终停在暂停态。
+  const handleSurfacePointerDownCapture = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      const target = event.target as Element | null;
+      if (!target || !target.closest(".media-play-button")) return;
+      const session = sessionRef.current;
+      const video = videoRef.current;
+      if (!session || !video || video.paused || !video.muted) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const native = event.nativeEvent as Event & {
+        stopImmediatePropagation?: () => void;
+      };
+      native.stopImmediatePropagation?.();
+      suppressPlayClickRef.current = true;
+      session.userTookOver = true;
+      session.wasMuted = false;
+      video.muted = false;
+      const result = video.play();
+      if (result && typeof result.catch === "function") result.catch(() => {});
+    },
+    [],
+  );
+
   // 用户点了播放键（大播放键/控制条播放键）：这次是真·用户接管，别再被移开暂停。
   // 用点击播放键判定而不是 `play` 事件，避免和自己那次静音自动起播的事件赛跑。
   //
@@ -348,6 +375,17 @@ export function ArticleVideoPlayer({
       const session = sessionRef.current;
       const video = videoRef.current;
       if (!session || !video) return;
+      if (suppressPlayClickRef.current) {
+        // pointerdown 已完成预览转有声接管，这里只负责拦掉 PlayButton 的 toggle。
+        suppressPlayClickRef.current = false;
+        event.preventDefault();
+        event.stopPropagation();
+        const native = event.nativeEvent as Event & {
+          stopImmediatePropagation?: () => void;
+        };
+        native.stopImmediatePropagation?.();
+        return;
+      }
       const wasPreviewPlaying = !video.paused && video.muted;
       session.userTookOver = true;
       if (wasPreviewPlaying) {
@@ -413,6 +451,7 @@ export function ArticleVideoPlayer({
       className="w-full"
       onPointerEnter={handlePointerEnter}
       onPointerLeave={handlePointerLeave}
+      onPointerDownCapture={handleSurfacePointerDownCapture}
       onClickCapture={handleSurfaceClickCapture}
     >
       <I18nProvider locale={locale}>
