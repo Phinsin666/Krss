@@ -7,7 +7,7 @@ import (
 
 const (
 	AppName    = "Krss"
-	AppVersion = "1.4.3"
+	AppVersion = "1.4.4"
 	AppRepo    = "https://github.com/kue02/Krss"
 )
 
