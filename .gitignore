@@ -21,6 +21,7 @@ docs/dev/
 !docs/releases/
 .worktrees/
 docs/references/
+docs/marketing/
 references/
 .agents/
 
