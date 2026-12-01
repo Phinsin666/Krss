@@ -85,7 +85,11 @@ func main() {
 	// 50 批 2.2：智能档的域记忆（proxy_domain_memory，迁移 29）接给两边 ——
 	// 解析器用它编码 smart: 前缀，传输层用它学习/查询。
 	domainMemoryRepo := repository.NewProxyDomainMemoryRepository(dbConn)
-	proxySourceService := service.NewProxySourceService(feedRepo, folderRepo, settingsService).WithDomainMemory(domainMemoryRepo)
+	// 代理作用域（迁移 45）：域名级规则不依赖订阅，媒体/插件/主题仓库等无 feedID 路径也按域名生效。
+	proxyRuleRepo := repository.NewProxyRuleRepository(dbConn)
+	proxySourceService := service.NewProxySourceService(feedRepo, folderRepo, settingsService).
+		WithDomainMemory(domainMemoryRepo).
+		WithRules(proxyRuleRepo)
 
 	// Initialize client factory for proxy and IP stack support
 	clientFactory := network.NewClientFactory(settingsService, settingsService).WithSourceProxy(proxySourceService).WithDomainMemory(newNetworkDomainMemory(domainMemoryRepo))
@@ -162,6 +166,8 @@ func main() {
 	proxyHandler := handler.NewProxyHandler(proxyService, handler.WithBilibiliPlay(bilibiliPlayService), handler.WithBilibiliLogin(bilibiliLoginService))
 	settingsHandler := handler.NewSettingsHandler(settingsService, clientFactory, proxySourceService)
 	proxySourceHandler := handler.NewProxySourceHandler(proxySourceService)
+	proxyRuleService := service.NewProxyRuleService(proxyRuleRepo)
+	proxyRuleHandler := handler.NewProxyRuleHandler(proxyRuleService)
 	aiHandler := handler.NewAIHandler(aiService)
 	authHandler := handler.NewAuthHandler(authService)
 	domainRateLimitHandler := handler.NewDomainRateLimitHandler(domainRateLimitService)
@@ -212,7 +218,7 @@ func main() {
 	// 检查自身更新：GitHub 最新 Release 对比运行版本，服务层 10 分钟缓存；出网走统一 ClientFactory（继承代理）。
 	updateHandler := handler.NewUpdateHandler(service.NewUpdateService(clientFactory))
 
-	router := transport.NewRouter(folderHandler, feedHandler, entryHandler, opmlHandler, iconHandler, proxyHandler, settingsHandler, aiHandler, authHandler, domainRateLimitHandler, filterHandler, proxySourceHandler, mcpHandler, mcpEndpointHandler, pluginHandler, exportHandler, backupHandler, updateHandler, authService, cfg.StaticDir, cfg.EnableSwagger)
+	router := transport.NewRouter(folderHandler, feedHandler, entryHandler, opmlHandler, iconHandler, proxyHandler, settingsHandler, aiHandler, authHandler, domainRateLimitHandler, filterHandler, proxySourceHandler, proxyRuleHandler, mcpHandler, mcpEndpointHandler, pluginHandler, exportHandler, backupHandler, updateHandler, authService, cfg.StaticDir, cfg.EnableSwagger)
 	pprofServer := startPprofServer(cfg.PprofAddr)
 
 	// 定时刷新：间隔来自设置（设置 → 高级 → 拉取），每轮重新读一次 —— 改完下一轮生效，不用重启

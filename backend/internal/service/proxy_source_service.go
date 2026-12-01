@@ -38,6 +38,11 @@ type ProxySourceService interface {
 	// 没接记忆仓储（nil）时返回空/0，不报错。
 	DomainMemoryList(ctx context.Context) ([]repository.ProxyDomainMemory, error)
 	DomainMemoryClear(ctx context.Context) (int64, error)
+
+	// ProxyURLForHost 按**请求目标域名**解析生效代理（代理作用域 · 迁移 45）。
+	// 顺序：域名规则 > 订阅/文件夹（feedID>0 时）> 全局。命中规则时即便 feedID>0 也以规则为准。
+	// 空串 = 直连；true 表示解析完成（不是「有代理」）。
+	ProxyURLForHost(ctx context.Context, host string, feedID int64) (string, bool)
 }
 
 // 生效来源（谁决定了这个结果）
@@ -74,6 +79,7 @@ type proxySourceService struct {
 	folders      repository.FolderRepository
 	settings     SettingsService
 	domainMemory repository.ProxyDomainMemoryRepository // 智能档的域记忆（50 批 2.2）；nil = 不学习
+	rules        repository.ProxyRuleRepository         // 域名级规则（迁移 45）；nil = 不启用规则
 }
 
 // 返回具体类型（不是接口）：WithDomainMemory 是可选装配链的一环，构造处一行接上；
@@ -85,6 +91,12 @@ func NewProxySourceService(feeds repository.FeedRepository, folders repository.F
 // WithDomainMemory 装上智能档的域记忆（构造处一行；nil = 卸掉，老测试不受影响）。
 func (s *proxySourceService) WithDomainMemory(m repository.ProxyDomainMemoryRepository) *proxySourceService {
 	s.domainMemory = m
+	return s
+}
+
+// WithRules 装上域名级代理规则（迁移 45；nil = 不启用规则，行为等同旧版）。
+func (s *proxySourceService) WithRules(r repository.ProxyRuleRepository) *proxySourceService {
+	s.rules = r
 	return s
 }
 
@@ -110,6 +122,50 @@ func (s *proxySourceService) GlobalProxyURL(ctx context.Context) (string, bool) 
 		return "", false
 	}
 	return e.URL, true
+}
+
+// ProxyURLForHost 按请求目标域名解析（代理作用域 · 迁移 45）。
+// 顺序：域名规则 → 订阅/文件夹链 → 全局。规则命中时优先于订阅链（规则是用户对该域的显式声明）。
+func (s *proxySourceService) ProxyURLForHost(ctx context.Context, host string, feedID int64) (string, bool) {
+	if s.rules != nil {
+		rules, err := s.rules.ListEnabled(ctx)
+		if err == nil {
+			if rule, ok := repository.MatchProxyRule(rules, host); ok {
+				return s.effectiveForRule(ctx, rule).URL, true
+			}
+		}
+	}
+	if feedID > 0 {
+		return s.ProxyURLForFeed(ctx, feedID)
+	}
+	// 没有订阅可继承时，「全局也没有代理」也是**解析完成的直连**，不能报 false：
+	// false 在 pkg/network 表示「解析失败、回退旧逻辑」，这里的语义必须钉死。
+	url, _ := s.GlobalProxyURL(ctx)
+	return url, true
+}
+
+// effectiveForRule 把一条域名规则换算成生效代理；语义与订阅层 decide 一致。
+func (s *proxySourceService) effectiveForRule(ctx context.Context, rule model.ProxyRule) ProxyEffective {
+	effective := ProxyEffective{Source: "rule", SourceID: strconv.FormatInt(rule.ID, 10), SourceName: rule.Pattern}
+	switch rule.Mode {
+	case model.ProxyRuleModeDirect:
+		effective.Mode = proxyEffectiveDirect
+	case model.ProxyRuleModeSmart:
+		return s.decideSmart(ctx, effective, rule.Config)
+	default:
+		effective.Mode = proxyEffectiveProxy
+		if rule.Config.Usable() {
+			effective.URL = rule.Config.URL()
+			return effective
+		}
+		if globalURL := s.settings.GetProxyURL(ctx); globalURL != "" {
+			effective.URL = globalURL
+			return effective
+		}
+		effective.Mode = proxyEffectiveDirect
+		effective.Missing = true
+	}
+	return effective
 }
 
 // ResolveForFeed 订阅 → 文件夹父级链 → 全局。
@@ -173,7 +229,7 @@ func (s *proxySourceService) decide(ctx context.Context, mode *model.ProxyMode, 
 		return effective, true
 	}
 	if *mode == model.ProxyModeSmart {
-		return s.decideSmart(effective, cfg), true
+		return s.decideSmart(ctx, effective, cfg), true
 	}
 	effective.Mode = proxyEffectiveProxy
 	if cfg.Usable() {
@@ -211,13 +267,13 @@ func (s *proxySourceService) globalEffective(ctx context.Context) ProxyEffective
 }
 
 // decideSmart 智能档的生效结果：URL 编码成 "smart:<cfg 或全局>"；哪套地址都没有 = 智能退化成直连+学习。
-func (s *proxySourceService) decideSmart(effective ProxyEffective, cfg *model.ProxyOverrideConfig) ProxyEffective {
+func (s *proxySourceService) decideSmart(ctx context.Context, effective ProxyEffective, cfg *model.ProxyOverrideConfig) ProxyEffective {
 	effective.Mode = proxyEffectiveSmart
 	if cfg.Usable() {
 		effective.URL = "smart:" + cfg.URL()
 		return effective
 	}
-	if globalURL := s.settings.GetProxyURL(context.Background()); globalURL != "" {
+	if globalURL := s.settings.GetProxyURL(ctx); globalURL != "" {
 		effective.URL = "smart:" + globalURL
 		return effective
 	}

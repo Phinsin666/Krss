@@ -24,6 +24,7 @@ func NewRouter(
 	domainRateLimitHandler *handler.DomainRateLimitHandler,
 	filterHandler *handler.FilterHandler,
 	proxySourceHandler *handler.ProxySourceHandler,
+	proxyRuleHandler *handler.ProxyRuleHandler,
 	mcpHandler *handler.MCPHandler,
 	mcpEndpointHandler *handler.MCPEndpointHandler,
 	pluginHandler *handler.PluginHandler,
@@ -66,6 +67,7 @@ func NewRouter(
 	domainRateLimitHandler.RegisterRoutes(api)
 	filterHandler.RegisterRoutes(api)
 	proxySourceHandler.RegisterRoutes(api)
+	proxyRuleHandler.RegisterRoutes(api)
 	// MCP 连接管理 + 出向状态/令牌（16/17 批）：走登录态（JWT）
 	mcpHandler.RegisterRoutes(api)
 

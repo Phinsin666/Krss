@@ -111,8 +111,12 @@ func (f *ClientFactory) NewHTTPClient(ctx context.Context, timeout time.Duration
 		return client
 	}
 
-	proxyURL := f.proxyProvider.GetProxyURL(ctx)
 	ipStack := f.getIPStack(ctx)
+	if provider, ok := f.routeProvider(); ok {
+		client.Transport = f.newRouteTransport(provider, 0, false, 0, ipStack)
+		return client
+	}
+	proxyURL := f.proxyProvider.GetProxyURL(ctx)
 	client.Transport = f.newTransport(proxyURL, ipStack)
 
 	return client
@@ -142,16 +146,22 @@ func (f *ClientFactory) NewMediaHTTPClient(ctx context.Context, headerTimeout ti
 		return client
 	}
 
-	// 媒体请求同样要走全局智能档：直接用裸 GetProxyURL() 会把 smart: 丢掉，
-	// 结果视频分片全从代理节点下载（NAS 上播放缓冲慢就是这个）。这里保留 smart:，
-	// 让视频域名也能「先直连、不通再代理」并按域记忆。
+	// 媒体请求同样走全局智能档：直接用裸 GetProxyURL() 会把 smart: 丢掉，
+	// 结果视频分片全从代理节点下载（NAS 上播放缓冲慢就是这个）。
+	// 有域名路由时按目标域名逐请求解析（媒体接口没有 feedID，规则/全局兜底），
+	// transport 仍走 mediaTransport 的长连接缓存（按代理 URL 分桶）。
+	ipStack := f.getIPStack(ctx)
+	if provider, ok := f.routeProvider(); ok {
+		client.Transport = f.newRouteTransport(provider, 0, true, headerTimeout, ipStack)
+		return client
+	}
 	proxyURL := f.proxyProvider.GetProxyURL(ctx)
 	if gp, ok := f.sourceProxy.(GlobalProxyProvider); ok {
 		if u, ok2 := gp.GlobalProxyURL(ctx); ok2 {
 			proxyURL = u
 		}
 	}
-	client.Transport = f.mediaTransport(proxyURL, f.getIPStack(ctx), headerTimeout)
+	client.Transport = f.mediaTransport(proxyURL, ipStack, headerTimeout)
 	return client
 }
 
@@ -269,7 +279,12 @@ func (f *ClientFactory) NewHTTPClientForFeed(ctx context.Context, feedID int64, 
 		return client
 	}
 
-	client.Transport = f.newTransport(f.proxyURLForFeed(ctx, feedID), f.getIPStack(ctx))
+	ipStack := f.getIPStack(ctx)
+	if provider, ok := f.routeProvider(); ok {
+		client.Transport = f.newRouteTransport(provider, feedID, false, 0, ipStack)
+		return client
+	}
+	client.Transport = f.newTransport(f.proxyURLForFeed(ctx, feedID), ipStack)
 	return client
 }
 
@@ -286,13 +301,18 @@ func (f *ClientFactory) NewHTTPClientGlobal(ctx context.Context, timeout time.Du
 		client.Transport = f.testTransport
 		return client
 	}
+	ipStack := f.getIPStack(ctx)
+	if provider, ok := f.routeProvider(); ok {
+		client.Transport = f.newRouteTransport(provider, 0, false, 0, ipStack)
+		return client
+	}
 	proxyURL := f.proxyProvider.GetProxyURL(ctx)
 	if gp, ok := f.sourceProxy.(GlobalProxyProvider); ok {
 		if u, ok2 := gp.GlobalProxyURL(ctx); ok2 {
 			proxyURL = u
 		}
 	}
-	client.Transport = f.newTransport(proxyURL, f.getIPStack(ctx))
+	client.Transport = f.newTransport(proxyURL, ipStack)
 	return client
 }
 
@@ -315,6 +335,14 @@ func (f *ClientFactory) NewAzureSessionForFeed(ctx context.Context, feedID int64
 	return session
 }
 
+// routeProvider 若按来源解析器同时实现了域名路由（ProxySourceService 就是），返回它。
+func (f *ClientFactory) routeProvider() (RouteProvider, bool) {
+	if provider, ok := f.sourceProxy.(RouteProvider); ok && provider != nil {
+		return provider, true
+	}
+	return nil, false
+}
+
 // proxyURLForFeed 按来源解析代理 URL；没有解析器 / 解析不出来 / feedID 非法 → 退回全局那份。
 func (f *ClientFactory) proxyURLForFeed(ctx context.Context, feedID int64) string {
 	if f.sourceProxy != nil && feedID > 0 {
@@ -333,7 +361,15 @@ func (f *ClientFactory) GetProxyURL(ctx context.Context) string {
 
 // TestProxy tests if the proxy is working by making a request to the given URL.
 func (f *ClientFactory) TestProxy(ctx context.Context, testURL string) error {
-	client := f.NewHTTPClient(ctx, 10*time.Second)
+	// 测试连通性不套域名规则：用户点「测试」就是要测这一套代理本身，不是测某条规则。
+	client := &http.Client{Timeout: 10 * time.Second}
+	if f.testHTTPClient != nil {
+		client = f.testHTTPClient
+	} else if f.testTransport != nil {
+		client.Transport = f.testTransport
+	} else {
+		client.Transport = f.newTransport(f.proxyProvider.GetProxyURL(ctx), f.getIPStack(ctx))
+	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, testURL, nil)
 	if err != nil {

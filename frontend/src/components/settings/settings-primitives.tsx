@@ -17,6 +17,7 @@ export function SectionCard({
   action,
   children,
   className,
+  inlineAction = false,
 }: {
   icon: ReactNode;
   title: string;
@@ -24,6 +25,8 @@ export function SectionCard({
   action?: ReactNode;
   children: ReactNode;
   className?: string;
+  /** 标题、描述与右侧操作强制同一行；描述过长时由调用方自行精简 */
+  inlineAction?: boolean;
 }) {
   return (
     <section
@@ -34,20 +37,22 @@ export function SectionCard({
     >
       <div
         className={cn(
-          "flex flex-wrap justify-between gap-3 border-b border-border/50 px-4 py-3.5",
-          description ? "items-start" : "items-center",
+          "flex justify-between gap-3 border-b border-border/50 px-4 py-3.5",
+          inlineAction ? "flex-nowrap items-center" : "flex-wrap",
+          description && !inlineAction ? "items-start" : "items-center",
         )}
       >
         <div
           className={cn(
             "flex min-w-0 gap-3",
-            description ? "items-start" : "items-center",
+            inlineAction && "flex-1",
+            description && !inlineAction ? "items-start" : "items-center",
           )}
         >
           <span
             className={cn(
               "flex size-8 shrink-0 items-center justify-center rounded-[var(--radius)] bg-primary/10 text-primary",
-              description && "mt-0.5",
+              description && !inlineAction && "mt-0.5",
             )}
           >
             {icon}

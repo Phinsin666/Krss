@@ -1662,6 +1662,52 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/video/bilibili/dash": {
+            "post": {
+                "description": "Builds a single-representation on-demand MPD from Bilibili DASH streams (separate audio/video) so the player can reach 1080P, which the progressive fnval=1 url caps at 720P.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "proxy"
+                ],
+                "summary": "Resolve a Bilibili DASH manifest (real 1080P) using the saved comment-plugin cookie",
+                "parameters": [
+                    {
+                        "description": "bilibili url and optional quality",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.bilibiliPlayRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/krss_backend_internal_service.BilibiliDashResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.errorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.errorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/video/bilibili/login/qrcode": {
             "get": {
                 "tags": [
@@ -4360,6 +4406,84 @@ const docTemplate = `{
                 }
             }
         },
+        "/proxy/rules": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "proxy"
+                ],
+                "summary": "List proxy domain rules",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/internal_handler.proxyRuleResponse"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "proxy"
+                ],
+                "summary": "Create a proxy domain rule",
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.proxyRuleResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/proxy/rules/{id}": {
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "proxy"
+                ],
+                "summary": "Update a proxy domain rule",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.proxyRuleResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "proxy"
+                ],
+                "summary": "Delete a proxy domain rule",
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                }
+            }
+        },
         "/proxy/sources": {
             "get": {
                 "description": "代理按来源生效的一览：全局配置（密码掩码）+ 文件夹/订阅各自的覆盖与生效结果 + 计数",
@@ -5582,7 +5706,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "isR18": {
-                    "description": "IsR18 可选：订阅级 R18 内容标记（迁移 42），缺省 false。",
+                    "description": "IsR18 可选：订阅级 R18 内容标记（迁移 43），缺省 false。",
                     "type": "boolean"
                 },
                 "mcpConfig": {
@@ -5950,7 +6074,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "isR18": {
-                    "description": "IsR18 订阅级 R18 内容标记（迁移 42）。",
+                    "description": "IsR18 订阅级 R18 内容标记（迁移 43）。",
                     "type": "boolean"
                 },
                 "lastModified": {
@@ -7169,6 +7293,36 @@ const docTemplate = `{
                 }
             }
         },
+        "internal_handler.proxyRuleResponse": {
+            "type": "object",
+            "properties": {
+                "config": {
+                    "$ref": "#/definitions/krss_backend_internal_model.ProxyOverrideConfig"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "description": "ID 用字符串返回：snowflake 是 18~19 位 int64，超出 JS Number 的安全整数范围，\n直接给 number 会让前端四舍五入后拿错 ID（PUT/DELETE 404）。与订阅/条目同一约定。",
+                    "type": "string"
+                },
+                "mode": {
+                    "type": "string"
+                },
+                "pattern": {
+                    "type": "string"
+                },
+                "sortOrder": {
+                    "type": "integer"
+                },
+                "updatedAt": {
+                    "type": "string"
+                }
+            }
+        },
         "internal_handler.readableContentResponse": {
             "type": "object",
             "properties": {
@@ -7387,7 +7541,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "isR18": {
-                    "description": "IsR18：订阅级 R18 内容标记（迁移 42），nil = 保持原值不变。",
+                    "description": "IsR18：订阅级 R18 内容标记（迁移 43），nil = 保持原值不变。",
                     "type": "boolean"
                 },
                 "readerMode": {
@@ -8160,6 +8314,35 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "krss_backend_internal_service.BilibiliDashResult": {
+            "type": "object",
+            "properties": {
+                "cid": {
+                    "type": "integer"
+                },
+                "cookieUsed": {
+                    "type": "boolean"
+                },
+                "duration": {
+                    "type": "number"
+                },
+                "mpd": {
+                    "type": "string"
+                },
+                "options": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/krss_backend_internal_service.BilibiliQualityOption"
+                    }
+                },
+                "quality": {
+                    "type": "integer"
+                },
+                "qualityLabel": {
                     "type": "string"
                 }
             }

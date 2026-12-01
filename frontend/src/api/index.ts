@@ -16,7 +16,7 @@ import type {
   FeedProxyResponse,
   FolderProxyResponse,
   ProxyOverridePayload,
-  ProxyDomainMemoryItem, ProxySourceOverview,
+  ProxyDomainMemoryItem, ProxySourceOverview, ProxyRule, ProxyRuleInput,
 } from "@/types/api";
 import {
   LS_KEYS,
@@ -571,6 +571,34 @@ export async function getProxyMemory(): Promise<ProxyDomainMemoryItem[]> {
 /** 清空智能代理的域记忆，让它重新学；返回清掉的条数 */
 export async function clearProxyMemory(): Promise<{ cleared: number }> {
   return request<{ cleared: number }>("/api/proxy/memory", { method: "DELETE" });
+}
+
+/** 域名级代理规则（代理作用域 · 迁移 45） */
+export async function getProxyRules(): Promise<ProxyRule[]> {
+  return request<ProxyRule[]>("/api/proxy/rules");
+}
+
+export async function createProxyRule(
+  input: ProxyRuleInput,
+): Promise<ProxyRule> {
+  return request<ProxyRule>("/api/proxy/rules", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function updateProxyRule(
+  id: string,
+  input: ProxyRuleInput,
+): Promise<ProxyRule> {
+  return request<ProxyRule>(`/api/proxy/rules/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function deleteProxyRule(id: string): Promise<void> {
+  return request<void>(`/api/proxy/rules/${id}`, { method: "DELETE" });
 }
 
 /** 合并前的一侧：这个订阅有几条、几条星标（给确认弹框显示「两边各有几条」） */

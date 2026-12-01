@@ -10,6 +10,7 @@ import {
 } from "@/api";
 import { useProxySources } from "@/hooks/useProxySources";
 import { ProxyOverrideManager } from "@/components/settings/ProxyOverrideManager";
+import { ProxyRulesSection } from "@/components/settings/ProxyRulesSection";
 import type {
   NetworkSettings as NetworkSettingsType,
   ProxyType,
@@ -346,6 +347,9 @@ export function NetworkSettings() {
           )}
         </div>
       </SectionCard>
+
+      {/* 域名级代理规则（代理作用域 · 迁移 45）：不依赖订阅，按目标域名生效 */}
+      <ProxyRulesSection />
 
       {/* 代理配置：关掉代理后收成一行摘要，点开仍能编辑；测试按钮不再被禁用区困住 */}
       <SectionCard

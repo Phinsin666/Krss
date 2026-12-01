@@ -767,6 +767,26 @@ func runMigrations(db *sql.DB) error {
 		return err
 	}
 
+	// Migration 45: 域名级代理规则（代理作用域）。
+	// 与「订阅/文件夹覆盖」互补：规则按请求目标域名生效，不依赖 feedID，
+	// 所以媒体下发、插件代抓、主题仓库等没有订阅上下文的出网路径也能被覆盖。
+	// pattern 精确匹配或 "*.example.com" 通配；mode = direct / proxy / smart。
+	if _, err := db.Exec(`
+		CREATE TABLE IF NOT EXISTS proxy_rules (
+			id           INTEGER PRIMARY KEY,
+			pattern      TEXT NOT NULL COLLATE NOCASE UNIQUE,
+			mode         TEXT NOT NULL,
+			proxy_config TEXT,
+			enabled      INTEGER NOT NULL DEFAULT 1,
+			sort_order   INTEGER NOT NULL DEFAULT 0,
+			created_at   TEXT NOT NULL,
+			updated_at   TEXT NOT NULL
+		);
+		CREATE INDEX IF NOT EXISTS idx_proxy_rules_enabled ON proxy_rules(enabled, sort_order);
+	`); err != nil {
+		return fmt.Errorf("create proxy_rules table: %w", err)
+	}
+
 	return nil
 }
 
