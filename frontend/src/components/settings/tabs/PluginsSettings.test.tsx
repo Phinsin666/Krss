@@ -170,6 +170,23 @@ describe("设置 → 插件（55-8）", () => {
     expect(await screen.findByText("section-for-demo")).toBeTruthy();
   });
 
+  it("设置段落在该插件的分组里：启用后出现，停用后消失", async () => {
+    mocks.fetchPlugins.mockResolvedValue([plugin({ enabled: false })]);
+    render(<PluginsSettings />);
+    await screen.findByText("Demo 插件");
+
+    // 停用态：设置段不渲染
+    expect(screen.queryByText("section-for-demo")).toBeNull();
+
+    fireEvent.click(screen.getByRole("switch"));
+
+    // 启用态：设置段出现，且与插件标题同处一个 plugin-item 分组内
+    expect(await screen.findByText("section-for-demo")).toBeTruthy();
+    const group = screen.getByTestId("plugin-item-demo");
+    expect(group.contains(screen.getByText("Demo 插件"))).toBe(true);
+    expect(group.contains(screen.getByText("section-for-demo"))).toBe(true);
+  });
+
   it("内置插件没有「卸载」按钮（内置不能卸载）", async () => {
     mocks.fetchPlugins.mockResolvedValue([
       plugin({ id: "demo", builtin: true, transport: "builtin" }),

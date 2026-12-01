@@ -460,7 +460,9 @@ export function EntryListHeader({
     <div
       data-testid="entry-list-topbar"
       className={cn(
-        "flex items-center justify-between gap-4 overflow-hidden px-4 shrink-0 transition-[max-height,opacity] duration-300 ease-out",
+        // 右侧内边距 16→8px（pl-4 pr-2）：正文栏白卡为露出左圆角与柔影保留了 8px 左留白，
+        // 不动这 8px，只把顶栏动作图标整体右移 8px，让「图标→正文栏」视觉间距从 24px 收回 16px。
+        "flex items-center justify-between gap-4 overflow-hidden pl-4 pr-2 shrink-0 transition-[max-height,opacity] duration-300 ease-out",
         hidden
           ? "h-0 max-h-0 opacity-0 pointer-events-none"
           : "h-14 max-h-14 opacity-100",
