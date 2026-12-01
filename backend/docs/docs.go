@@ -2497,6 +2497,47 @@ const docTemplate = `{
                 }
             }
         },
+        "/entries/{id}/original-site": {
+            "get": {
+                "description": "Render original site HTML for iframe embedding (plugin-backed hosts only)",
+                "produces": [
+                    "text/html"
+                ],
+                "tags": [
+                    "entries"
+                ],
+                "summary": "Original site proxy",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Entry ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "HTML",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.errorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.errorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/entries/{id}/read": {
             "patch": {
                 "description": "Mark an entry as read or unread",
@@ -9014,6 +9055,14 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/krss_backend_internal_service.UpdateAsset"
                     }
+                },
+                "currentRelease": {
+                    "description": "CurrentRelease 与当前运行版本完全对应的那个 Release（找不到为 nil）。\n用于「已是最新版也想看看这版更新了什么」：更新详情弹窗在无新版本时展示它。",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/krss_backend_internal_service.UpdateRelease"
+                        }
+                    ]
                 },
                 "currentVersion": {
                     "type": "string"

@@ -25,6 +25,10 @@ export const LS_KEYS = {
   },
   /** 「本地有改动还没推给服务端」的脏标记（21 批） */
   settingsDirty: { key: "krss-settings-dirty" },
+  /** 检查更新：用户记住「忽略本次更新」的版本号 */
+  ignoredUpdateVersion: { key: "krss-ignored-update-version" },
+  /** 检查更新：是否自动检查（设备级，不进服务端同步） */
+  autoCheckUpdate: { key: "krss-auto-check-update" },
 } as const satisfies Record<string, StorageKeySpec>;
 
 function storage(): Storage | null {

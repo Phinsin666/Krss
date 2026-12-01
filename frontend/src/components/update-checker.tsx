@@ -4,6 +4,7 @@ import { Toast, toast } from "@heroui/react";
 import { ArrowUpCircle } from "lucide-react";
 import { useUpdateCheckStore } from "@/stores/update-check-store";
 import { useIsMobile } from "@/hooks/useIsMobile";
+import { cn } from "@/lib/utils";
 
 /**
  * 全局检查版本更新：登录后进任何页面都查一次，有更新在右下角给一条提示。
@@ -22,12 +23,16 @@ export function UpdateChecker() {
   const result = useUpdateCheckStore((state) => state.result);
   const setDetailOpen = useUpdateCheckStore((state) => state.setDetailOpen);
   const detailOpen = useUpdateCheckStore((state) => state.detailOpen);
+  const autoCheckUpdate = useUpdateCheckStore((state) => state.autoCheckUpdate);
+  const ignoredVersion = useUpdateCheckStore((state) => state.ignoredVersion);
   const toastKeyRef = useRef<string | null>(null);
 
   // 登录后进任何页面都检查一次；store 内部节流，切页面/重挂载不会重复出网。
+  // 设置里关掉「自动检查更新」后就不再自动出网，手动检查（关于页）不受影响。
   useEffect(() => {
+    if (!autoCheckUpdate) return;
     void check();
-  }, [check]);
+  }, [check, autoCheckUpdate]);
 
   // 用户点 X 主动关掉的版本号。常驻提示的唯一退出方式就是点 X，关掉之后
   // 「重新检查」或「开关详情弹窗」都不该把它弄回来（否则等于关不掉）。
@@ -49,6 +54,11 @@ export function UpdateChecker() {
 
   const showToast = useCallback(() => {
     if (!result?.hasUpdate) return;
+    // 关掉了自动检查就不再自动弹提示：那是「别再提醒我」的承诺，
+    // 手动去关于页检查仍然能看到结果。
+    if (!autoCheckUpdate) return;
+    // 用户点过「忽略本次更新」的这个版本不再弹；换成更新的版本才重新提示。
+    if (result.latestVersion === ignoredVersion) return;
     // 已经在屏幕上就不再弹一条（effect 重跑、StrictMode 双调用都会走到这里）。
     if (toastKeyRef.current) return;
     // 用户已经主动关掉的版本不再自动弹回；换成新版本才重新提示。
@@ -90,7 +100,7 @@ export function UpdateChecker() {
       },
     });
     useUpdateCheckStore.getState().setToastVisible(true);
-  }, [result, setDetailOpen, t]);
+  }, [result, setDetailOpen, t, autoCheckUpdate, ignoredVersion]);
 
   useEffect(() => {
     if (!result?.hasUpdate) return;
@@ -121,6 +131,17 @@ export function UpdateChecker() {
     }
   }, [detailOpen, hideToast, showToast]);
 
+  // 关掉自动检查、或把当前这版「忽略」掉时，屏幕上已弹出的提示要立刻收起，
+  // 不能等它自己消失（timeout=0 永不自动消失）。
+  useEffect(() => {
+    const matchesIgnored =
+      !!result?.hasUpdate && result.latestVersion === ignoredVersion;
+    if (!autoCheckUpdate || matchesIgnored) {
+      hiddenByDialogRef.current = false;
+      hideToast();
+    }
+  }, [autoCheckUpdate, result, ignoredVersion, hideToast]);
+
   // 谁弹谁收：登出、切账号或整个布局卸载时，把队列里这条常驻提示清掉。
   // ToastProvider 卸载不会清队列（只摘监听），留着的话下一位登录者会看到
   // 上一位账号的提示原样复活。
@@ -149,7 +170,12 @@ export function UpdateChecker() {
         const actionProps = content?.actionProps;
         const actionButton =
           actionProps?.children != null ? (
-            <Toast.ActionButton {...actionProps} />
+            <Toast.ActionButton
+              {...actionProps}
+              // 桌面端按钮作为 toast 的兄弟节点，默认继承 items-start 会贴顶；
+              // 强制在整条提示里垂直居中对齐。
+              className={cn(actionProps.className, !isMobile && "self-center")}
+            />
           ) : null;
         return (
           <Toast toast={renderProps.toast} variant={content?.variant}>

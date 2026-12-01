@@ -1030,6 +1030,7 @@
   },
   "update": {
     "available": "Update Available",
+    "available_desc": "A newer version is available. Open “View update details” to see what changed.",
     "description": "Click to refresh and apply the update",
     "check_title": "Version update",
     "check_desc": "Check whether a newer version of Krss is available.",
@@ -1044,7 +1045,7 @@
     "check_failed_hint": "Couldn't reach GitHub. Please try again later.",
     "check_rate_limited": "GitHub is rate limiting requests right now. Please try again later.",
     "check_not_found": "Couldn't find the release repository or Release for Krss.",
-    "banner_desc": "Version {{version}} is available. See what's new.",
+    "banner_desc": "Version {{version}} is available.",
     "view_details": "View update details",
     "release_page": "Release page",
     "open_on_github": "View on GitHub",
@@ -1060,7 +1061,12 @@
     "dismiss_toast": "Dismiss notification",
     "details_title_count": "{{count}} new releases",
     "details_since": "Updates since v{{version}}",
-    "no_releases": "No release notes available yet."
+    "no_releases": "No release notes available yet.",
+    "ignore_version": "Ignore this update",
+    "never_check": "Don't check again",
+    "auto_check": "Automatically check for updates",
+    "auto_check_desc": "Check for new versions automatically after sign-in. When off, you can still check manually above.",
+    "release_notes": "Release notes"
   },
   "entry_filter": {
     "muted": "Muted"

@@ -2500,6 +2500,12 @@ definitions:
         items:
           $ref: '#/definitions/krss_backend_internal_service.UpdateAsset'
         type: array
+      currentRelease:
+        allOf:
+        - $ref: '#/definitions/krss_backend_internal_service.UpdateRelease'
+        description: |-
+          CurrentRelease 与当前运行版本完全对应的那个 Release（找不到为 nil）。
+          用于「已是最新版也想看看这版更新了什么」：更新详情弹窗在无新版本时展示它。
       currentVersion:
         type: string
       hasUpdate:
@@ -4067,6 +4073,34 @@ paths:
           schema:
             $ref: '#/definitions/internal_handler.errorResponse'
       summary: Fetch readable content
+      tags:
+      - entries
+  /entries/{id}/original-site:
+    get:
+      description: Render original site HTML for iframe embedding (plugin-backed hosts
+        only)
+      parameters:
+      - description: Entry ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - text/html
+      responses:
+        "200":
+          description: HTML
+          schema:
+            type: string
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_handler.errorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_handler.errorResponse'
+      summary: Original site proxy
       tags:
       - entries
   /entries/{id}/read:

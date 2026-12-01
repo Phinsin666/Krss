@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { ApiError, checkForUpdate } from "@/api";
+import { LS_KEYS, readLocalValue, writeLocalValue } from "@/lib/settings-storage";
 import type { UpdateCheckResult } from "@/types/settings";
 
 /**
@@ -29,6 +30,21 @@ function classifyError(error: unknown): UpdateErrorKind {
  */
 const MIN_INTERVAL_MS = 30 * 60 * 1000;
 
+/** 设备级偏好的本地存储键（不跟账号同步，理由见下面 initialState 的注释）。 */
+const AUTO_CHECK_KEY = LS_KEYS.autoCheckUpdate;
+const IGNORED_VERSION_KEY = LS_KEYS.ignoredUpdateVersion;
+
+/** 自动检查默认开；只有明确写过 "0" 才关，脏值一律按默认。 */
+function readAutoCheck(): boolean {
+  return readLocalValue(AUTO_CHECK_KEY) !== "0";
+}
+
+/** 记住的「已忽略本次更新」版本号；空串/空白视为没忽略。 */
+function readIgnoredVersion(): string | null {
+  const raw = readLocalValue(IGNORED_VERSION_KEY)?.trim();
+  return raw ? raw : null;
+}
+
 interface UpdateCheckState {
   status: UpdateCheckStatus;
   result: UpdateCheckResult | null;
@@ -52,6 +68,17 @@ interface UpdateCheckState {
    * 判断的话，用户把提示关掉之后它仍会一直停在上面一层，底下空出一块。
    */
   toastVisible: boolean;
+  /**
+   * 用户点「忽略本次更新」记住的版本号（持久化到本地）。下次发版（版本号变了）
+   * 会重新提示；同一个版本不再自动弹提示 / 弹关于页横幅。
+   */
+  ignoredVersion: string | null;
+  /**
+   * 是否自动检查更新（持久化到本地）。设备级偏好：每台设备自己决定要不要自动查，
+   * 所以不走服务端账号同步 —— 一台关掉不该让另一台也不再检查。
+   * 手动点「检查更新」不受此开关影响。
+   */
+  autoCheckUpdate: boolean;
 
   /**
    * 检查一次。
@@ -62,6 +89,10 @@ interface UpdateCheckState {
   check: (options?: { force?: boolean }) => Promise<void>;
   /** 打开/关闭更新详情弹窗（关于页与右下角提示共用）。 */
   setDetailOpen: (open: boolean) => void;
+  /** 忽略某个版本（不再自动提示这一版）；持久化。 */
+  ignoreVersion: (version: string) => void;
+  /** 切换「自动检查更新」；持久化。 */
+  setAutoCheckUpdate: (enabled: boolean) => void;
   /**
    * 已经提示过（或用户已关掉）的版本号。右下角提示靠它去重：
    * 没有它，用户每次点关闭、每次重渲染都会再弹一次。
@@ -84,7 +115,7 @@ const initialState = {
   detailOpen: false,
   toastVisible: false,
   announcedVersion: null,
-};
+} as const;
 
 /** 进行中的请求；模块级而不是 state，免得它变化触发重渲染 */
 let inFlight: Promise<void> | null = null;
@@ -98,6 +129,9 @@ let generation = 0;
 
 export const useUpdateCheckStore = create<UpdateCheckState>((set, get) => ({
   ...initialState,
+  // 设备级偏好：从本地读一次即可，登录/登出不清（不是账号数据）。
+  autoCheckUpdate: readAutoCheck(),
+  ignoredVersion: readIgnoredVersion(),
 
   check: async (options = {}) => {
     if (inFlight) return inFlight;
@@ -141,6 +175,18 @@ export const useUpdateCheckStore = create<UpdateCheckState>((set, get) => ({
 
   setDetailOpen: (open) => set({ detailOpen: open }),
 
+  ignoreVersion: (version) => {
+    const v = version.trim();
+    if (!v) return;
+    writeLocalValue(IGNORED_VERSION_KEY, v);
+    set({ ignoredVersion: v });
+  },
+
+  setAutoCheckUpdate: (enabled) => {
+    writeLocalValue(AUTO_CHECK_KEY, enabled ? "1" : "0");
+    set({ autoCheckUpdate: enabled });
+  },
+
   markAnnounced: (version) => set({ announcedVersion: version }),
 
   setToastVisible: (visible) => set({ toastVisible: visible }),
@@ -148,6 +194,11 @@ export const useUpdateCheckStore = create<UpdateCheckState>((set, get) => ({
   reset: () => {
     generation += 1;
     inFlight = null;
-    set(initialState);
+    // 设备级偏好（忽略的版本 / 自动检查开关）不属于账号数据，登出后仍保留。
+    set({
+      ...initialState,
+      autoCheckUpdate: readAutoCheck(),
+      ignoredVersion: readIgnoredVersion(),
+    });
   },
 }));

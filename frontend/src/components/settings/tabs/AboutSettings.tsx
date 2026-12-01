@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Button, Chip } from "@heroui/react";
+import { Alert, Button } from "@heroui/react";
 import {
   AlertCircle,
   ArrowUpCircle,
@@ -17,6 +17,7 @@ import {
   SectionCard,
   SettingRow,
 } from "@/components/settings/settings-primitives";
+import { Switch } from "@/components/ui/switch";
 import {
   useUpdateCheckStore,
   type UpdateErrorKind,
@@ -88,11 +89,18 @@ export function AboutSettings() {
   const checkedAtMs = useUpdateCheckStore((state) => state.checkedAt);
   const check = useUpdateCheckStore((state) => state.check);
   const setDetailOpen = useUpdateCheckStore((state) => state.setDetailOpen);
+  const autoCheckUpdate = useUpdateCheckStore((state) => state.autoCheckUpdate);
+  const setAutoCheckUpdate = useUpdateCheckStore(
+    (state) => state.setAutoCheckUpdate,
+  );
+  const ignoredVersion = useUpdateCheckStore((state) => state.ignoredVersion);
 
   // 进「关于」页补一次检查：store 里有 30 分钟节流，刚在主页查过就直接返回。
+  // 关掉「自动检查更新」后不再自动补查；进来后想看状态可手动点「检查更新」。
   useEffect(() => {
+    if (!autoCheckUpdate) return;
     void check();
-  }, [check]);
+  }, [check, autoCheckUpdate]);
 
   const checkedAt = checkedAtMs === null ? null : new Date(checkedAtMs);
 
@@ -100,6 +108,8 @@ export function AboutSettings() {
   // 横幅会先消失再出现（闪烁），而这段时间里「有更新」这个事实并没有变。
   const hasUpdate = !!result?.hasUpdate;
   const checking = status === "checking";
+  // 用户已经点过「忽略本次更新」的这一版，不再用顶部横幅催他。
+  const ignored = !!result && result.latestVersion === ignoredVersion;
 
   // 版本号统一取后端上报的当前版本：前端构建期注入的 __APP_VERSION__ 和后端
   // 编译进二进制的 config.AppVersion 可能不同（自建镜像尤其常见），
@@ -110,7 +120,7 @@ export function AboutSettings() {
     <div className="space-y-5">
       {/* 有更新时的提示：用 HeroUI Alert，warning 状态在明暗两套主题下都清晰
           （主题的 --accent 默认是 #000000，primary 在暗色下会变成黑底黑字） */}
-      {hasUpdate && result && (
+      {hasUpdate && result && !ignored && autoCheckUpdate && (
         <Alert
           status="warning"
           className="items-center border border-warning/40 bg-warning-soft"
@@ -124,17 +134,10 @@ export function AboutSettings() {
                 在 stone/leaf 这类亮色主题上算出来只有 3.45:1 / 3.67:1，14px 正文达不到 AA 4.5:1 */}
             <Alert.Title className="flex flex-wrap items-center gap-2 text-foreground">
               {t("update.available")}
-              <Chip
-                size="sm"
-                color="warning"
-                variant="soft"
-                className="font-mono font-semibold text-foreground"
-              >
-                {result.latestVersion}
-              </Chip>
             </Alert.Title>
+            {/* 版本号只在下方「最新版本」行出现一次，横幅不再重复 */}
             <Alert.Description className="text-xs leading-relaxed">
-              {t("update.banner_desc", { version: result.latestVersion })}
+              {t("update.available_desc")}
             </Alert.Description>
           </Alert.Content>
           {/* 强调按钮刻意不用 variant="primary"：这套主题的 --accent 默认是 #000000，
@@ -159,14 +162,9 @@ export function AboutSettings() {
             className="size-16 shrink-0 rounded-2xl shadow-nf sm:size-20"
           />
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-2xl font-bold tracking-tight text-foreground">
-                Krss
-              </h2>
-              <Chip size="sm" className="font-mono">
-                v{currentVersion}
-              </Chip>
-            </div>
+            <h2 className="text-2xl font-bold tracking-tight text-foreground">
+              Krss
+            </h2>
             <p className="mt-1.5 max-w-lg text-sm leading-relaxed text-muted-foreground">
               {t("about.tagline")}
             </p>
@@ -205,6 +203,16 @@ export function AboutSettings() {
         }
       >
         <div className="divide-y divide-border/50">
+          <SettingRow
+            label={t("update.auto_check")}
+            hint={t("update.auto_check_desc")}
+          >
+            <Switch
+              checked={autoCheckUpdate}
+              onCheckedChange={setAutoCheckUpdate}
+              aria-label={t("update.auto_check")}
+            />
+          </SettingRow>
           <SettingRow label={t("update.current_version")}>
             <span className="font-mono text-[13px] text-muted-foreground">
               v{currentVersion}
@@ -236,18 +244,23 @@ export function AboutSettings() {
                 )}
               >
                 {result.hasUpdate ? (
-                  <ArrowUpCircle className="size-4" />
+                  <>
+                    <ArrowUpCircle className="size-4" />
+                    <span className="font-mono text-[13px]">
+                      {result.latestVersion}
+                    </span>
+                    <span className="text-muted-foreground">
+                      {t("update.has_update_short")}
+                    </span>
+                  </>
                 ) : (
-                  <CheckCircle2 className="size-4" />
+                  <>
+                    <CheckCircle2 className="size-4" />
+                    <span className="text-muted-foreground">
+                      {t("update.up_to_date_short")}
+                    </span>
+                  </>
                 )}
-                <span className="font-mono text-[13px]">
-                  {result.latestVersion}
-                </span>
-                <span className="text-muted-foreground">
-                  {result.hasUpdate
-                    ? t("update.has_update_short")
-                    : t("update.up_to_date_short")}
-                </span>
               </span>
             )}
           </SettingRow>
@@ -262,6 +275,20 @@ export function AboutSettings() {
                 {t("update.open_on_github")}
                 <ExternalLink className="size-3.5" strokeWidth={1.75} />
               </a>
+            </SettingRow>
+          )}
+          {/* 已是最新也能看这版改了什么：文案进详情弹窗，弹窗里会展示当前版本自身的说明。
+              有更新时顶部横幅已经给了「查看更新内容」，这里不再重复一个入口。 */}
+          {status === "success" && result && !result.hasUpdate && (
+            <SettingRow label={t("update.release_notes")}>
+              <Button
+                size="sm"
+                variant="ghost"
+                onPress={() => setDetailOpen(true)}
+                className="h-auto min-w-0 px-0 text-sm font-normal text-foreground underline decoration-foreground/30 underline-offset-2 hover:bg-transparent hover:decoration-foreground"
+              >
+                {t("update.view_details")}
+              </Button>
             </SettingRow>
           )}
         </div>
@@ -283,11 +310,6 @@ export function AboutSettings() {
         title={t("about.info")}
       >
         <div className="divide-y divide-border/50">
-          <SettingRow label={t("about.version")}>
-            <span className="font-mono text-[13px] text-muted-foreground">
-              {currentVersion}
-            </span>
-          </SettingRow>
           <SettingRow label={t("about.license")}>
             <span className="text-sm text-muted-foreground">GPL v2</span>
           </SettingRow>
