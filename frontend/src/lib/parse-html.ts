@@ -81,6 +81,54 @@ function rehypeEmojiImages() {
 }
 
 /**
+ * 「void 元素带子节点」兜底。
+ *
+ * HTML 规范里 void 元素（`input` / `br` / `img` / `hr` …）不能有子节点。正常的 RSS 正文
+ * 不会出现这种结构，但**脏数据**会出现 —— 例如 AI 译文把原文段落用 `<input>…</input>`
+ * 包起来、或者模型把提示词模板（里面夹着未闭合的 `<code>` / `<pre>`）整段回吐并落库。
+ * 一旦 `<input>` 真带上了子节点，`hast-util-to-jsx-runtime` 会生成带 `children` 的 React
+ * `<input>`，React 直接抛 `#137 (void element tag must neither have children nor use value)`
+ * 且没有 ErrorBoundary 时整棵树被卸载 → 整页白屏（历史 bug，见 docs/dev/todo.md）。
+ *
+ * 这里把这类非法节点的**子节点原地提升（unwrap）**到父级、丢掉空壳 void 元素本身：
+ * 既消除 React 崩溃，又尽量不丢正文文字。合法空 void 元素（`<br>` / `<img>` / 任务列表
+ * 的 `<input type=checkbox>` 等，children 长度为 0）原样保留，行为不变。
+ */
+const VOID_TAG_NAMES: ReadonlySet<string> = new Set([
+  "area",
+  "base",
+  "br",
+  "col",
+  "embed",
+  "hr",
+  "img",
+  "input",
+  "link",
+  "meta",
+  "param",
+  "source",
+  "track",
+  "wbr",
+]);
+
+function rehypeUnwrapVoidChildren() {
+  return (tree: Root) => {
+    visit(tree, "element", (node: Element, index, parent) => {
+      if (!VOID_TAG_NAMES.has(node.tagName)) return;
+      if (!node.children || node.children.length === 0) return;
+
+      const children = node.children;
+      if (parent && index !== undefined) {
+        parent.children.splice(index, 1, ...children);
+        return index;
+      }
+      // 没有父级（极少数根节点情形）时直接清空，至少保证不崩
+      node.children = [];
+    });
+  };
+}
+
+/**
  * Remove trailing <br> elements from the tree
  */
 function rehypeTrimEndBrElement() {
@@ -221,6 +269,8 @@ const BASE_PIPELINE = unified()
   // 45 批：裸 URL 链接化。必须排在 sanitize 之后 —— sanitize 按白名单剥属性，
   // 前置生成 <a href> 会被剥掉；后置生成的才活得下来（见 rehype-linkify.ts 注释）
   .use(rehypeLinkifyBareUrls)
+  // void 元素带子节点 → React #137 白屏兜底（脏数据/AI 译文会用 `<input>…</input>` 包正文）
+  .use(rehypeUnwrapVoidChildren)
   .use(rehypeStringify)
   .freeze();
 

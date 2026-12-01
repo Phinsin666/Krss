@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { isSuspiciousTranslation } from "@/lib/translation-sanity";
 
 export interface ArticleTranslation {
   title: string | null;
@@ -123,6 +124,18 @@ export const useTranslationStore = create<TranslationState>((set, get) => ({
     isReadability = false,
   ) => {
     const key = getCacheKey(language, isReadability);
+    // 脏译文（AI 回吐提示词模板）一律不落缓存：置空对应字段，消费方自然回退原文，
+    // 避免整段提示词被当正文显示（也避免其触发渲染崩溃）。
+    const safe: Partial<ArticleTranslation> = { ...translation };
+    if (safe.content && isSuspiciousTranslation(safe.content)) {
+      safe.content = null;
+    }
+    if (safe.title && isSuspiciousTranslation(safe.title)) {
+      safe.title = null;
+    }
+    if (safe.summary && isSuspiciousTranslation(safe.summary)) {
+      safe.summary = null;
+    }
     set((state) => {
       const articleData = state.data[articleId] ?? {};
       const existingTranslation = articleData[key] ?? {
@@ -138,7 +151,7 @@ export const useTranslationStore = create<TranslationState>((set, get) => ({
             ...articleData,
             [key]: {
               ...existingTranslation,
-              ...translation,
+              ...safe,
             },
           },
         },

@@ -11,6 +11,7 @@ import {
 } from "@/api";
 import { needsTranslation } from "@/lib/language-detect-async";
 import { stripHtml } from "@/lib/html-utils";
+import { isSuspiciousTranslation } from "@/lib/translation-sanity";
 import {
   useTranslationStore,
   translationActions,
@@ -255,6 +256,13 @@ export function useAITranslation({
 
   const combinedTranslatedContent = useMemo(() => {
     if (!isTranslationForCurrentMode) return null;
+    // 脏译文（AI 回吐提示词模板）直接丢弃，回退原文，避免把提示词当正文显示
+    if (
+      translatedContentForCurrentMode &&
+      isSuspiciousTranslation(translatedContentForCurrentMode)
+    ) {
+      return null;
+    }
     if (translatedContentForCurrentMode) return translatedContentForCurrentMode;
     if (originalBlocks.length === 0) return null;
     return originalBlocks

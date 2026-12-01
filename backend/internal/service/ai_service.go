@@ -764,6 +764,11 @@ func (s *aiService) GetTranslationStatuses(ctx context.Context, entryIDs []int64
 
 func (s *aiService) SaveTranslation(ctx context.Context, entryID int64, isReadability bool, content string) error {
 	language := s.GetSummaryLanguage(ctx)
+	// 最后一道防线：提示词泄漏 / 脏 <input> 包裹的译文绝不落缓存（否则前端解析会触发 React #137 白屏）。
+	if ai.IsCorruptTranslationOutput(content) {
+		logger.Warn("ai translation rejected: corrupt output (prompt leak / stray input)", "module", "service", "action", "save", "resource", "ai", "result", "rejected", "entry_id", entryID, "readability", isReadability)
+		return nil
+	}
 	if err := s.translationRepo.Save(ctx, entryID, isReadability, language, content); err != nil {
 		logger.Warn("ai translation save failed", "module", "service", "action", "save", "resource", "ai", "result", "failed", "entry_id", entryID, "error", err)
 		return err
@@ -991,7 +996,7 @@ func (s *aiService) TranslateBlocks(ctx context.Context, entryID int64, content,
 				// 清洗模型特殊 token / 行首替换字符，并做「是否真的翻译成目标语言」的质量校验。
 				// 无效时换更严格的 prompt 重试一次；仍无效按翻译失败处理，绝不把「□ + 原文」写进缓存。
 				translatedHTML = ai.SanitizeModelOutput(translatedHTML)
-				if ai.IsUntranslatedHTML(b.HTML, translatedHTML, language) {
+				if ai.IsUntranslatedHTML(b.HTML, translatedHTML, language) || ai.IsCorruptTranslationOutput(translatedHTML) {
 					logger.Warn("model translation looked untranslated, retrying with strict prompt", "module", "service", "action", "translate", "resource", "ai", "result", "retry", "entry_id", entryID, "block", b.Index)
 					strictPrompt := ai.GetTranslateBlockPromptStrict(title, language)
 					retryHTML, retryErr := provider.Complete(ctx, strictPrompt, wrappedInput)
@@ -1004,7 +1009,7 @@ func (s *aiService) TranslateBlocks(ctx context.Context, entryID int64, content,
 						return
 					}
 					retryHTML = ai.SanitizeModelOutput(retryHTML)
-					if ai.IsUntranslatedHTML(b.HTML, retryHTML, language) {
+					if ai.IsUntranslatedHTML(b.HTML, retryHTML, language) || ai.IsCorruptTranslationOutput(retryHTML) {
 						select {
 						case errCh <- fmt.Errorf("translate block %d: %w", b.Index, ai.ErrUntranslatedTargetLanguage):
 							hasError.Store(true)
@@ -1267,14 +1272,14 @@ func (s *aiService) TranslateBatch(ctx context.Context, articles []BatchArticleI
 					// 清洗模型特殊 token / 行首替换字符，并校验是否真的译成目标语言。
 					// 无效时用更严格的 prompt 重试一次；仍无效按翻译失败处理（不落缓存）。
 					translated = ai.SanitizeModelOutput(translated)
-					if ai.IsUntranslatedText(text, translated, language) {
+					if ai.IsUntranslatedText(text, translated, language) || ai.IsCorruptTranslationOutput(translated) {
 						logger.Warn("model batch translation looked untranslated, retrying with strict prompt", "module", "service", "action", "translate", "resource", "ai", "result", "retry", "entry_id", eID, "text_type", textType)
 						retryText, retryErr := p.Complete(ctx, ai.GetTranslateTextPromptStrict(textType, language), ai.WrapInput(text))
 						if retryErr != nil {
 							return "", retryErr
 						}
 						retryText = ai.SanitizeModelOutput(retryText)
-						if ai.IsUntranslatedText(text, retryText, language) {
+						if ai.IsUntranslatedText(text, retryText, language) || ai.IsCorruptTranslationOutput(retryText) {
 							return "", fmt.Errorf("translate %s: %w", textType, ai.ErrUntranslatedTargetLanguage)
 						}
 						translated = retryText

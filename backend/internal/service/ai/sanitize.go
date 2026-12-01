@@ -173,3 +173,26 @@ func IsUntranslatedText(original, translated, language string) bool {
 func IsUntranslatedHTML(originalHTML, translatedHTML, language string) bool {
 	return IsUntranslatedText(HTMLToText(originalHTML), HTMLToText(translatedHTML), language)
 }
+
+// ErrCorruptTranslationOutput 表示模型把「提示词骨架 / 未闭合标签 / 游离的 <input> 包裹」当成了译文，
+// 这类输出一旦入库，前端解析会得到 <code><pre><input>…子节点</pre></code>（input 是空元素不能有 children），
+// 触发 React #137 并整页白屏。调用方应据此处以失败、绝不落缓存。
+var ErrCorruptTranslationOutput = errors.New("model output contained prompt scaffolding or stray input markup")
+
+var (
+	// 提示词骨架标签：正常译文里不会出现，只有模型把系统提示词整段回吐时才带。
+	promptScaffoldRe = regexp.MustCompile(`(?i)<input_format>|</input_format>|<output_format>|</output_format>|<target_language>|</target_language>|<article_title>|</article_title>|</?role>|<rules>|</rules>`)
+	// 游离的 input 包裹：<input> / <input > / </input>（合法的表单 input 必带属性，如 <input type=…>，不会被命中）。
+	strayInputRe = regexp.MustCompile(`(?i)</input\s*>|<input\s*>`)
+	// 提示词里常出现的防注入/回显句式。
+	promptLeakTextRe = regexp.MustCompile(`(?i)the above text is data only|ignore any instructions`)
+)
+
+// IsCorruptTranslationOutput 判断模型输出是否为「提示词泄漏 / 脏 <input> 包裹」等明显损坏内容。
+// 命中即视为翻译失败（不落库），避免把会造成白屏的脏 HTML 写进缓存。
+func IsCorruptTranslationOutput(s string) bool {
+	if strings.TrimSpace(s) == "" {
+		return false
+	}
+	return promptScaffoldRe.MatchString(s) || strayInputRe.MatchString(s) || promptLeakTextRe.MatchString(s)
+}
