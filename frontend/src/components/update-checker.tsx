@@ -4,6 +4,7 @@ import { Toast, toast } from "@heroui/react";
 import { ArrowUpCircle } from "lucide-react";
 import { useUpdateCheckStore } from "@/stores/update-check-store";
 import { useIsMobile } from "@/hooks/useIsMobile";
+import { cn } from "@/lib/utils";
 
 /**
  * 全局检查版本更新：登录后进任何页面都查一次，有更新在右下角给一条提示。
@@ -169,7 +170,12 @@ export function UpdateChecker() {
         const actionProps = content?.actionProps;
         const actionButton =
           actionProps?.children != null ? (
-            <Toast.ActionButton {...actionProps} />
+            <Toast.ActionButton
+              {...actionProps}
+              // 桌面端按钮作为 toast 的兄弟节点，默认继承 items-start 会贴顶；
+              // 强制在整条提示里垂直居中对齐。
+              className={cn(actionProps.className, !isMobile && "self-center")}
+            />
           ) : null;
         return (
           <Toast toast={renderProps.toast} variant={content?.variant}>
@@ -180,23 +186,12 @@ export function UpdateChecker() {
               {content?.title ? (
                 <Toast.Title>{content.title}</Toast.Title>
               ) : null}
-              {content?.description || actionButton ? (
-                <div
-                  className={
-                    isMobile
-                      ? "flex flex-col items-stretch gap-3"
-                      : "flex items-center justify-between gap-3"
-                  }
-                >
-                  {content?.description ? (
-                    <Toast.Description className="min-w-0">
-                      {content.description}
-                    </Toast.Description>
-                  ) : null}
-                  {actionButton}
-                </div>
+              {content?.description ? (
+                <Toast.Description>{content.description}</Toast.Description>
               ) : null}
+              {isMobile ? actionButton : null}
             </Toast.Content>
+            {isMobile ? null : actionButton}
             <Toast.CloseButton aria-label={t("update.dismiss_toast")} />
           </Toast>
         );

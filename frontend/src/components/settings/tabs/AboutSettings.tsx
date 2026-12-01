@@ -285,6 +285,7 @@ export function AboutSettings() {
                 size="sm"
                 variant="ghost"
                 onPress={() => setDetailOpen(true)}
+                className="h-auto min-w-0 px-0 text-sm font-normal text-foreground underline decoration-foreground/30 underline-offset-2 hover:bg-transparent hover:decoration-foreground"
               >
                 {t("update.view_details")}
               </Button>
