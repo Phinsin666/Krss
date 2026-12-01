@@ -334,6 +334,49 @@ export function ArticleVideoPlayer({
     [],
   );
 
+  // 在 document 捕获阶段拦「预览中按下播放键」：Video.js 的播放键可能是原生监听，
+  // React 的捕获未必抢在它前面，所以这里用原生捕获并在 pointerdown 就完成接管；
+  // 紧接着的 click 也在此拦一次，避免 toggle 把刚接管的播放又暂停。
+  useEffect(() => {
+    const isPlayButton = (event: Event): boolean => {
+      const path = event.composedPath ? event.composedPath() : [];
+      return path.some(
+        (node) =>
+          node instanceof Element &&
+          typeof node.classList?.contains === "function" &&
+          node.classList.contains("media-play-button"),
+      );
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      if (!isPlayButton(event)) return;
+      const session = sessionRef.current;
+      const video = videoRef.current;
+      if (!session || !video || video.paused || !video.muted) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      suppressPlayClickRef.current = true;
+      session.userTookOver = true;
+      session.wasMuted = false;
+      video.muted = false;
+      const result = video.play();
+      if (result && typeof result.catch === "function") result.catch(() => {});
+    };
+    const onClick = (event: MouseEvent) => {
+      if (!suppressPlayClickRef.current || !isPlayButton(event)) return;
+      suppressPlayClickRef.current = false;
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("click", onClick, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("click", onClick, true);
+    };
+  }, []);
+
   // 指针在预览（静音自动播放）状态下按下播放键：要在 Video.js 的 toggle 之前接管，
   // 否则它先 pause、取消静音又被策略暂停，最终停在暂停态。
   const handleSurfacePointerDownCapture = useCallback(
