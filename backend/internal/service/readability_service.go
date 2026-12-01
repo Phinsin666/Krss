@@ -122,14 +122,14 @@ func (s *readabilityService) Close() {
 
 // fetchWithChrome fetches URL with Chrome TLS fingerprint and browser headers
 func (s *readabilityService) fetchWithChrome(ctx context.Context, targetURL string, cookie string, retryCount int, feedID int64) ([]byte, error) {
-	session := s.clientFactory.NewAzureSessionForFeed(ctx, feedID, readabilityTimeout)
+	session := s.clientFactory.NewAzureSessionForURL(ctx, targetURL, feedID, readabilityTimeout)
 	defer session.Close()
 	return s.doFetch(ctx, session, targetURL, cookie, retryCount, feedID)
 }
 
 // fetchWithFreshSession creates a new azuretls session to avoid connection reuse after Anubis
 func (s *readabilityService) fetchWithFreshSession(ctx context.Context, targetURL, cookie string, retryCount int, feedID int64) ([]byte, error) {
-	session := s.clientFactory.NewAzureSessionForFeed(ctx, feedID, readabilityTimeout)
+	session := s.clientFactory.NewAzureSessionForURL(ctx, targetURL, feedID, readabilityTimeout)
 	defer session.Close()
 	return s.doFetch(ctx, session, targetURL, cookie, retryCount, feedID)
 }

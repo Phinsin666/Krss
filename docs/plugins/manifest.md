@@ -12,6 +12,7 @@
   "autostart": false,
   "capabilities": ["decorate"],
   "permissions": ["entries:read", "data", "ui:custom"],
+  "network": { "proxy": "inherit" },
   "contributions": [],
   "views": []
 }
@@ -27,6 +28,7 @@
 | `autostart` | 否 | 仅作为首次登记时的默认启用建议；当前安全策略下**所有新发现外部插件一律先停用**，需要在界面手动打开。 |
 | `capabilities` | 否 | 能力标签，供展示/排障用，不参与权限判定。 |
 | `permissions` | 否 | 向宿主申请的数据能力，见下表。 |
+| `network` | 否 | 出网策略，见下文 [network](#network)。缺省等价于 `{"proxy":"inherit"}`。 |
 | `contributions` | 否 | 界面贡献声明，见 [ui.md](ui.md)。 |
 | `views` | 否 | 视图声明，见 [ui.md](ui.md)。 |
 
@@ -44,6 +46,19 @@
 | `ui:custom` | 允许注册 `kind: "custom"` 视图并访问 `/api/plugins/<id>/ui/*` 沙箱资源。 |
 
 `permissions` 不是沙箱：外部插件终究是本机进程。它只决定宿主在直调、bridge 和视图资源上**给不给数据/入口**。
+
+## network
+
+`network.proxy` 声明插件通过 `POST /api/plugins/<id>/net` 代抓时的出网方式，优先级高于「域名代理规则」和全局代理设置：
+
+| 值 | 含义 |
+| --- | --- |
+| `inherit` | 默认。跟随宿主解析：域名规则 → 订阅/文件夹 → 全局（智能档照常先直连、不通常走代理）。 |
+| `direct` | 强制直连，忽略域名规则与全局代理。 |
+| `proxy` | 强制走代理（用宿主全局代理节点）。 |
+| `smart` | 强制智能：先直连，传输层不通再走代理，并按域记忆。 |
+
+未知值按 `inherit` 处理。插件只能声明「怎么走」，**不能指定具体节点**——节点统一由宿主的网络设置管理，避免插件把流量导去未授权的地方。这个声明只影响代抓请求；插件进程自己直接发的网络请求不受宿主控制。
 
 ## 上传包限制
 

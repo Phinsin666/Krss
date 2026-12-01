@@ -335,6 +335,92 @@ func (f *ClientFactory) NewAzureSessionForFeed(ctx context.Context, feedID int64
 	return session
 }
 
+// NewAzureSessionForURL 按目标 URL 建 azuretls 会话：先按域名规则/来源/全局解析，
+// 智能档再结合域记忆与一次短直连探测决定走直连还是代理。
+//
+// azuretls 只能在会话级绑一套代理（连接级没法按域换腿），所以必须在建会话时就把
+// 目标域名交给解析层，而不是像 NewAzureSessionForFeed 那样拿到 smart: 就保守直连。
+// 正文全文抓取（readability）与 Anubis 验证都走这条，否则域名规则对它们不生效。
+func (f *ClientFactory) NewAzureSessionForURL(ctx context.Context, rawURL string, feedID int64, timeout time.Duration) *azuretls.Session {
+	session := azuretls.NewSession()
+	session.Browser = azuretls.Chrome
+	session.SetTimeout(timeout)
+	session.ModifyConfig = useStandardCertificateVerification
+
+	if proxyURL := f.azureProxyForURL(ctx, rawURL, feedID); proxyURL != "" {
+		_ = session.SetProxy(proxyURL)
+	}
+
+	return session
+}
+
+// azureProxyForURL 把一个目标 URL 的代理解析成具体 URL（空串 = 直连）。
+// 域名规则 / 订阅链 / 全局统一交给 ProxyURLForHost；智能档再落到一条具体的腿。
+func (f *ClientFactory) azureProxyForURL(ctx context.Context, rawURL string, feedID int64) string {
+	parsed, err := url.Parse(rawURL)
+	if err != nil || parsed.Hostname() == "" {
+		// 目标都不合法，没法按域探测；智能档保守直连，别把 "smart:" 原样丢给 azuretls
+		// （azuretls 只认 "://"，会把 smart:http://... 当坏 scheme 吞掉错误后静默直连）。
+		if _, isSmart := strings.CutPrefix(f.proxyURLForFeed(ctx, feedID), smartMarker); isSmart {
+			return ""
+		}
+		return f.proxyURLForFeed(ctx, feedID)
+	}
+
+	proxyURL := f.proxyURLForFeed(ctx, feedID)
+	if provider, ok := f.routeProvider(); ok {
+		if resolved, resolvedOK := provider.ProxyURLForHost(ctx, parsed.Hostname(), feedID); resolvedOK {
+			proxyURL = resolved
+		}
+	}
+
+	rest, isSmart := strings.CutPrefix(proxyURL, smartMarker)
+	if !isSmart {
+		return proxyURL
+	}
+	if rest == "" {
+		return ""
+	}
+	host := parsed.Hostname()
+	if f.domainMemory != nil {
+		if mode, ok := f.domainMemory.MemoryModeFor(ctx, host); ok {
+			if mode == "proxy" {
+				return rest
+			}
+			return ""
+		}
+	}
+	if f.directReachable(ctx, parsed) {
+		return ""
+	}
+	return rest
+}
+
+// directReachable 做一次很短的直连探测（只验证 TCP 能连上）。
+// 智能档没有域记忆时用它决定首包走哪条腿，避免正文抓取先白等一次完整超时。
+func (f *ClientFactory) directReachable(ctx context.Context, target *url.URL) bool {
+	host := target.Hostname()
+	if host == "" {
+		return false
+	}
+	port := target.Port()
+	if port == "" {
+		if target.Scheme == "https" {
+			port = "443"
+		} else {
+			port = "80"
+		}
+	}
+	probeCtx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
+	defer cancel()
+	conn, err := f.makeDialFunc(f.getIPStack(ctx))(probeCtx, "tcp", net.JoinHostPort(host, port))
+	if err != nil {
+		return false
+	}
+	_ = conn.Close()
+	return true
+}
+
 // routeProvider 若按来源解析器同时实现了域名路由（ProxySourceService 就是），返回它。
 func (f *ClientFactory) routeProvider() (RouteProvider, bool) {
 	if provider, ok := f.sourceProxy.(RouteProvider); ok && provider != nil {

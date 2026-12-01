@@ -81,6 +81,9 @@ type azureSession interface {
 // newSessionFunc is a function type for creating new azure sessions
 type newSessionFunc func(ctx context.Context, timeout time.Duration) azureSession
 
+// newSessionForURLFunc 按目标 URL 建会话（会话级绑代理前需要知道目标域名）。
+type newSessionForURLFunc func(ctx context.Context, rawURL string, timeout time.Duration) azureSession
+
 // Challenge represents the Anubis challenge structure
 type Challenge struct {
 	Rules struct {
@@ -100,6 +103,9 @@ type Solver struct {
 	mu            sync.Mutex
 	solving       map[string]chan struct{} // cache_key -> done channel (prevents concurrent solving)
 	newSession    newSessionFunc           // for testing injection
+	// newSessionForURL 生产路径：按 submitURL 的域名解析代理后再建会话。
+	// newSession 非 nil 时（单测注入）优先用它，保持老测试不变。
+	newSessionForURL newSessionForURLFunc
 }
 
 // NewSolver creates a new Anubis solver
@@ -108,6 +114,9 @@ func NewSolver(clientFactory *network.ClientFactory, store *Store) *Solver {
 		clientFactory: clientFactory,
 		store:         store,
 		solving:       make(map[string]chan struct{}),
+		newSessionForURL: func(ctx context.Context, rawURL string, timeout time.Duration) azureSession {
+			return clientFactory.NewAzureSessionForURL(ctx, rawURL, 0, timeout)
+		},
 	}
 }
 
@@ -525,7 +534,9 @@ func (s *Solver) submit(ctx context.Context, originalURL string, challenge *Chal
 	var session azureSession
 	if s.newSession != nil {
 		session = s.newSession(ctx, solverTimeout)
-	} else {
+	} else if s.newSessionForURL != nil {
+		session = s.newSessionForURL(ctx, baseURL, solverTimeout)
+	} else if s.clientFactory != nil {
 		session = s.clientFactory.NewAzureSession(ctx, solverTimeout)
 	}
 	defer session.Close()

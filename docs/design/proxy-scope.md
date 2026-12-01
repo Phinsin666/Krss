@@ -39,7 +39,7 @@ CREATE INDEX idx_proxy_rules_enabled ON proxy_rules(enabled, sort_order);
 - 新增 `pkg/network` 的「按请求路由」RoundTripper：`RouteTransport`，每次 `RoundTrip` 用 `req.URL.Hostname()` 调 `RouteResolver.Resolve(ctx, host, feedID)`，再按结果取/复用对应 transport（direct / proxy / smart）。
 - 实际实现没有新增 `NewHTTPClientForRoute` 等并行入口，而是让 `NewHTTPClient` / `NewHTTPClientForFeed` / `NewHTTPClientGlobal` / `NewMediaHTTPClient` 在解析器实现 `RouteProvider` 时**自动套 `RouteTransport`** —— 这样媒体、插件代抓、playurl、主题仓库、webhook/bark、更新检查等所有 HTTP 出网路径一次性生效，不会漏接。`TestProxy` 主动绕过域名规则（测的是「配置的那条代理通不通」）。
 - `ProxyService.FetchMedia*` 的媒体档仍是长连接 + 首字节超时 + Range 透传；`PluginNetService.clientFor`、`BilibiliPlayService` 无需改调用点。
-- **已知覆盖缺口**：`azuretls` 会话（`NewAzureSession*`，用于部分正文/图片反爬抓取）是连接级绑定代理，做不到按请求域换腿，仍按订阅/全局；域名规则不作用于这条路径。
+- **azuretls 已接入**：`NewAzureSessionForURL(ctx, rawURL, feedID, timeout)` 在建会话前按目标域名解析（域名规则 → 订阅/文件夹 → 全局）；智能档按域记忆或 1.5s 直连探测选腿。正文全文抓取（带 feedID，走 域名规则 → 订阅/文件夹 → 全局）与 Anubis 验证（当前无 feedID，走 域名规则 → 全局）已改用这条；`NewAzureSession*` 无目标域的旧入口仍按订阅/全局。
 
 ## 5. 插件声明
 
@@ -83,4 +83,5 @@ CREATE INDEX idx_proxy_rules_enabled ON proxy_rules(enabled, sort_order);
 - 代码位置：`backend/internal/model/proxy_rule.go`、`backend/internal/repository/proxy_rule_repository.go`、`backend/internal/service/proxy_rule_service.go`、`backend/internal/handler/proxy_rule_handler.go`、`backend/pkg/network/route_transport.go`；迁移 45。
 - 前端：`frontend/src/components/settings/ProxyRulesSection.tsx`（设置 → 网络）。
 - 行为变更：`NewHTTPClient` 以前只取裸全局 URL（智能档会退化成强制代理），现在统一经 `ProxyURLForHost` → `GlobalProxyURL`，会保留 `smart:` 语义；即所有 HTTP 出网链路都受域名规则与全局智能档影响，属有意统一。
-- 未做：插件 manifest 的 `network.proxy` 声明（C 期）；规则导入导出；IPv6 字面量规则（匹配层已忽略端口，但规则语法暂不接受 `:`）；IDN 域名（规则只接受 ASCII/punycode，Unicode 输入会被拒绝，避免存进永不匹配的规则）。
+- 已做：插件 manifest 的 `network.proxy` 声明（C 期，inherit/direct/proxy/smart，压过域名规则，不能指定节点）。
+- 未做：规则导入导出；IPv6 字面量规则（匹配层已忽略端口，但规则语法暂不接受 `:`）；IDN 域名（规则只接受 ASCII/punycode，Unicode 输入会被拒绝，避免存进永不匹配的规则）。
