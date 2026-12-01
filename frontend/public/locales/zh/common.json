@@ -396,6 +396,8 @@
     "cancel_translation": "取消翻译",
     "already_target_language": "文章已是目标语言",
     "show_readable": "显示阅读模式",
+    "force_fetch_readable": "强制获取正文",
+    "force_readable_on": "已强制重新获取正文",
     "open_original": "打开原文",
     "copy_link": "复制链接",
     "refresh_view": "刷新当前范围",

@@ -17,6 +17,8 @@ interface UseReadabilityReturn {
   isReadableActive: boolean;
   baseContent: string | null | undefined;
   handleToggleReadable: () => Promise<void>;
+  /** 强制获取：忽略已缓存正文，重新抓取并覆盖（右键菜单用）。 */
+  handleForceRefreshReadable: () => Promise<void>;
 }
 
 export function useReadability({
@@ -68,6 +70,24 @@ export function useReadability({
     }
   }, [entry, hasReadableContent, isReadableLoading]);
 
+  const handleForceRefreshReadable = useCallback(async () => {
+    if (!entry || !entry.url || isReadableLoading) return;
+    setIsReadableLoading(true);
+    setReadableError(null);
+    try {
+      const content = await fetchReadableContent(entry.id, undefined, true);
+      setLocalReadableContent(content);
+      setShowReadable(true);
+      showToast(t("entry.force_readable_on"));
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Failed to fetch readable content";
+      setReadableError(message);
+    } finally {
+      setIsReadableLoading(false);
+    }
+  }, [entry, isReadableLoading, t]);
+
   // Auto-enable readability when entry is selected
   useEffect(() => {
     if (!autoReadability || !entry || isReadableLoading) return;
@@ -109,5 +129,6 @@ export function useReadability({
     isReadableActive,
     baseContent,
     handleToggleReadable,
+    handleForceRefreshReadable,
   };
 }

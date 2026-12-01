@@ -29,6 +29,12 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
 import { PluginSlot, PluginItem } from "@/plugins/PluginSlot";
 import { useTargetOps } from "@/plugins/useTargetOps";
 import {
@@ -52,6 +58,8 @@ interface EntryContentHeaderProps {
   isLoading: boolean;
   error: string | null;
   onToggleReadable: () => void;
+  /** 强制获取正文：忽略已缓存内容重新抓取（阅读模式按钮右键菜单）。 */
+  onForceRefreshReadable?: () => void;
   onToggleStarred: () => void;
   /** 23-2：「标为已读 / 标为未读」（图标与右键菜单、社交悬停条共用一份定义） */
   onToggleRead?: () => void;
@@ -146,6 +154,7 @@ export function EntryContentHeader({
   isLoading,
   error,
   onToggleReadable,
+  onForceRefreshReadable,
   onToggleStarred,
   onToggleRead,
   isLoadingSummary,
@@ -395,6 +404,17 @@ export function EntryContentHeader({
               onClick={() => {
                 setMoreOpen(false);
                 onToggleReadable();
+              }}
+            />
+          ) : null}
+          {entry.url && onForceRefreshReadable ? (
+            <MobileActionSheetItem
+              icon={<FileText className="size-5" />}
+              label={t("entry.force_fetch_readable")}
+              disabled={isLoading}
+              onClick={() => {
+                setMoreOpen(false);
+                onForceRefreshReadable();
               }}
             />
           ) : null}
@@ -745,6 +765,8 @@ export function EntryContentHeader({
       case "readable":
         if (!entry.url) return null;
         return (
+          <ContextMenu>
+            <ContextMenuTrigger asChild>
           <button
             type="button"
             onClick={onToggleReadable}
@@ -786,6 +808,22 @@ export function EntryContentHeader({
               )}
             </svg>
           </button>
+            </ContextMenuTrigger>
+            <ContextMenuContent>
+              <ContextMenuItem onClick={() => onToggleReadable()}>
+                <FileText className="size-4 shrink-0 text-muted-foreground" />
+                {isReadableActive
+                  ? t("entry.show_original")
+                  : t("entry.show_readable")}
+              </ContextMenuItem>
+              {onForceRefreshReadable ? (
+                <ContextMenuItem onClick={() => onForceRefreshReadable()}>
+                  <FileText className="size-4 shrink-0 text-muted-foreground" />
+                  {t("entry.force_fetch_readable")}
+                </ContextMenuItem>
+              ) : null}
+            </ContextMenuContent>
+          </ContextMenu>
         );
 
       case "openexternal":

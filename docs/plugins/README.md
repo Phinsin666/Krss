@@ -80,6 +80,8 @@ Krss 的插件把「特化能力的实现」从本体里拆出来：本体继续
 | 设置段 | `plugin.SettingsSection` | 在设置 → 插件里渲染配置表单 |
 | 阅读期处理 | `plugin.EntryProcessor` | 对某类订阅源的条目做正文加工 |
 | 抓取失败归类 | `plugin.FetchClassifier` | 把 403/验证码/RSSHub 错误翻成人话 |
+| 阅读模式正文 | `plugin.ReadabilityExtractor` | 按站点接管阅读模式的正文抓取（如微信公众号 `#js_content`） |
+| 查看原文网站 | `plugin.OriginalSiteRenderer` | 原站拒绝被 iframe 内嵌时，由插件抓页清洗成可内嵌 HTML |
 | 界面贡献 | `plugin.ContributionsProvider` | 右键菜单、工具栏、正文浮动条等 9 个挂点 |
 | 界面直调 | `plugin.Invoker` | 界面点按钮直接调用插件动作 |
 | 自定义视图 | `plugin.ViewProvider` + `plugin.UIAssets` | 视图切换器里的沙箱 iframe 页面 |

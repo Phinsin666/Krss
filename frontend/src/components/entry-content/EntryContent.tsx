@@ -25,6 +25,7 @@ import { MobileEntryNav } from "@/components/mobile/MobileEntryNav";
 import { deferUnreadRemovals } from "@/components/entry-list/deferred-removal";
 import { isPlainKey, isTypingTarget } from "@/lib/keyboard";
 import { findCachedListEntry } from "@/lib/entry-cache";
+import { isWeChatArticleUrl } from "@/lib/wechat";
 import { resolveEntryAutoTranslate } from "@/lib/auto-translate";
 import { cn } from "@/lib/utils";
 import type { ContentType } from "@/types/api";
@@ -99,6 +100,11 @@ export function EntryContent({
   const { scrollRef, isAtTop, scrollNode } = useEntryContentScroll(entryId);
   // #13 在阅读栏里直接加载原站
   const [showOriginalSite, setShowOriginalSite] = useState(false);
+  // 微信公众号拒绝被 iframe 内嵌，改由后端插件代理出可内嵌的 HTML。
+  const originalSiteSrc =
+    entry?.url && isWeChatArticleUrl(entry.url)
+      ? `/api/entries/${entry.id}/original-site`
+      : entry?.url;
 
   useScrollToTop(scrollNode, "entrycontent");
 
@@ -173,6 +179,7 @@ export function EntryContent({
     isReadableActive,
     baseContent,
     handleToggleReadable,
+    handleForceRefreshReadable,
   } = useReadability({ entry, autoReadability });
 
   // AI Summary hook
@@ -324,6 +331,7 @@ export function EntryContent({
         onClose={onClose}
         isOriginalSiteActive={showOriginalSite}
         onToggleOriginalSite={() => setShowOriginalSite((value) => !value)}
+        onForceRefreshReadable={handleForceRefreshReadable}
         /** 39-1：内嵌时工具栏跟宿主容器一起滚（sticky），第三栏那套是 absolute 盖在面板上 */
         sticky={embedded}
         stickyTopClassName={headerStickyTopClassName}
@@ -344,7 +352,7 @@ export function EntryContent({
         />
       )}
       {showOriginalSite && entry.url ? (
-        <OriginalSiteView url={entry.url} />
+        <OriginalSiteView url={entry.url} frameSrc={originalSiteSrc} />
       ) : (
       <EntryContentBody
         entry={entry}

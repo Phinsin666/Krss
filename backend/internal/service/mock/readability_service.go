@@ -70,6 +70,36 @@ func (mr *MockReadabilityServiceMockRecorder) FetchReadableContent(ctx, entryID 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FetchReadableContent", reflect.TypeOf((*MockReadabilityService)(nil).FetchReadableContent), ctx, entryID)
 }
 
+// FetchOriginalSite mocks base method.
+func (m *MockReadabilityService) FetchOriginalSite(ctx context.Context, entryID int64) (string, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "FetchOriginalSite", ctx, entryID)
+	ret0, _ := ret[0].(string)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// FetchOriginalSite indicates an expected call of FetchOriginalSite.
+func (mr *MockReadabilityServiceMockRecorder) FetchOriginalSite(ctx, entryID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FetchOriginalSite", reflect.TypeOf((*MockReadabilityService)(nil).FetchOriginalSite), ctx, entryID)
+}
+
+// FetchReadableContentForce mocks base method.
+func (m *MockReadabilityService) FetchReadableContentForce(ctx context.Context, entryID int64) (string, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "FetchReadableContentForce", ctx, entryID)
+	ret0, _ := ret[0].(string)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// FetchReadableContentForce indicates an expected call of FetchReadableContentForce.
+func (mr *MockReadabilityServiceMockRecorder) FetchReadableContentForce(ctx, entryID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FetchReadableContentForce", reflect.TypeOf((*MockReadabilityService)(nil).FetchReadableContentForce), ctx, entryID)
+}
+
 // WithPlugins mocks base method.
 func (m *MockReadabilityService) WithPlugins(registry *plugin.Registry) service.ReadabilityService {
 	m.ctrl.T.Helper()

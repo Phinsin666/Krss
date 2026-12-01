@@ -24,3 +24,20 @@ type NamedReadabilityExtractor struct {
 	PluginID  string
 	Extractor ReadabilityExtractor
 }
+
+// OriginalSiteRenderer 是可选扩展点：为禁止被 iframe 内嵌的站点（如微信公众号）
+// 提供一份可由 Krss 自身同源托管的「原站页面」。宿主的 /entries/:id/original-site
+// 只在插件 MatchOriginalSite 命中时启用，未命中返回不支持，前端继续走直接 iframe。
+type OriginalSiteRenderer interface {
+	ID() string
+	// MatchOriginalSite 判断这份原文 URL 是否由本插件接管（只看站点）。
+	MatchOriginalSite(u *url.URL) bool
+	// RenderOriginalSite 把已抓取的整页 HTML 转成可内嵌的完整 HTML 文档。
+	RenderOriginalSite(ctx context.Context, u *url.URL, body []byte) (string, error)
+}
+
+// NamedOriginalSiteRenderer 把扩展点与所属插件 id 绑在一起，便于日志排障。
+type NamedOriginalSiteRenderer struct {
+	PluginID string
+	Renderer OriginalSiteRenderer
+}

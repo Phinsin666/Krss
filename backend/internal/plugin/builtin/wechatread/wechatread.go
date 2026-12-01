@@ -9,6 +9,8 @@ package wechatread
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
+	"errors"
 	"net/url"
 	"strings"
 
@@ -208,4 +210,109 @@ func cleanStyle(style string) string {
 		out = append(out, decl)
 	}
 	return strings.TrimSpace(strings.Join(out, "; "))
+}
+
+// MatchOriginalSite 微信公众号会拒绝被 iframe 内嵌，这里接管「查看原文网站」。
+func (Plugin) MatchOriginalSite(u *url.URL) bool {
+	return (Plugin{}).MatchReadability(u)
+}
+
+// RenderOriginalSite 把公众号整页转成一份可同源内嵌的完整 HTML 文档。
+func (Plugin) RenderOriginalSite(_ context.Context, u *url.URL, body []byte) (string, error) {
+	inner, err := Extract(body)
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(inner) == "" {
+		return "", errors.New("no article content")
+	}
+	inner, err = rewriteImagesThroughProxy(inner, u)
+	if err != nil {
+		return "", err
+	}
+	return originalSiteDocument(inner), nil
+}
+
+// rewriteImagesThroughProxy 把正文里的外链图片/视频改写成站内媒体代理地址。
+// 公众号图片有防盗链：直接用 iframe 加载 mp.weixin.qq.com 会显示「未经允许不可引用」水印，
+// 走 /api/proxy/image 让服务端带上正确 Referer 取图才正常。
+func rewriteImagesThroughProxy(inner string, articleURL *url.URL) (string, error) {
+	doc, err := html.Parse(strings.NewReader("<!DOCTYPE html><html><body>" + inner + "</body></html>"))
+	if err != nil {
+		return "", err
+	}
+	referer := ""
+	if articleURL != nil {
+		referer = articleURL.String()
+	}
+	var walk func(*html.Node)
+	walk = func(n *html.Node) {
+		if n.Type == html.ElementNode {
+			switch n.Data {
+			case "img", "video", "source":
+				for i := range n.Attr {
+					attr := &n.Attr[i]
+					if attr.Key != "src" && attr.Key != "data-src" {
+						continue
+					}
+					value := strings.TrimSpace(attr.Val)
+					if !strings.HasPrefix(value, "http://") && !strings.HasPrefix(value, "https://") {
+						continue
+					}
+					attr.Val = proxiedMediaURL(value, referer)
+				}
+			}
+		}
+		for child := n.FirstChild; child != nil; child = child.NextSibling {
+			walk(child)
+		}
+	}
+	walk(doc)
+	body := findElementByTag(doc, "body")
+	if body == nil {
+		return "", errors.New("body not found")
+	}
+	var buf bytes.Buffer
+	for child := body.FirstChild; child != nil; child = child.NextSibling {
+		if err := html.Render(&buf, child); err != nil {
+			return "", err
+		}
+	}
+	return buf.String(), nil
+}
+
+func proxiedMediaURL(raw, referer string) string {
+	enc := base64.URLEncoding.EncodeToString([]byte(raw))
+	if referer == "" {
+		return "/api/proxy/image/" + enc
+	}
+	return "/api/proxy/image/" + enc + "?ref=" + base64.URLEncoding.EncodeToString([]byte(referer))
+}
+
+func findElementByTag(n *html.Node, tag string) *html.Node {
+	if n.Type == html.ElementNode && n.Data == tag {
+		return n
+	}
+	for child := n.FirstChild; child != nil; child = child.NextSibling {
+		if found := findElementByTag(child, tag); found != nil {
+			return found
+		}
+	}
+	return nil
+}
+
+// originalSiteDocument 给抽出的正文套一层阅读排版，图片限宽、链接新窗口打开。
+func originalSiteDocument(inner string) string {
+	return `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">` +
+		`<meta name="viewport" content="width=device-width, initial-scale=1">` +
+		`<base target="_blank">` +
+		`<style>html,body{margin:0;padding:0;background:#fff;color:#222}` +
+		`body{max-width:720px;margin:0 auto;padding:24px 20px 64px;` +
+		`font:16px/1.75 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;` +
+		`word-break:break-word;-webkit-text-size-adjust:100%}` +
+		`img,video,iframe{max-width:100%;height:auto}` +
+		`a{color:#576b95}` +
+		`pre,code{white-space:pre-wrap;word-break:break-all}` +
+		`table{max-width:100%;overflow:auto}` +
+		`</style></head><body>` + inner + `</body></html>`
 }

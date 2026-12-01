@@ -858,9 +858,11 @@ export async function updateManyEntryReadStatus(
 export async function fetchReadableContent(
   id: string,
   signal?: AbortSignal,
+  force = false,
 ): Promise<string> {
+  const query = force ? "?force=1" : "";
   const response = await request<{ readableContent: string }>(
-    `/api/entries/${id}/fetch-readable`,
+    `/api/entries/${id}/fetch-readable${query}`,
     {
       method: "POST",
       signal,
