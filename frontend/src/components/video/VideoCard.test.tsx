@@ -155,4 +155,20 @@ describe("VideoCard", () => {
     fireEvent.click(screen.getByText("一个视频标题"));
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
+
+  it("点击缩略图按钮触发一次 onOpen（stopPropagation 不与外层重复）", () => {
+    const onOpen = vi.fn();
+    render(<VideoCard entry={makeEntry({})} feed={feed} onOpen={onOpen} />);
+    fireEvent.click(screen.getByLabelText("一个视频标题"));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it("R18 命中时点击卡片仍可打开（模糊层不拦截点击）", () => {
+    r18State.value = true;
+    const onOpen = vi.fn();
+    render(<VideoCard entry={makeEntry({})} feed={feed} onOpen={onOpen} />);
+    fireEvent.click(screen.getByTestId("video-card"));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(onOpen).toHaveBeenCalledWith("1");
+  });
 });
