@@ -43,6 +43,9 @@ function result(overrides: Partial<UpdateCheckResult> = {}): UpdateCheckResult {
 describe("update-check-store", () => {
   beforeEach(() => {
     mocks.checkForUpdate.mockReset();
+    // 设备级偏好落在 localStorage 里，跨用例必须清掉，否则 reset() 会把上一个用例
+    // 写的「忽略版本 / 自动检查=关」重新读回来，污染后续断言。
+    localStorage.clear();
     useUpdateCheckStore.getState().reset();
   });
 
@@ -215,5 +218,34 @@ describe("update-check-store", () => {
 
     useUpdateCheckStore.getState().setToastVisible(false);
     expect(useUpdateCheckStore.getState().toastVisible).toBe(false);
+  });
+
+  it("忽略某版本会去掉首尾空白并持久化，reset（登出）后仍保留", () => {
+    useUpdateCheckStore.getState().ignoreVersion("  v1.5.0  ");
+    expect(useUpdateCheckStore.getState().ignoredVersion).toBe("v1.5.0");
+
+    useUpdateCheckStore.getState().reset();
+    // 设备级偏好不随登出清空
+    expect(useUpdateCheckStore.getState().ignoredVersion).toBe("v1.5.0");
+  });
+
+  it("空版本号不写进忽略记录", () => {
+    useUpdateCheckStore.getState().ignoreVersion("   ");
+    expect(useUpdateCheckStore.getState().ignoredVersion).toBeNull();
+  });
+
+  it("关闭「自动检查更新」会持久化，reset 后仍保持关闭", () => {
+    expect(useUpdateCheckStore.getState().autoCheckUpdate).toBe(true);
+    useUpdateCheckStore.getState().setAutoCheckUpdate(false);
+    expect(useUpdateCheckStore.getState().autoCheckUpdate).toBe(false);
+
+    useUpdateCheckStore.getState().reset();
+    expect(useUpdateCheckStore.getState().autoCheckUpdate).toBe(false);
+  });
+
+  it("重新打开「自动检查更新」会写回开", () => {
+    useUpdateCheckStore.getState().setAutoCheckUpdate(false);
+    useUpdateCheckStore.getState().setAutoCheckUpdate(true);
+    expect(useUpdateCheckStore.getState().autoCheckUpdate).toBe(true);
   });
 });

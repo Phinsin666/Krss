@@ -69,6 +69,9 @@ type UpdateInfo struct {
 	// Releases 当前版本之后的全部 Release，按版本从新到旧。
 	// 顶上的 Release* 字段是最新那一版，保留给只关心「有没有更新」的调用方。
 	Releases []UpdateRelease `json:"releases"`
+	// CurrentRelease 与当前运行版本完全对应的那个 Release（找不到为 nil）。
+	// 用于「已是最新版也想看看这版更新了什么」：更新详情弹窗在无新版本时展示它。
+	CurrentRelease *UpdateRelease `json:"currentRelease,omitempty"`
 }
 
 // UpdateService 检查 Krss 自身是否有新版本。
@@ -133,20 +136,23 @@ func repoPathFromConfig() string {
 	return repo
 }
 
+// githubAsset 列表接口里一个发布附件的原始字段。
+type githubAsset struct {
+	Name               string `json:"name"`
+	BrowserDownloadURL string `json:"browser_download_url"`
+	Size               int64  `json:"size"`
+}
+
 // githubRelease 只取用得到的字段。
 type githubRelease struct {
-	TagName     string `json:"tag_name"`
-	Name        string `json:"name"`
-	Draft       bool   `json:"draft"`
-	Prerelease  bool   `json:"prerelease"`
-	HTMLURL     string `json:"html_url"`
-	PublishedAt string `json:"published_at"`
-	BodyHTML    string `json:"body_html"`
-	Assets      []struct {
-		Name               string `json:"name"`
-		BrowserDownloadURL string `json:"browser_download_url"`
-		Size               int64  `json:"size"`
-	} `json:"assets"`
+	TagName     string        `json:"tag_name"`
+	Name        string        `json:"name"`
+	Draft       bool          `json:"draft"`
+	Prerelease  bool          `json:"prerelease"`
+	HTMLURL     string        `json:"html_url"`
+	PublishedAt string        `json:"published_at"`
+	BodyHTML    string        `json:"body_html"`
+	Assets      []githubAsset `json:"assets"`
 }
 
 func (s *updateService) Check(ctx context.Context) (*UpdateInfo, error) {
@@ -221,6 +227,12 @@ func cloneUpdateInfo(info *UpdateInfo) *UpdateInfo {
 		cloned.Assets = make([]UpdateAsset, len(rel.Assets))
 		copy(cloned.Assets, rel.Assets)
 		out.Releases[i] = cloned
+	}
+	if info.CurrentRelease != nil {
+		cr := *info.CurrentRelease
+		cr.Assets = make([]UpdateAsset, len(info.CurrentRelease.Assets))
+		copy(cr.Assets, info.CurrentRelease.Assets)
+		out.CurrentRelease = &cr
 	}
 	return &out
 }
@@ -311,31 +323,22 @@ func (s *updateService) fetch(ctx context.Context) (*UpdateInfo, error) {
 	})
 
 	newer := make([]UpdateRelease, 0, len(published))
+	var currentRelease *UpdateRelease
 	for _, rel := range published {
 		tag := strings.TrimSpace(rel.TagName)
-		if compareVersions(tag, s.currentVersion) <= 0 {
+		cmp := compareVersions(tag, s.currentVersion)
+		if cmp < 0 {
 			continue
 		}
-		name := strings.TrimSpace(rel.Name)
-		if name == "" {
-			name = tag
+		built := toUpdateRelease(rel)
+		if cmp == 0 {
+			// 与当前版本完全一致的那一版：不进「更新列表」，单独留给详情弹窗
+			// 在「已是最新」时展示这版更新了什么。
+			cr := built
+			currentRelease = &cr
+			continue
 		}
-		assets := make([]UpdateAsset, 0, len(rel.Assets))
-		for _, a := range rel.Assets {
-			assets = append(assets, UpdateAsset{
-				Name: a.Name,
-				URL:  a.BrowserDownloadURL,
-				Size: a.Size,
-			})
-		}
-		newer = append(newer, UpdateRelease{
-			Version:     tag,
-			Name:        name,
-			URL:         rel.HTMLURL,
-			PublishedAt: rel.PublishedAt,
-			NotesHTML:   rel.BodyHTML,
-			Assets:      assets,
-		})
+		newer = append(newer, built)
 	}
 
 	latest := published[0]
@@ -352,17 +355,41 @@ func (s *updateService) fetch(ctx context.Context) (*UpdateInfo, error) {
 		ReleaseURL:       latest.HTMLURL,
 		PublishedAt:      latest.PublishedAt,
 		ReleaseNotesHTML: latest.BodyHTML,
-		Assets:           make([]UpdateAsset, 0, len(latest.Assets)),
+		Assets:           toUpdateAssets(latest.Assets),
 		Releases:         newer,
+		CurrentRelease:   currentRelease,
 	}
-	for _, a := range latest.Assets {
-		info.Assets = append(info.Assets, UpdateAsset{
+	return info, nil
+}
+
+// toUpdateRelease 把 GitHub 列表项转成对外结构（版本号/名称兜底、附件字段改名）。
+func toUpdateRelease(rel githubRelease) UpdateRelease {
+	tag := strings.TrimSpace(rel.TagName)
+	name := strings.TrimSpace(rel.Name)
+	if name == "" {
+		name = tag
+	}
+	return UpdateRelease{
+		Version:     tag,
+		Name:        name,
+		URL:         rel.HTMLURL,
+		PublishedAt: rel.PublishedAt,
+		NotesHTML:   rel.BodyHTML,
+		Assets:      toUpdateAssets(rel.Assets),
+	}
+}
+
+// toUpdateAssets 把 GitHub 附件转成 UpdateAsset 切片；空切片序列化成 []（不是 null）。
+func toUpdateAssets(src []githubAsset) []UpdateAsset {
+	assets := make([]UpdateAsset, 0, len(src))
+	for _, a := range src {
+		assets = append(assets, UpdateAsset{
 			Name: a.Name,
 			URL:  a.BrowserDownloadURL,
 			Size: a.Size,
 		})
 	}
-	return info, nil
+	return assets
 }
 
 // compareVersions 按「点分段、逐段数字比较」比较两个版本号。

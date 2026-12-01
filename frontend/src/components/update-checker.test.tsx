@@ -69,6 +69,7 @@ describe("UpdateChecker", () => {
     mocks.checkForUpdate.mockReset();
     mocks.toast.mockClear();
     mocks.toastClose.mockClear();
+    localStorage.clear();
     useUpdateCheckStore.getState().reset();
     useSettingsModalStore.setState({ open: false, initialTab: null });
   });
@@ -225,5 +226,45 @@ describe("UpdateChecker", () => {
     expect(state.toastVisible).toBe(false);
     expect(state.result).toBeNull();
     expect(state.announcedVersion).toBeNull();
+  });
+
+  it("关掉「自动检查更新」后不再自动出网", async () => {
+    useUpdateCheckStore.setState({ autoCheckUpdate: false });
+    mocks.checkForUpdate.mockResolvedValue(result());
+
+    render(<UpdateChecker />);
+
+    // 给 effect 一个机会跑：不该调用检查接口
+    await new Promise((r) => setTimeout(r, 20));
+    expect(mocks.checkForUpdate).not.toHaveBeenCalled();
+    expect(mocks.toast).not.toHaveBeenCalled();
+  });
+
+  it("已忽略的这一版即使检查到也不弹提示", async () => {
+    useUpdateCheckStore.setState({ ignoredVersion: "v1.5.0" });
+    mocks.checkForUpdate.mockResolvedValue(result());
+
+    render(<UpdateChecker />);
+
+    // 检查照常发生（手动/自动查都行），只是不弹提示
+    await waitFor(() => expect(mocks.checkForUpdate).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(useUpdateCheckStore.getState().result?.latestVersion).toBe("v1.5.0"),
+    );
+    expect(mocks.toast).not.toHaveBeenCalled();
+    expect(useUpdateCheckStore.getState().toastVisible).toBe(false);
+  });
+
+  it("屏幕上已有提示时关掉自动检查，提示立刻收起", async () => {
+    mocks.checkForUpdate.mockResolvedValue(result());
+
+    render(<UpdateChecker />);
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledTimes(1));
+    expect(useUpdateCheckStore.getState().toastVisible).toBe(true);
+
+    act(() => useUpdateCheckStore.getState().setAutoCheckUpdate(false));
+
+    await waitFor(() => expect(mocks.toastClose).toHaveBeenCalledWith("toast-key"));
+    expect(useUpdateCheckStore.getState().toastVisible).toBe(false);
   });
 });

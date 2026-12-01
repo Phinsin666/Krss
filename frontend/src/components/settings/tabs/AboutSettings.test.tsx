@@ -70,7 +70,8 @@ describe("AboutSettings", () => {
   beforeEach(() => {
     mocks.checkForUpdate.mockReset();
     // store 是模块级单例：不重置的话上一个用例的结果/节流时间戳会漏到下一个用例，
-    // 表现为「第一个用例过了，后面全部失败」。
+    // 表现为「第一个用例过了，后面全部失败」。localStorage 里的设备级偏好也一并清掉。
+    localStorage.clear();
     useUpdateCheckStore.getState().reset();
     useSettingsModalStore.setState({ open: false, initialTab: null });
   });
@@ -216,5 +217,74 @@ describe("AboutSettings", () => {
     );
     expect(screen.getByText("update.check_failed_hint")).toBeTruthy();
     expect(screen.queryByText("update.available")).toBeTruthy();
+  });
+
+  it("「自动检查更新」开关默认开，可关掉并写入 store", async () => {
+    mocks.checkForUpdate.mockResolvedValue(result({ hasUpdate: false }));
+
+    render(<AboutSettings />);
+
+    const sw = await screen.findByRole("switch", { name: "update.auto_check" });
+    expect(sw.getAttribute("aria-checked")).toBe("true");
+
+    fireEvent.click(sw);
+
+    await waitFor(() =>
+      expect(useUpdateCheckStore.getState().autoCheckUpdate).toBe(false),
+    );
+  });
+
+  it("关掉自动检查后进关于页不再自动检查（手动按钮不受影响）", async () => {
+    useUpdateCheckStore.setState({ autoCheckUpdate: false });
+    mocks.checkForUpdate.mockResolvedValue(result({ hasUpdate: false }));
+
+    render(<AboutSettings />);
+
+    await new Promise((r) => setTimeout(r, 20));
+    expect(mocks.checkForUpdate).not.toHaveBeenCalled();
+    // 手动「检查更新」按钮仍在
+    expect(screen.getByText("update.check_now")).toBeTruthy();
+  });
+
+  it("已是最新时也能点开查看当前版本的更新内容", async () => {
+    mocks.checkForUpdate.mockResolvedValue(result({ hasUpdate: false }));
+
+    render(<AboutSettings />);
+
+    await waitFor(() =>
+      expect(screen.getByText("update.up_to_date_short")).toBeTruthy(),
+    );
+    // 已是最新：顶部横幅没有入口，改用发布说明行的「查看更新内容」
+    fireEvent.click(screen.getByText("update.view_details"));
+
+    expect(useUpdateCheckStore.getState().detailOpen).toBe(true);
+  });
+
+  it("被忽略的这一版不再用顶部横幅催，但版本状态仍照实显示可更新", async () => {
+    useUpdateCheckStore.setState({ ignoredVersion: "v1.5.0" });
+    mocks.checkForUpdate.mockResolvedValue(result());
+
+    render(<AboutSettings />);
+
+    await waitFor(() =>
+      expect(screen.getByText("update.has_update_short")).toBeTruthy(),
+    );
+    expect(screen.queryByText("update.available")).toBeNull();
+  });
+
+  it("关掉自动检查后，即便手里已有可更新结果也不用顶部横幅提醒", async () => {
+    // 用户明确关掉「不再检查更新」后，横幅也不再打扰；版本状态行仍照实显示。
+    useUpdateCheckStore.setState({
+      autoCheckUpdate: false,
+      status: "success",
+      result: result(),
+    });
+
+    render(<AboutSettings />);
+
+    await new Promise((r) => setTimeout(r, 20));
+    expect(mocks.checkForUpdate).not.toHaveBeenCalled();
+    expect(screen.queryByText("update.available")).toBeNull();
+    expect(screen.getByText("update.has_update_short")).toBeTruthy();
   });
 });

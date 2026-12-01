@@ -125,6 +125,38 @@ func TestUpdateService_Check_UpToDate(t *testing.T) {
 	require.False(t, info.HasUpdate)
 	require.Equal(t, "v1.4.0", info.LatestVersion)
 	require.Empty(t, info.Releases, "当前版本自身不算更新")
+	require.NotNil(t, info.CurrentRelease, "已是最新时也要能回看当前版本的说明")
+	require.Equal(t, "v1.4.0", info.CurrentRelease.Version)
+}
+
+func TestUpdateService_Check_CurrentReleaseIncludesNotes(t *testing.T) {
+	// 已是最新时前端要展示「当前版本自身」的发布说明：CurrentRelease 得带上正文。
+	body := releasesJSON(
+		simpleRelease("v1.5.0", "<p>new</p>"),
+		simpleRelease("v1.4.0", "<p>current notes</p>"),
+		simpleRelease("v1.3.0", "<p>old</p>"),
+	)
+	srv, _, _ := newGitHubStub(t, http.StatusOK, body)
+	svc := newUpdateService(t, srv, "1.4.0")
+
+	info, err := svc.Check(context.Background())
+	require.NoError(t, err)
+	require.True(t, info.HasUpdate)
+	require.Len(t, info.Releases, 1, "当前版本自身不进 releases")
+	require.NotNil(t, info.CurrentRelease)
+	require.Equal(t, "v1.4.0", info.CurrentRelease.Version)
+	require.Contains(t, info.CurrentRelease.NotesHTML, "current notes")
+}
+
+func TestUpdateService_Check_CurrentReleaseNilWhenNotListed(t *testing.T) {
+	// 仓库里没有当前版本这一条时（当前版本号可能来自别处），CurrentRelease 为 nil。
+	body := releasesJSON(simpleRelease("v1.5.0", "<p>new</p>"))
+	srv, _, _ := newGitHubStub(t, http.StatusOK, body)
+	svc := newUpdateService(t, srv, "1.4.0")
+
+	info, err := svc.Check(context.Background())
+	require.NoError(t, err)
+	require.Nil(t, info.CurrentRelease)
 }
 
 func TestUpdateService_Check_OlderLatestIsNotUpdate(t *testing.T) {
@@ -138,6 +170,7 @@ func TestUpdateService_Check_OlderLatestIsNotUpdate(t *testing.T) {
 	// name 为空时回退到 tag
 	require.Equal(t, "v1.3.0", info.ReleaseName)
 	require.Empty(t, info.Releases)
+	require.Nil(t, info.CurrentRelease, "列表里没有当前版本这一条时为空")
 }
 
 func TestUpdateService_Check_FourSegmentVersions(t *testing.T) {

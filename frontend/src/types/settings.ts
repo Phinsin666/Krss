@@ -235,4 +235,9 @@ export interface UpdateCheckResult {
   assets: UpdateAsset[];
   /** 当前版本之后的全部 Release，按版本从新到旧 */
   releases: UpdateRelease[];
+  /**
+   * 与当前运行版本完全对应的那个 Release（后端找不到时为 null/缺省）。
+   * 「已是最新版也想看看这版更新了什么」时用它填充详情弹窗。
+   */
+  currentRelease?: UpdateRelease | null;
 }

@@ -100,8 +100,13 @@ function ReleaseAssets({ release }: { release: UpdateRelease }) {
   );
 }
 
+/** 弹窗列表里的一条：新版本（当前版本之后）或当前版本自身。 */
+type ReleaseItem = { release: UpdateRelease; kind: "newer" | "current" };
+
 /**
  * 版本更新详情：列出**当前版本之后的所有** Release，而不是只列最新那一版。
+ * 已是最新时（后面没有新版本）改为展示**当前版本自身**的发布说明 ——
+ * 用户即使不更新，也想看看这版都改了什么。
  *
  * 弹窗挂在 App 的已登录层（不是「关于」页内部）：右下角提示点「查看更新内容」
  * 要能直接打开它，那时设置弹窗可能压根没开，「关于」页也就不在 DOM 里。
@@ -111,18 +116,50 @@ export function UpdateDetailsDialog() {
   const result = useUpdateCheckStore((state) => state.result);
   const detailOpen = useUpdateCheckStore((state) => state.detailOpen);
   const setDetailOpen = useUpdateCheckStore((state) => state.setDetailOpen);
+  const ignoredVersion = useUpdateCheckStore((state) => state.ignoredVersion);
+  const ignoreVersion = useUpdateCheckStore((state) => state.ignoreVersion);
+  const autoCheckUpdate = useUpdateCheckStore((state) => state.autoCheckUpdate);
+  const setAutoCheckUpdate = useUpdateCheckStore(
+    (state) => state.setAutoCheckUpdate,
+  );
 
-  const releases = result?.releases ?? [];
+  const newer = result?.releases ?? [];
+  const currentRelease = result?.currentRelease ?? null;
   const currentVersion = result?.currentVersion ?? "";
-  const latest = releases[0] ?? null;
+  const hasNewer = newer.length > 0;
+
+  const items: ReleaseItem[] =
+    newer.length > 0
+      ? newer.map((release) => ({ release, kind: "newer" as const }))
+      : currentRelease
+        ? [{ release: currentRelease, kind: "current" as const }]
+        : [];
+
   // 只有一版时沿用「版本 vX 更新内容」；多版改成数量口径，否则标题会谎报只更新了最新一版。
   // 一版都没有时不拼「版本  更新内容」（会出现两个空格），退回中性标题。
   const title =
-    releases.length === 0
+    items.length === 0
       ? t("update.check_title")
-      : releases.length > 1
-        ? t("update.details_title_count", { count: releases.length })
-        : t("update.details_title", { version: latest?.version ?? "" });
+      : items.length > 1
+        ? t("update.details_title_count", { count: items.length })
+        : t("update.details_title", {
+            version: items[0]?.release.version ?? "",
+          });
+
+  // 「前往下载」指向最新的新版本；已是最新时没有可下载的新版本，按钮不出现。
+  const downloadUrl = hasNewer ? newer[0]?.url : null;
+  // 已经忽略过这一版的提示时，不再重复给「忽略本次更新」按钮。
+  const alreadyIgnored = !!result && result.latestVersion === ignoredVersion;
+
+  const handleIgnore = () => {
+    if (result) ignoreVersion(result.latestVersion);
+    setDetailOpen(false);
+  };
+
+  const handleNeverCheck = () => {
+    setAutoCheckUpdate(false);
+    setDetailOpen(false);
+  };
 
   return (
     <Modal>
@@ -132,98 +169,126 @@ export function UpdateDetailsDialog() {
           <Modal.Dialog className="max-w-2xl">
             <Modal.Header>
               <Modal.Heading>{title}</Modal.Heading>
-              {currentVersion && (
+              {/* 自 vX 之后的更新 —— 只有真在展示「新版本」时才说得通；
+                  展示当前版本自身时这句会自相矛盾，故不显示。 */}
+              {hasNewer && currentVersion && (
                 <p className="text-xs text-muted-foreground">
                   {t("update.details_since", { version: currentVersion })}
                 </p>
               )}
             </Modal.Header>
             <Modal.Body>
-              {releases.length === 0 ? (
+              {items.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
                   {t("update.no_releases")}
                 </p>
               ) : (
-              <div className="max-h-[52vh] overflow-y-auto rounded-xl border border-border/50 bg-card/40">
-                <Accordion.Root
-                  allowsMultipleExpanded
-                  defaultExpandedKeys={
-                    latest ? [latest.version] : ([] as string[])
-                  }
-                >
-                  {releases.map((release, index) => (
-                    <Accordion.Item key={release.version} id={release.version}>
-                      <Accordion.Heading>
-                        <Accordion.Trigger>
-                          <span className="flex min-w-0 flex-1 flex-col gap-1 text-start">
-                            <span className="flex flex-wrap items-center gap-2">
-                              <Chip
-                                size="sm"
-                                className="font-mono font-semibold"
-                              >
-                                {release.version}
-                              </Chip>
-                              {index === 0 && (
+                <div className="max-h-[52vh] overflow-y-auto rounded-xl border border-border/50 bg-card/40">
+                  <Accordion.Root
+                    allowsMultipleExpanded
+                    defaultExpandedKeys={
+                      items[0] ? [items[0].release.version] : ([] as string[])
+                    }
+                  >
+                    {items.map(({ release, kind }, index) => (
+                      <Accordion.Item key={release.version} id={release.version}>
+                        <Accordion.Heading>
+                          <Accordion.Trigger>
+                            <span className="flex min-w-0 flex-1 flex-col gap-1 text-start">
+                              <span className="flex flex-wrap items-center gap-2">
                                 <Chip
                                   size="sm"
-                                  color="warning"
-                                  variant="soft"
-                                  className="text-foreground"
+                                  className="font-mono font-semibold"
                                 >
-                                  {t("update.latest_version")}
+                                  {release.version}
                                 </Chip>
-                              )}
-                              {release.name && release.name !== release.version && (
-                                <span className="truncate text-xs font-normal text-muted-foreground">
-                                  {release.name}
+                                {kind === "newer" && index === 0 && (
+                                  <Chip
+                                    size="sm"
+                                    color="warning"
+                                    variant="soft"
+                                    className="text-foreground"
+                                  >
+                                    {t("update.latest_version")}
+                                  </Chip>
+                                )}
+                                {kind === "current" && (
+                                  <Chip
+                                    size="sm"
+                                    variant="soft"
+                                    className="text-foreground"
+                                  >
+                                    {t("update.current_version")}
+                                  </Chip>
+                                )}
+                                {release.name &&
+                                  release.name !== release.version && (
+                                    <span className="truncate text-xs font-normal text-muted-foreground">
+                                      {release.name}
+                                    </span>
+                                  )}
+                              </span>
+                              {release.publishedAt && (
+                                <span className="text-xs font-normal text-muted-foreground">
+                                  {t("update.published_at", {
+                                    date: formatDate(release.publishedAt),
+                                  })}
                                 </span>
                               )}
                             </span>
-                            {release.publishedAt && (
-                              <span className="text-xs font-normal text-muted-foreground">
-                                {t("update.published_at", {
-                                  date: formatDate(release.publishedAt),
-                                })}
-                              </span>
-                            )}
-                          </span>
-                          <Accordion.Indicator className="ms-3" />
-                        </Accordion.Trigger>
-                      </Accordion.Heading>
-                      <Accordion.Panel>
-                        <Accordion.Body>
-                          <ReleaseNotes html={release.notesHtml} />
-                          <ReleaseAssets release={release} />
-                        </Accordion.Body>
-                      </Accordion.Panel>
-                    </Accordion.Item>
-                  ))}
-                </Accordion.Root>
-              </div>
+                            <Accordion.Indicator className="ms-3" />
+                          </Accordion.Trigger>
+                        </Accordion.Heading>
+                        <Accordion.Panel>
+                          <Accordion.Body>
+                            <ReleaseNotes html={release.notesHtml} />
+                            <ReleaseAssets release={release} />
+                          </Accordion.Body>
+                        </Accordion.Panel>
+                      </Accordion.Item>
+                    ))}
+                  </Accordion.Root>
+                </div>
               )}
             </Modal.Body>
-            <Modal.Footer>
-              <Button
-                size="sm"
-                variant="outline"
-                onPress={() => setDetailOpen(false)}
-              >
-                {t("update.close")}
-              </Button>
-              {latest?.url && (
-                // 同横幅：primary 在暗色下是黑底黑字（与弹窗背景对比度仅 1.19:1），
-                // 用 foreground 反色保证两套主题都够亮。
+            {/* 底部两排：左边是「别再这样提示我」的降级项，右边是主要动作。
+                小屏幕上上下堆叠，避免四个按钮挤成一行把文字压断。 */}
+            <Modal.Footer className="flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-wrap items-center gap-1">
+                {hasNewer && !alreadyIgnored && (
+                  <Button size="sm" variant="ghost" onPress={handleIgnore}>
+                    {t("update.ignore_version")}
+                  </Button>
+                )}
+                {autoCheckUpdate && (
+                  <Button size="sm" variant="ghost" onPress={handleNeverCheck}>
+                    {t("update.never_check")}
+                  </Button>
+                )}
+              </div>
+              <div className="flex items-center justify-end gap-2">
                 <Button
                   size="sm"
-                  className="border border-foreground bg-foreground text-background shadow-none hover:bg-foreground/90"
-                  onPress={() =>
-                    window.open(latest.url, "_blank", "noopener,noreferrer")
-                  }
+                  variant="outline"
+                  onPress={() => setDetailOpen(false)}
                 >
-                  <ExternalLink className="size-4" />
-                  {t("update.open_release")}
+                  {t("update.close")}
                 </Button>
-              )}
+                {downloadUrl && (
+                  // 同横幅：primary 在暗色下是黑底黑字（与弹窗背景对比度仅 1.19:1），
+                  // 用 foreground 反色保证两套主题都够亮。
+                  <Button
+                    size="sm"
+                    className="border border-foreground bg-foreground text-background shadow-none hover:bg-foreground/90"
+                    onPress={() =>
+                      window.open(downloadUrl, "_blank", "noopener,noreferrer")
+                    }
+                  >
+                    <ExternalLink className="size-4" />
+                    {t("update.open_release")}
+                  </Button>
+                )}
+              </div>
             </Modal.Footer>
             <Modal.CloseTrigger />
           </Modal.Dialog>

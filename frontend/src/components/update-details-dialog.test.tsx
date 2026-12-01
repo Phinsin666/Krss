@@ -61,6 +61,7 @@ function openWith(payload: UpdateCheckResult) {
 
 describe("UpdateDetailsDialog", () => {
   beforeEach(() => {
+    localStorage.clear();
     useUpdateCheckStore.getState().reset();
   });
 
@@ -209,5 +210,79 @@ describe("UpdateDetailsDialog", () => {
     fireEvent.click(await screen.findByText("update.close"));
 
     expect(useUpdateCheckStore.getState().detailOpen).toBe(false);
+  });
+
+  it("已是最新时改为展示当前版本自身的说明（同样能看到这版改了什么）", async () => {
+    openWith(
+      result({
+        hasUpdate: false,
+        releases: [],
+        currentRelease: release({
+          version: "v1.4.0",
+          name: "v1.4.0",
+          notesHtml: "<p>当前版本来带了什么</p>",
+        }),
+      }),
+    );
+
+    // 标题仍是版本口径，但版本号是当前版本
+    expect(
+      await screen.findByText("update.details_title(version=v1.4.0)"),
+    ).toBeTruthy();
+    // 条目标出「当前版本」，正文是这一版的说明
+    expect(screen.getByText("update.current_version")).toBeTruthy();
+    expect(screen.getByText("当前版本来带了什么")).toBeTruthy();
+    // 「自 vX 之后的更新」在这种情况下自相矛盾，不出现
+    expect(screen.queryByText(/update\.details_since/)).toBeNull();
+    // 已是最新没有可下载的新版本，也没有「忽略」这种「别再提醒我更新」的选项
+    expect(screen.queryByText("update.open_release")).toBeNull();
+    expect(screen.queryByText("update.ignore_version")).toBeNull();
+  });
+
+  it("点「忽略本次更新」写入忽略版本并收起弹窗", async () => {
+    openWith(result());
+
+    fireEvent.click(await screen.findByText("update.ignore_version"));
+
+    expect(useUpdateCheckStore.getState().ignoredVersion).toBe("v1.5.0");
+    expect(useUpdateCheckStore.getState().detailOpen).toBe(false);
+  });
+
+  it("已经被忽略的这一版不再显示「忽略本次更新」按钮", async () => {
+    useUpdateCheckStore.setState({
+      status: "success",
+      result: result(),
+      ignoredVersion: "v1.5.0",
+    });
+    useUpdateCheckStore.getState().setDetailOpen(true);
+    render(<UpdateDetailsDialog />);
+
+    await screen.findByText("update.close");
+    expect(screen.queryByText("update.ignore_version")).toBeNull();
+    // 「不再检查更新」仍可点 —— 它管的是全局开关，和单版忽略无关
+    expect(screen.getByText("update.never_check")).toBeTruthy();
+  });
+
+  it("点「不再检查更新」关闭自动检查并收起弹窗", async () => {
+    openWith(result());
+
+    fireEvent.click(await screen.findByText("update.never_check"));
+
+    expect(useUpdateCheckStore.getState().autoCheckUpdate).toBe(false);
+    expect(useUpdateCheckStore.getState().detailOpen).toBe(false);
+  });
+
+  it("关掉自动检查后弹窗里不再给「不再检查更新」按钮", async () => {
+    useUpdateCheckStore.setState({
+      status: "success",
+      result: result(),
+      autoCheckUpdate: false,
+    });
+    useUpdateCheckStore.getState().setDetailOpen(true);
+    render(<UpdateDetailsDialog />);
+
+    await screen.findByText("update.close");
+    expect(screen.queryByText("update.never_check")).toBeNull();
+    expect(screen.getByText("update.ignore_version")).toBeTruthy();
   });
 });
