@@ -208,21 +208,19 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
               isWide ? "max-w-none" : "max-w-3xl",
             )}
           >
-            {!isDirect && !(isBilibili && biliPlayer === "native") ? (
-              <div className="mb-2 flex items-center justify-end">
-                <button
-                  type="button"
-                  onClick={() => setIsWide((value) => !value)}
-                  aria-label={isWide ? t("video.exit_wide") : t("video.wide")}
-                  title={isWide ? t("video.exit_wide") : t("video.wide")}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-card/80 px-3 py-1.5 text-xs font-medium leading-none text-foreground shadow-sm transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  {isWide ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
-                  <span>{isWide ? t("video.exit_wide") : t("video.wide")}</span>
-                </button>
-              </div>
-            ) : null}
             <div className="group/player relative">
+            {!isDirect && !(isBilibili && biliPlayer === "native") ? (
+              <button
+                type="button"
+                onClick={() => setIsWide((value) => !value)}
+                aria-label={isWide ? t("video.exit_wide") : t("video.wide")}
+                title={isWide ? t("video.exit_wide") : t("video.wide")}
+                className="absolute bottom-2 right-14 z-20 inline-flex items-center gap-1 rounded-full bg-black/70 px-2.5 py-1 text-[11px] font-medium leading-none text-white shadow-sm backdrop-blur-sm transition-colors hover:bg-black/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+              >
+                {isWide ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+                <span>{isWide ? t("video.exit_wide") : t("video.wide")}</span>
+              </button>
+            ) : null}
             {isDirect && directSrc ? (
               <ArticleVideo
                 src={directSrc}
