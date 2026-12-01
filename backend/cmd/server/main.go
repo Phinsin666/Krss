@@ -327,15 +327,54 @@ func newNetworkDomainMemory(repo repository.ProxyDomainMemoryRepository) network
 	return &networkDomainMemoryAdapter{repo: repo}
 }
 
+// 代理结论的过期重探采用指数退避：
+//
+//	第 0 次判定 → 30min 后重探；连续失败 1 次 → 1h；2 次 → 2h …… 封顶 24h。
+//
+// 为什么不是固定 30min：YouTube / X 这类「本来就只能走代理」的域，固定过期等于每 30 分钟
+// 白等一次直连探测（4s）。退避后它们最终每天只探一次，成本可忽略；而偶尔被误记成 proxy
+// 的国内域（如 B 站视频分片）第一次过期（30min）就能恢复直连。
+// 直连结论不设过期（直连通了就是最优，没有重探的理由）。
+const (
+	proxyMemoryBaseRetryAfter = 30 * time.Minute
+	proxyMemoryMaxRetryAfter  = 24 * time.Hour
+)
+
+func proxyMemoryTTL(retryCount int) time.Duration {
+	if retryCount < 0 {
+		retryCount = 0
+	}
+	ttl := proxyMemoryBaseRetryAfter
+	for i := 0; i < retryCount && ttl < proxyMemoryMaxRetryAfter; i++ {
+		ttl *= 2
+	}
+	if ttl > proxyMemoryMaxRetryAfter {
+		ttl = proxyMemoryMaxRetryAfter
+	}
+	return ttl
+}
+
 func (a *networkDomainMemoryAdapter) MemoryModeFor(ctx context.Context, host string) (string, bool) {
 	m, err := a.repo.Get(ctx, host)
 	if err != nil || m == nil {
+		return "", false
+	}
+	if m.Mode == "proxy" && !m.UpdatedAt.IsZero() && time.Since(m.UpdatedAt) > proxyMemoryTTL(m.RetryCount) {
 		return "", false
 	}
 	return m.Mode, true
 }
 
 func (a *networkDomainMemoryAdapter) Remember(ctx context.Context, host, mode string) {
+	// 已是 proxy 又记 proxy = 「过期重探直连仍失败」，累加退避次数；其余情况按新结论落库。
+	if mode == "proxy" {
+		if prev, err := a.repo.Get(ctx, host); err == nil && prev != nil && prev.Mode == "proxy" {
+			if err := a.repo.RecordProxyRetry(ctx, host); err != nil {
+				logger.Warn("proxy domain memory retry write failed", "module", "network", "action", "remember", "resource", "smart-proxy", "host", host, "error", err)
+			}
+			return
+		}
+	}
 	if err := a.repo.Set(ctx, host, mode); err != nil {
 		logger.Warn("proxy domain memory write failed", "module", "network", "action", "remember", "resource", "smart-proxy", "host", host, "error", err)
 	}

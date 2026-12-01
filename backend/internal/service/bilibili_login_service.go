@@ -56,7 +56,7 @@ type BilibiliLoginStatus struct {
 
 func (s *BilibiliLoginService) clientFor(ctx context.Context) *http.Client {
 	if s.client != nil {
-		return s.client.NewHTTPClientForFeed(ctx, 0, 15*time.Second)
+		return s.client.NewHTTPClientGlobal(ctx, 15*time.Second)
 	}
 	return &http.Client{Timeout: 15 * time.Second}
 }

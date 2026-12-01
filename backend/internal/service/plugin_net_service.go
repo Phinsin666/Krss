@@ -332,7 +332,14 @@ func (s *PluginNetService) clientFor(ctx context.Context, feedID int64) *http.Cl
 	if s.clientFactory == nil {
 		return s.newClient()
 	}
-	client := s.clientFactory.NewHTTPClientForFeed(ctx, feedID, s.timeout)
+	var client *http.Client
+	if feedID > 0 {
+		client = s.clientFactory.NewHTTPClientForFeed(ctx, feedID, s.timeout)
+	} else {
+		// 无订阅上下文（主题仓库、插件市场之类）：走全局档，且必须保留 smart:，
+		// 否则智能代理会退化成强制代理（youtube 之外的目标也被推去海外节点）。
+		client = s.clientFactory.NewHTTPClientGlobal(ctx, s.timeout)
+	}
 	client.CheckRedirect = s.checkRedirect
 	return client
 }

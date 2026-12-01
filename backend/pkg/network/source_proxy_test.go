@@ -117,3 +117,40 @@ func TestClientFactory_AzureSessionForFeed(t *testing.T) {
 	defer session.Close()
 	require.Equal(t, []int64{3}, source.seen)
 }
+
+// 全局调用（feed=0，如扫码登录）必须保留智能档的 smart: 前缀。
+// 老路径 NewHTTPClientForFeed(0) 拿的是裸 GetProxyURL()，会把智能退化成强制代理，
+// 登录请求就从代理节点出去（用户报扫码 IP 在新加坡）。
+type fakeGlobalProvider struct {
+	fakeSourceProvider
+	globalURL string
+	globalOK  bool
+}
+
+func (p *fakeGlobalProvider) GlobalProxyURL(_ context.Context) (string, bool) {
+	return p.globalURL, p.globalOK
+}
+
+func TestClientFactory_HTTPClientGlobal_KeepsSmart(t *testing.T) {
+	global := &mockProvider{proxyURL: "http://global-proxy.local:1080", ipStack: "default"}
+	source := &fakeGlobalProvider{globalURL: "smart:http://global-proxy.local:1080", globalOK: true}
+	factory := NewClientFactory(global, global).WithSourceProxy(source)
+
+	client := factory.NewHTTPClientGlobal(context.Background(), 5*time.Second)
+	_, ok := client.Transport.(*SmartTransport)
+	require.True(t, ok, "智能档应构造成 SmartTransport，而不是强制代理的普通 transport")
+}
+
+func TestClientFactory_HTTPClientGlobal_NonSmartFallsBackToPlainProxy(t *testing.T) {
+	global := &mockProvider{proxyURL: "http://global-proxy.local:1080", ipStack: "default"}
+	source := &fakeGlobalProvider{globalURL: "http://global-proxy.local:1080", globalOK: true}
+	factory := NewClientFactory(global, global).WithSourceProxy(source)
+
+	client := factory.NewHTTPClientGlobal(context.Background(), 5*time.Second)
+	require.Equal(t, "http://global-proxy.local:1080", proxyOf(t, client))
+
+	// 没有解析器 / 解析失败 → 退回老行为（全局裸 URL）
+	sourceOk := &fakeGlobalProvider{globalOK: false}
+	bareFactory := NewClientFactory(global, global).WithSourceProxy(sourceOk)
+	require.Equal(t, "http://global-proxy.local:1080", proxyOf(t, bareFactory.NewHTTPClientGlobal(context.Background(), time.Second)))
+}

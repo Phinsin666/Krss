@@ -31,6 +31,12 @@ type SourceProxyProvider interface {
 	ProxyURLForFeed(ctx context.Context, feedID int64) (string, bool)
 }
 
+// GlobalProxyProvider 全局生效代理（智能档需带 smart: 前缀）。可选实现：
+// 实现了就用它给 feed=0 的全局调用保留智能档，不再退化成「强制代理」。
+type GlobalProxyProvider interface {
+	GlobalProxyURL(ctx context.Context) (string, bool)
+}
+
 // IPStackProvider provides IP stack preference.
 type IPStackProvider interface {
 	GetIPStack(ctx context.Context) string
@@ -136,7 +142,16 @@ func (f *ClientFactory) NewMediaHTTPClient(ctx context.Context, headerTimeout ti
 		return client
 	}
 
-	client.Transport = f.mediaTransport(f.proxyProvider.GetProxyURL(ctx), f.getIPStack(ctx), headerTimeout)
+	// 媒体请求同样要走全局智能档：直接用裸 GetProxyURL() 会把 smart: 丢掉，
+	// 结果视频分片全从代理节点下载（NAS 上播放缓冲慢就是这个）。这里保留 smart:，
+	// 让视频域名也能「先直连、不通再代理」并按域记忆。
+	proxyURL := f.proxyProvider.GetProxyURL(ctx)
+	if gp, ok := f.sourceProxy.(GlobalProxyProvider); ok {
+		if u, ok2 := gp.GlobalProxyURL(ctx); ok2 {
+			proxyURL = u
+		}
+	}
+	client.Transport = f.mediaTransport(proxyURL, f.getIPStack(ctx), headerTimeout)
 	return client
 }
 
@@ -255,6 +270,29 @@ func (f *ClientFactory) NewHTTPClientForFeed(ctx context.Context, feedID int64, 
 	}
 
 	client.Transport = f.newTransport(f.proxyURLForFeed(ctx, feedID), f.getIPStack(ctx))
+	return client
+}
+
+// NewHTTPClientGlobal 与订阅无关的全局调用（如 B 站扫码登录）用的客户端：
+// 全局是智能档时保留 smart: 前缀（先直连不通再代理 + 按域记忆），否则等价于普通全局代理。
+// 为什么不能用 NewHTTPClientForFeed(ctx, 0)：那条路径直接取 GetProxyURL()（裸 URL），
+// 会把「智能」退化成「强制代理」—— 登录/换 Cookie 就从代理节点出去（用户报扫码 IP 在新加坡）。
+func (f *ClientFactory) NewHTTPClientGlobal(ctx context.Context, timeout time.Duration) *http.Client {
+	if f.testHTTPClient != nil {
+		return f.testHTTPClient
+	}
+	client := &http.Client{Timeout: timeout}
+	if f.testTransport != nil {
+		client.Transport = f.testTransport
+		return client
+	}
+	proxyURL := f.proxyProvider.GetProxyURL(ctx)
+	if gp, ok := f.sourceProxy.(GlobalProxyProvider); ok {
+		if u, ok2 := gp.GlobalProxyURL(ctx); ok2 {
+			proxyURL = u
+		}
+	}
+	client.Transport = f.newTransport(proxyURL, f.getIPStack(ctx))
 	return client
 }
 

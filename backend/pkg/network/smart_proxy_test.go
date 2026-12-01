@@ -144,3 +144,48 @@ func (f roundTripperFunc) RoundTrip(req *http.Request) (*http.Response, error) {
 type nil_reader struct{}
 
 func (nil_reader) Read([]byte) (int, error) { return 0, io.EOF }
+
+// 记住 proxy 后代理腿这次失败：必须立刻改用直连，并把记忆翻回 direct
+// （不能让一次代理抖动把整站变成不可用，也不能永久钉死在代理上）。
+func TestSmartTransport_RememberedProxyFailsFallsBackToDirect(t *testing.T) {
+	directSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(200)
+	}))
+	defer directSrv.Close()
+
+	mem := &fakeMemory{store: map[string]string{}}
+	req, _ := http.NewRequest(http.MethodGet, directSrv.URL, nil)
+	mem.store[req.URL.Hostname()] = "proxy"
+
+	tr := NewSmartTransport(roundTripperOf(directSrv.URL), roundTripperFunc(func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("proxy down")
+	}), mem)
+
+	resp, err := tr.RoundTrip(req)
+	require.NoError(t, err)
+	require.Equal(t, 200, resp.StatusCode)
+	resp.Body.Close()
+	require.Equal(t, "direct", mem.store[req.URL.Hostname()], "代理腿失败后要把记忆改成 direct")
+}
+
+// 记住 direct 后直连这次失败：有代理腿就立刻改走代理，并把记忆翻成 proxy。
+func TestSmartTransport_RememberedDirectFailsFallsBackToProxy(t *testing.T) {
+	proxySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(200)
+	}))
+	defer proxySrv.Close()
+
+	mem := &fakeMemory{store: map[string]string{}}
+	req, _ := http.NewRequest(http.MethodGet, proxySrv.URL, nil)
+	mem.store[req.URL.Hostname()] = "direct"
+
+	tr := NewSmartTransport(roundTripperFunc(func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("direct down")
+	}), roundTripperOf(proxySrv.URL), mem)
+
+	resp, err := tr.RoundTrip(req)
+	require.NoError(t, err)
+	require.Equal(t, 200, resp.StatusCode)
+	resp.Body.Close()
+	require.Equal(t, "proxy", mem.store[req.URL.Hostname()], "直连失败后要把记忆改成 proxy")
+}

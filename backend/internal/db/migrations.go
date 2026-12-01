@@ -757,6 +757,16 @@ func runMigrations(db *sql.DB) error {
 		return err
 	}
 
+	// Migration 44: 域记忆「代理结论」指数退避重探。
+	// retry_count = 连续几次「过期重探直连仍失败、只好继续走代理」；TTL 按 30min·2^retry_count
+	// 递增（封顶 24h）。这样 YouTube/X 这类本就该走代理的域，重探成本从每 30 分钟一次
+	// 衰减到每天一次；而偶尔被误记成 proxy 的国内域仍能较快恢复直连。
+	// 只加列（默认 0），老库零变化。
+	if err := addColumnIfMissing(db, "proxy_domain_memory", "retry_count",
+		`ALTER TABLE proxy_domain_memory ADD COLUMN retry_count INTEGER NOT NULL DEFAULT 0`); err != nil {
+		return err
+	}
+
 	return nil
 }
 

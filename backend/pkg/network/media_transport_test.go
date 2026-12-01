@@ -77,3 +77,14 @@ func TestCancelOnCloseBody(t *testing.T) {
 	require.ErrorIs(t, ctx.Err(), context.Canceled)
 	_ = context.Background()
 }
+
+// 媒体客户端也必须保留全局智能档：否则视频分片被强制走代理（NAS 播放缓冲慢的真凶）。
+func TestNewMediaHTTPClient_KeepsGlobalSmart(t *testing.T) {
+	global := &mockProvider{proxyURL: "http://global-proxy.local:1080", ipStack: "default"}
+	source := &fakeGlobalProvider{globalURL: "smart:http://global-proxy.local:1080", globalOK: true}
+	f := NewClientFactory(global, global).WithSourceProxy(source)
+
+	client := f.NewMediaHTTPClient(context.Background(), 5*time.Second)
+	_, ok := client.Transport.(*SmartTransport)
+	require.True(t, ok, "媒体档在智能代理下应为 *SmartTransport（先直连、不通再代理）")
+}

@@ -65,9 +65,34 @@ func (t *SmartTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	// 有记忆：直接走记住的那条，不再探测
 	if mode, ok := t.memoryMode(req.Context(), host); ok {
 		if mode == "proxy" && t.viaProxy != nil {
-			return t.viaProxy.RoundTrip(req)
+			resp, err := t.viaProxy.RoundTrip(req)
+			if err == nil {
+				return resp, nil
+			}
+			// 代理腿这次挂了（节点抖动/断网恢复）：立刻改用直连，成功就把记忆翻回 direct。
+			// 不能死守记忆把一次代理故障变成整站不可用。
+			if directResp, directErr := t.direct.RoundTrip(req); directErr == nil {
+				t.remember(req.Context(), host, "direct")
+				return directResp, nil
+			}
+			return nil, err
 		}
-		return t.direct.RoundTrip(req)
+		// 记住 direct 但直连这次失败（网络切换、临时故障、线路抽风）：
+		// 有代理腿就立刻改走代理，成功则把记忆翻成 proxy。否则「直连永久有效」
+		// 会变成一次故障后整站不可用。
+		directResp, directErr := t.direct.RoundTrip(req)
+		if directErr == nil {
+			return directResp, nil
+		}
+		if t.viaProxy != nil {
+			if proxyResp, proxyErr := t.viaProxy.RoundTrip(req); proxyErr == nil {
+				t.remember(req.Context(), host, "proxy")
+				return proxyResp, nil
+			} else {
+				logger.Warn("smart proxy both legs failed", "module", "network", "action", "fetch", "resource", "smart-proxy", "host", host, "proxy_error", proxyErr.Error())
+			}
+		}
+		return nil, directErr
 	}
 
 	// 没记忆：先直连（短超时探测）。

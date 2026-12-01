@@ -101,6 +101,17 @@ func (s *proxySourceService) ProxyURLForFeed(ctx context.Context, feedID int64) 
 	return s.ResolveForFeed(ctx, feed).URL, true
 }
 
+// GlobalProxyURL 全局生效代理 URL（智能档带 smart: 前缀）；没配代理 = false。
+// 给「与订阅无关」的调用（如 B 站扫码登录）用，避免它们走 NewHTTPClientForFeed(0) 时
+// 丢掉 smart: 前缀、被当成强制代理（那会让登录请求从海外节点出去）。
+func (s *proxySourceService) GlobalProxyURL(ctx context.Context) (string, bool) {
+	e := s.globalEffective(ctx)
+	if e.URL == "" {
+		return "", false
+	}
+	return e.URL, true
+}
+
 // ResolveForFeed 订阅 → 文件夹父级链 → 全局。
 func (s *proxySourceService) ResolveForFeed(ctx context.Context, feed model.Feed) ProxyEffective {
 	if effective, decided := s.decide(ctx, feed.ProxyMode, feed.ProxyConfig, ProxySourceFeed, feed.ID, feed.Title); decided {
