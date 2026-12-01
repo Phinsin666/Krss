@@ -251,8 +251,11 @@ export function ArticleVideoPlayer({
         }
       }, 250);
     };
+    let started = false;
+    let kickTimer: number | null = null;
     const start = () => {
-      if (cancelled) return;
+      if (cancelled || started) return;
+      started = true;
       const wasMuted = video.muted;
       const play = video.play();
       if (play && typeof play.catch === "function") {
@@ -265,13 +268,17 @@ export function ArticleVideoPlayer({
         window.setTimeout(tryRestoreSound, 350);
       }
     };
-    if (video.readyState >= 3) start();
-    else {
+    // 立即尝试起播：play() 本身会驱动加载，不依赖 canplay/loadeddata 一定触发。
+    // 同时保留事件与定时器兜底，started 保证只跑一次。
+    start();
+    if (!started) {
       video.addEventListener("canplay", start, { once: true });
       video.addEventListener("loadeddata", start, { once: true });
+      kickTimer = window.setTimeout(start, 800);
     }
     return () => {
       cancelled = true;
+      if (kickTimer !== null) window.clearTimeout(kickTimer);
       video.removeEventListener("canplay", start);
       video.removeEventListener("loadeddata", start);
     };
