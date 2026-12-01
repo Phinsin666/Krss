@@ -12,9 +12,9 @@ import (
 
 // 智能代理（50 批 2.2 · 迁移 29）：先直连（短超时），不通走代理；结论按目标域记忆。
 //
-// 记忆形态：直连成功 → 记 direct，下次直接直连（不再探测）；直连失败而代理成功 → 记 proxy，
-// 下次直接走代理（不再白等一次超时）。只记「传输层通不通」，不判断 HTTP 状态码 ——
-// 403/404 是「通但被拒」，换代理也未必更好，不该因此翻转记忆。
+// 记忆形态：直连成功 → 记 direct，下次直接直连（不再探测）；直连确实不通（短探测 + 完整确认
+// 都失败）而代理成功 → 记 proxy，下次直接走代理（不再白等一次超时）。只记「传输层通不通」，
+// 不判断 HTTP 状态码 —— 403/404 是「通但被拒」，换代理也未必更好，不该因此翻转记忆。
 
 // DomainMemory 域记忆的存取（由 repository 层实现，落 proxy_domain_memory 表；
 // 这里只声明形状避免 pkg/network 依赖业务包）。实现必须自己容忍并发与失败。
@@ -28,6 +28,11 @@ type DomainMemory interface {
 // SmartProbeTimeout 直连探测的短超时：够 TCP+TLS 握手，又不至于让「不通」的源拖太久。
 const SmartProbeTimeout = 4 * time.Second
 
+// smartDirectConfirmTimeout 「确认直连」重试窗口默认值：比 4s 短探测长，够「慢但能通」的直连露头；
+// 又不无限拖，给代理腿留预算，避免静默黑洞域把整段请求预算耗光、连代理都轮不上。
+// 实际窗口还会按请求剩余预算减半（见 confirmWindow），保证代理腿至少有一半时间。
+const smartDirectConfirmTimeout = 8 * time.Second
+
 // smartMarker 智能档的 URL 前缀：解析层把「智能」编码成 smart:<代理URL>，冒号后为空 = 没配代理。
 const smartMarker = "smart:"
 
@@ -37,6 +42,7 @@ type SmartTransport struct {
 	viaProxy http.RoundTripper // 代理腿；nil = 没配代理（智能退化成「只直连」）
 	memory   DomainMemory      // nil = 不学习不查询（纯直连）
 	probe    time.Duration     // 直连探测超时；0 = SmartProbeTimeout
+	confirm  time.Duration     // 直连确认重试窗口；0 = smartDirectConfirmTimeout
 }
 
 func NewSmartTransport(direct, viaProxy http.RoundTripper, memory DomainMemory) *SmartTransport {
@@ -113,21 +119,96 @@ func (t *SmartTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	cancel()
 
-	// 直连不通：有代理腿就试代理（用原始请求的完整超时，不再套短超时）
-	if t.viaProxy != nil {
-		proxyResp, proxyErr := t.viaProxy.RoundTrip(req)
-		if proxyErr == nil {
-			t.remember(req.Context(), host, "proxy")
-			return proxyResp, nil
+	// 直连短探测失败（超时或硬失败）。这时**还不能**断定直连不通 —— 可能只是「慢但能通」。
+	//
+	// 所以先不急着记 proxy：用「完整但有限」的窗口补一次直连（只掐等响应头，不掐读 body，
+	// 与 N7 同理）。成功 → 记 direct。这样「直连慢但最终能通」的域（B 站视频分片、慢路由订阅等）
+	// 不会被一次 4s 探测误判成不通、更不会被域记忆钉死在代理上（proxy 记忆的 TTL 指数退避会让
+	// 「持续慢」的域越拖越久，封顶 24h）。
+	//
+	// 只有这次确认也失败，才说明直连确实不通，才有资格走代理并记 proxy。窗口默认 8s，并按请求
+	// 剩余预算减半，保证代理腿至少有一半时间（避免小超时客户端把预算全耗在直连、代理轮不上）。
+	var proxyErr error
+	lastDirectErr := directErr
+	if window := t.confirmWindow(req); window > 0 {
+		confirmCtx, cancelConfirm := context.WithCancel(req.Context())
+		confirmTimer := time.AfterFunc(window, cancelConfirm)
+		if retryReq, ok := replayableReq(req); ok {
+			retryResp, retryErr := t.direct.RoundTrip(retryReq.WithContext(confirmCtx))
+			confirmTimer.Stop()
+			if retryErr == nil {
+				// 只掐「等响应头」：拿到头就停表，cancel 绑到 body Close，body 读多久都行。
+				retryResp.Body = &cancelOnCloseBody{ReadCloser: retryResp.Body, cancel: cancelConfirm}
+				t.remember(req.Context(), host, "direct")
+				return retryResp, nil
+			}
+			lastDirectErr = retryErr
 		}
-		// 两边都不通：返回直连的错误（更接近「本来长什么样」），代理错误记日志
-		logger.Warn("smart proxy both legs failed", "module", "network", "action", "fetch", "resource", "smart-proxy", "host", host, "proxy_error", proxyErr.Error())
+		confirmTimer.Stop()
+		cancelConfirm()
 	}
-	return nil, directErr
+
+	// 直连两轮都不通：才走代理。代理腿同样要求可重放（GET 直接复用；有 body 必须能 GetBody），
+	// 拿不到可重放 body 就不发空请求打代理。只有「直连确实不通 + 代理能通」才记 proxy。
+	if t.viaProxy != nil {
+		if proxyReq, ok := replayableReq(req); ok {
+			if proxyResp, perr := t.viaProxy.RoundTrip(proxyReq); perr == nil {
+				t.remember(req.Context(), host, "proxy")
+				return proxyResp, nil
+			} else {
+				proxyErr = perr
+			}
+		}
+	}
+	if proxyErr != nil {
+		logger.Warn("smart proxy both legs failed", "module", "network", "action", "fetch", "resource", "smart-proxy", "host", host, "direct_error", lastDirectErr.Error(), "proxy_error", proxyErr.Error())
+	}
+	return nil, lastDirectErr
 }
 
-// cancelOnCloseBody 把探测 ctx 的 cancel 绑到 body 的 Close：body 读多久都行，
-// 读完/关闭时才释放探测上下文（避免 context 泄漏）。
+// confirmWindow 计算「确认直连」的窗口：默认 smartDirectConfirmTimeout；若请求带截止时间，
+// 取剩余预算的一半与默认值的较小者，保证代理腿至少还能分到一半时间。剩余预算已耗尽则返回 0（跳过确认）。
+func (t *SmartTransport) confirmWindow(req *http.Request) time.Duration {
+	w := t.confirmOr(smartDirectConfirmTimeout)
+	// 没有代理腿：没有「要给代理预留预算」这回事，尽量用满默认窗口（仍受请求自身 deadline
+	// 约束，因为 confirmCtx 派生自 req.Context()）。这里若也减半，会误杀「慢但在客户端预算内能通」
+	// 的直连，把本可成功的请求变成失败。
+	if t.viaProxy == nil {
+		return w
+	}
+	if dl, ok := req.Context().Deadline(); ok {
+		rem := time.Until(dl)
+		if rem <= 0 {
+			return 0
+		}
+		if half := rem / 2; half < w {
+			w = half
+		}
+	}
+	return w
+}
+
+// replayableReq 为「确认直连」/「代理腿」准备一个可安全重放的请求：
+// GET / 无 body 直接复用原请求；有 body 时必须能从 GetBody 重新取一份（否则原 Body 已被
+// 探测腿或代理腿读空，再打等于把空请求发到源站）。拿不到可重放的 body 就返回 ok=false。
+func replayableReq(req *http.Request) (*http.Request, bool) {
+	if req.Body == nil || req.Body == http.NoBody {
+		return req, true
+	}
+	if req.GetBody == nil {
+		return nil, false
+	}
+	body, err := req.GetBody()
+	if err != nil {
+		return nil, false
+	}
+	clone := req.Clone(req.Context())
+	clone.Body = body
+	return clone, true
+}
+
+// cancelOnCloseBody 把探测/确认 ctx 的 cancel 绑到 body 的 Close：body 读多久都行，
+// 读完/关闭时才释放上下文（避免 context 泄漏）。
 type cancelOnCloseBody struct {
 	io.ReadCloser
 	cancel context.CancelFunc
@@ -143,6 +224,13 @@ func (b *cancelOnCloseBody) Close() error {
 func (t *SmartTransport) probeOr(d time.Duration) time.Duration {
 	if t.probe > 0 {
 		return t.probe
+	}
+	return d
+}
+
+func (t *SmartTransport) confirmOr(d time.Duration) time.Duration {
+	if t.confirm > 0 {
+		return t.confirm
 	}
 	return d
 }
