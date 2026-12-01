@@ -810,12 +810,6 @@ export function EntryContentHeader({
           </button>
             </ContextMenuTrigger>
             <ContextMenuContent>
-              <ContextMenuItem onClick={() => onToggleReadable()}>
-                <FileText className="size-4 shrink-0 text-muted-foreground" />
-                {isReadableActive
-                  ? t("entry.show_original")
-                  : t("entry.show_readable")}
-              </ContextMenuItem>
               {onForceRefreshReadable ? (
                 <ContextMenuItem onClick={() => onForceRefreshReadable()}>
                   <FileText className="size-4 shrink-0 text-muted-foreground" />
