@@ -96,9 +96,8 @@ describe("AboutSettings", () => {
     render(<AboutSettings />);
 
     expect(await screen.findByText("update.available")).toBeTruthy();
-    expect(
-      screen.getAllByText("v1.5.0").length,
-    ).toBeGreaterThan(0);
+    // 最新版本号只在「最新版本」行出现一次，横幅不再重复
+    expect(screen.getAllByText("v1.5.0")).toHaveLength(1);
     expect(screen.getByText("update.view_details")).toBeTruthy();
   });
 
@@ -111,6 +110,19 @@ describe("AboutSettings", () => {
       expect(screen.getByText("update.up_to_date_short")).toBeTruthy(),
     );
     expect(screen.queryByText("update.available")).toBeNull();
+  });
+
+  it("已是最新时版本号只在当前版本行出现一次", async () => {
+    mocks.checkForUpdate.mockResolvedValue(
+      result({ hasUpdate: false, currentVersion: "1.4.0", latestVersion: "v1.4.0" }),
+    );
+
+    render(<AboutSettings />);
+
+    await waitFor(() =>
+      expect(screen.getByText("update.up_to_date_short")).toBeTruthy(),
+    );
+    expect(screen.getAllByText("v1.4.0")).toHaveLength(1);
   });
 
   it("限流（429）给的是「稍后再试」而不是「连不上 GitHub」", async () => {
@@ -157,10 +169,10 @@ describe("AboutSettings", () => {
 
     render(<AboutSettings />);
 
-    // 「当前版本」与「应用信息」两处都应是后端上报的 1.3.0
+    // 版本号只在「当前版本」行出现一次，品牌区与应用信息不再重复
     const occurrences = await screen.findAllByText("v1.3.0");
-    expect(occurrences.length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText("1.3.0")).toBeTruthy();
+    expect(occurrences).toHaveLength(1);
+    expect(screen.queryByText("1.3.0")).toBeNull();
     expect(screen.queryByText("v1.4.0")).toBeNull();
   });
 

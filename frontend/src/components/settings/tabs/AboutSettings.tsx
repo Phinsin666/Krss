@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Button, Chip } from "@heroui/react";
+import { Alert, Button } from "@heroui/react";
 import {
   AlertCircle,
   ArrowUpCircle,
@@ -134,16 +134,8 @@ export function AboutSettings() {
                 在 stone/leaf 这类亮色主题上算出来只有 3.45:1 / 3.67:1，14px 正文达不到 AA 4.5:1 */}
             <Alert.Title className="flex flex-wrap items-center gap-2 text-foreground">
               {t("update.available")}
-              <Chip
-                size="sm"
-                color="warning"
-                variant="soft"
-                className="font-mono font-semibold text-foreground"
-              >
-                {result.latestVersion}
-              </Chip>
             </Alert.Title>
-            {/* 标题里已经有版本号 Chip，这里不再重复版本，只给一句下一步指引 */}
+            {/* 版本号只在下方「最新版本」行出现一次，横幅不再重复 */}
             <Alert.Description className="text-xs leading-relaxed">
               {t("update.available_desc")}
             </Alert.Description>
@@ -170,14 +162,9 @@ export function AboutSettings() {
             className="size-16 shrink-0 rounded-2xl shadow-nf sm:size-20"
           />
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-2xl font-bold tracking-tight text-foreground">
-                Krss
-              </h2>
-              <Chip size="sm" className="font-mono">
-                v{currentVersion}
-              </Chip>
-            </div>
+            <h2 className="text-2xl font-bold tracking-tight text-foreground">
+              Krss
+            </h2>
             <p className="mt-1.5 max-w-lg text-sm leading-relaxed text-muted-foreground">
               {t("about.tagline")}
             </p>
@@ -257,18 +244,23 @@ export function AboutSettings() {
                 )}
               >
                 {result.hasUpdate ? (
-                  <ArrowUpCircle className="size-4" />
+                  <>
+                    <ArrowUpCircle className="size-4" />
+                    <span className="font-mono text-[13px]">
+                      {result.latestVersion}
+                    </span>
+                    <span className="text-muted-foreground">
+                      {t("update.has_update_short")}
+                    </span>
+                  </>
                 ) : (
-                  <CheckCircle2 className="size-4" />
+                  <>
+                    <CheckCircle2 className="size-4" />
+                    <span className="text-muted-foreground">
+                      {t("update.up_to_date_short")}
+                    </span>
+                  </>
                 )}
-                <span className="font-mono text-[13px]">
-                  {result.latestVersion}
-                </span>
-                <span className="text-muted-foreground">
-                  {result.hasUpdate
-                    ? t("update.has_update_short")
-                    : t("update.up_to_date_short")}
-                </span>
               </span>
             )}
           </SettingRow>
@@ -317,11 +309,6 @@ export function AboutSettings() {
         title={t("about.info")}
       >
         <div className="divide-y divide-border/50">
-          <SettingRow label={t("about.version")}>
-            <span className="font-mono text-[13px] text-muted-foreground">
-              {currentVersion}
-            </span>
-          </SettingRow>
           <SettingRow label={t("about.license")}>
             <span className="text-sm text-muted-foreground">GPL v2</span>
           </SettingRow>
