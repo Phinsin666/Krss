@@ -28,7 +28,7 @@ interface VideoControlExtrasProps {
  * 不是全屏的四个角（那会和旁边的全屏按钮撞脸），也不再用斜向的双箭头：
  * 宽屏是「横向变宽」，就用左右方向的箭头明确表达。宽屏已开启时箭头朝内，表示可以收回。
  */
-function WideIcon({ active }: { active?: boolean }) {
+export function WideIcon({ active }: { active?: boolean }) {
   return (
     <svg
       viewBox="0 0 24 24"
