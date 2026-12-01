@@ -172,7 +172,7 @@ export function VideoControlExtras({
           {menuOpen ? (
             <div
               role="menu"
-              className="absolute right-0 bottom-[calc(100%+10px)] z-50 min-w-24 overflow-hidden rounded-lg border border-white/10 bg-black/85 p-1 text-xs text-white shadow-xl backdrop-blur-md"
+              className="absolute right-0 bottom-[calc(100%+10px)] z-50 min-w-24 overflow-hidden rounded-lg border border-white/10 bg-black/85 p-1 text-xs text-white shadow-xl backdrop-blur-md max-[32rem]:bottom-auto max-[32rem]:top-[calc(100%+10px)]"
             >
               {qualityOptions?.map((option) => (
                 <button
