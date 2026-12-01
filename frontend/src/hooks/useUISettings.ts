@@ -57,7 +57,7 @@ export type NotificationLayout = "timeline" | "cards";
  *   right  = 从右往左推入（默认，= 原 Nextflux 式 x:'100vw'→0）
  *   bottom = 从下往上推入（translateY 100%→0，列表行模式默认）
  */
-export type ArticlePushDirection = "right" | "bottom" | "down";
+export type ArticlePushDirection = "right" | "bottom" | "down" | "none";
 /**
  * 29-4（用户 2026-09-25）：「悬停大图」档下一篇文章多图时的切换触发方式。
  * 三个独立开关，可任意组合（用户原话：「3 个都做成可配置项」）：
@@ -277,6 +277,12 @@ interface UISettings {
   entryFontFamily: string;
   entryFontSize: number;
   entryLineHeight: number;
+  /** 正文字体颜色（hex 或空串；空 = 沿用 `.reading-prose` 默认的 68% 前景色混合） */
+  entryFontColor: string;
+  /** 正文加粗字体颜色（hex 或空串；空 = 沿用 `var(--foreground)`） */
+  entryBoldFontColor: string;
+  /** 正文字体粗细（300–700；默认 400 = 沿用现状，不改外观） */
+  entryFontWeight: number;
   /**
    * 移动端：侧栏是否展示视图切换（内置四类 + 插件视图）。
    * 默认关 —— 底部内容轨才是手机上的主入口，侧栏再放一份只会重复。
@@ -523,6 +529,10 @@ const SILENT_SAVE_UI_KEYS = new Set<string>([
   "notificationLayout",
   "articlePushDirection",
   "articleCoverList",
+  // 正文字体颜色 / 加粗色 / 字重：改动在阅读区当场可见，不必弹「已保存」
+  "entryFontColor",
+  "entryBoldFontColor",
+  "entryFontWeight",
   // 实验布局批：实验开关与三个入口开关，勾选后子项禁用态/入口立即变化，不必再弹「已保存」
   "experimentalFeaturesEnabled",
   "experimentalPictureHover",
@@ -685,6 +695,22 @@ function sanitizeBag(input: unknown): Record<string, unknown> {
     out.entryLineHeight = clampEntryLineHeight(out.entryLineHeight);
   }
 
+  // 正文字体颜色 / 加粗色跨设备同步：只留合法 hex 或空串（空 = 跟随默认），
+  // 非法值丢弃回落默认，免得别的设备写回一个乱七八糟的颜色。
+  for (const key of ["entryFontColor", "entryBoldFontColor"] as const) {
+    if (!(key in out)) continue;
+    const normalized = normalizeEntryHexColor(out[key]);
+    if (normalized === null) {
+      delete out[key];
+    } else {
+      out[key] = normalized;
+    }
+  }
+  // 字重吸附到允许档位，避免越界/奇怪值。
+  if (typeof out.entryFontWeight === "number") {
+    out.entryFontWeight = normalizeEntryFontWeight(out.entryFontWeight);
+  }
+
   return out;
 }
 
@@ -772,6 +798,9 @@ export const defaultUISettings: UISettings = {
   entryFontFamily: "",
   entryFontSize: 16,
   entryLineHeight: 1.8,
+  entryFontColor: "",
+  entryBoldFontColor: "",
+  entryFontWeight: 400,
   mobileSidebarShowViews: false,
   mobileEntryMenuPlacement: "sheet",
   mobileSwipeActionStyle: "flat",
@@ -899,6 +928,38 @@ export function clampEntryLineHeight(height: number): number {
       ) * 10,
     ) / 10
   );
+}
+
+/**
+ * 正文字重的固定允许集合（与设置里各档一一对应）。
+ * 默认 400 = 沿用 Tailwind Typography 的正文本体字重，不改变现状。
+ */
+export const ENTRY_FONT_WEIGHTS = [300, 400, 500, 600, 700] as const;
+
+/** 把任意数值字重吸附到最近的允许档位（越界/非法回落默认 400） */
+export function normalizeEntryFontWeight(weight: number): number {
+  if (!Number.isFinite(weight)) return defaultUISettings.entryFontWeight;
+  let nearest: number = ENTRY_FONT_WEIGHTS[0];
+  for (const candidate of ENTRY_FONT_WEIGHTS) {
+    if (Math.abs(candidate - weight) < Math.abs(nearest - weight)) {
+      nearest = candidate;
+    }
+  }
+  return nearest;
+}
+
+const ENTRY_HEX_COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+
+/**
+ * 校验并归一正文字体颜色：只接受 `#rgb` / `#rrggbb` / `#rrggbbaa` 形式的 hex，
+ * 空串表示「跟随默认」。非法值返回 `null`（由调用方丢弃、回落默认）。
+ */
+export function normalizeEntryHexColor(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (trimmed === "") return "";
+  if (!ENTRY_HEX_COLOR_RE.test(trimmed)) return null;
+  return trimmed.toLowerCase();
 }
 
 let cachedPackage: UISettingsPackageShape = readStoredPackage();
@@ -1208,6 +1269,18 @@ export function useUISettingActions() {
     setUISetting("entryLineHeight", clampEntryLineHeight(height));
   }, []);
 
+  const setEntryFontColor = useCallback((color: string) => {
+    setUISetting("entryFontColor", normalizeEntryHexColor(color) ?? "");
+  }, []);
+
+  const setEntryBoldFontColor = useCallback((color: string) => {
+    setUISetting("entryBoldFontColor", normalizeEntryHexColor(color) ?? "");
+  }, []);
+
+  const setEntryFontWeight = useCallback((weight: number) => {
+    setUISetting("entryFontWeight", normalizeEntryFontWeight(weight));
+  }, []);
+
   const setShowLineNumbers = useCallback((enabled: boolean) => {
     setUISetting("showLineNumbers", enabled);
   }, []);
@@ -1427,6 +1500,9 @@ export function useUISettingActions() {
     setEntryFontFamily,
     setEntryFontSize,
     setEntryLineHeight,
+    setEntryFontColor,
+    setEntryBoldFontColor,
+    setEntryFontWeight,
     setFetchReadableForView,
     setEntryPrefetch,
     setEntryPrefetchConcurrency,

@@ -627,6 +627,8 @@ function AuthenticatedApp() {
   /** 移动端详情页的推入方向：从右（水平）或 从下/向下（垂直上推，覆盖列表） */
   const mobileDetailVertical =
     articlePushDirection === "bottom" || articlePushDirection === "down";
+  /** 「无」档：不做任何转场，详情页选中即瞬时显示 / 关闭即瞬时消失（桌面第三栏同步无动画） */
+  const mobileDetailNoMotion = articlePushDirection === "none";
   /**
    * 移动端「向下」：与桌面同一份合列体验 —— 正文内联接在被点那一行后面，
    * 与列表共用文档滚动、点开自动吸顶、同时只开一条。手机不用详情页盖上来，
@@ -719,7 +721,8 @@ function AuthenticatedApp() {
     closeIntentRef.current === "instant";
 
   // 桌面三栏的第三栏：Nextflux 式转场（reader-transition 批）。
-  // 未选 → 首次选中 = 整块从右侧推进；已选 → 换另一条 = 正文上下滑动。
+  // 未选 → 首次选中 = 外层整块按方向推进；已选 → 换另一条 = 内层按方向整块推入；
+  // 「无」档 / reduceMotion 则瞬时无位移。
   // 触发条件与数值见 entry-content/reader-transition.ts（抄自 Nextflux ArticleView.jsx L146-202）。
   const entryContent = (
     <EntryContentTransition entryId={selectedEntryId}>
@@ -1009,7 +1012,7 @@ function AuthenticatedApp() {
           <section
             className={cn(
               "mobile-detail-page fixed inset-0 z-30 h-[var(--app-dvh)] overflow-hidden bg-background",
-              isDetailInstantClose
+              isDetailInstantClose || mobileDetailNoMotion
                 ? "transition-none"
                 : "transition-transform duration-300 ease-out",
               mobileView === "detail"
@@ -1114,7 +1117,7 @@ function AuthenticatedApp() {
           <section
             className={cn(
               "mobile-detail-page fixed inset-0 z-30 h-[100dvh] overflow-hidden bg-background",
-              isDetailInstantClose
+              isDetailInstantClose || mobileDetailNoMotion
                 ? "transition-none"
                 : "transition-transform duration-300 ease-out",
               mobileView === "detail"

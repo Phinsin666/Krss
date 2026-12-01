@@ -39,6 +39,7 @@ import {
 } from "@/hooks/useUISettings";
 import { useScrollReadSetting, type ScrollReadPerViewChoice } from "@/hooks/useScrollReadSetting";
 import { AccentColorPicker } from "@/components/settings/tabs/AccentColorPicker";
+import { EntryColorPicker } from "@/components/settings/tabs/EntryColorPicker";
 import { UnreadBadgeCustomizer } from "@/components/settings/tabs/UnreadBadgeCustomizer";
 import { EntryToolbarSettings } from "@/components/settings/tabs/EntryToolbarSettings";
 import { readingFonts } from "@/lib/reading-fonts";
@@ -295,6 +296,9 @@ export function AppearanceSettings() {
   const entryFontFamily = useUISettingKey("entryFontFamily");
   const entryFontSize = useUISettingKey("entryFontSize");
   const entryLineHeight = useUISettingKey("entryLineHeight");
+  const entryFontColor = useUISettingKey("entryFontColor");
+  const entryBoldFontColor = useUISettingKey("entryBoldFontColor");
+  const entryFontWeight = useUISettingKey("entryFontWeight");
   const fetchReadableByView = useUISettingKey("fetchReadableByView");
   // 进视口预载（用户 2026-10-10 原话）：条目进列表视口就后台预载正文 / 摘要 / 翻译
   const entryPrefetch = useUISettingKey("entryPrefetch") !== false;
@@ -346,6 +350,9 @@ export function AppearanceSettings() {
     setEntryFontFamily,
     setEntryFontSize,
     setEntryLineHeight,
+    setEntryFontColor,
+    setEntryBoldFontColor,
+    setEntryFontWeight,
     setPictureLayout,
     setArticleLayout,
     setArticlePushDirection,
@@ -723,6 +730,44 @@ export function AppearanceSettings() {
                 <NumberField.IncrementButton>+</NumberField.IncrementButton>
               </NumberField.Group>
             </NumberField>
+          </SettingRow>
+          <SettingRow
+            label={t("appearance_reading.entry_font_color")}
+            hint={t("appearance_reading.entry_color_hint")}
+          >
+            <EntryColorPicker
+              value={entryFontColor}
+              onChange={setEntryFontColor}
+              label={t("appearance_reading.entry_font_color")}
+              followLabel={t("appearance_reading.entry_color_follow_default")}
+              resetLabel={t("appearance_reading.entry_color_follow_default")}
+            />
+          </SettingRow>
+          <SettingRow
+            label={t("appearance_reading.entry_bold_font_color")}
+            hint={t("appearance_reading.entry_color_hint")}
+          >
+            <EntryColorPicker
+              value={entryBoldFontColor}
+              onChange={setEntryBoldFontColor}
+              label={t("appearance_reading.entry_bold_font_color")}
+              followLabel={t("appearance_reading.entry_color_follow_default")}
+              resetLabel={t("appearance_reading.entry_color_follow_default")}
+            />
+          </SettingRow>
+          <SettingRow label={t("appearance_reading.entry_font_weight")}>
+            <SegmentedControl
+              className="shrink-0"
+              value={String(entryFontWeight)}
+              onValueChange={(value) => setEntryFontWeight(Number(value))}
+              options={[
+                { value: "300", label: t("appearance_reading.entry_font_weight_300") },
+                { value: "400", label: t("appearance_reading.entry_font_weight_400") },
+                { value: "500", label: t("appearance_reading.entry_font_weight_500") },
+                { value: "600", label: t("appearance_reading.entry_font_weight_600") },
+                { value: "700", label: t("appearance_reading.entry_font_weight_700") },
+              ]}
+            />
           </SettingRow>
           <SettingRow label={t("appearance_reading.ui_scale")}>
             <SegmentedControl
@@ -1308,7 +1353,7 @@ export function AppearanceSettings() {
                         value={articlePushDirection}
                         onValueChange={(value) =>
                           setArticlePushDirection(
-                            value as "right" | "bottom" | "down",
+                            value as "right" | "bottom" | "down" | "none",
                           )
                         }
                         options={[
@@ -1328,6 +1373,12 @@ export function AppearanceSettings() {
                             value: "down",
                             label: t(
                               "appearance_view.article_push_direction_down",
+                            ),
+                          },
+                          {
+                            value: "none",
+                            label: t(
+                              "appearance_view.article_push_direction_none",
                             ),
                           },
                         ]}

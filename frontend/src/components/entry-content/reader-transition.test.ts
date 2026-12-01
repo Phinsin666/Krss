@@ -1,14 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
+  INNER_PUSH_ANIMATE,
   PUSH_ANIMATE,
+  PUSH_ANIMATE_NONE,
+  PUSH_EXIT_NONE,
   PUSH_EXIT_WITH_ENTRY,
   PUSH_INITIAL,
+  PUSH_INITIAL_NONE,
   PUSH_TRANSITION,
   SLIDE_ANIMATE,
   SLIDE_ANIMATE_OPACITY_DELAY,
   SLIDE_EXIT,
   SLIDE_INITIAL,
   SLIDE_TRANSITION,
+  innerPushExitFor,
+  innerPushInitialFor,
   pushAnimateFor,
   pushExitFor,
   pushInitialFor,
@@ -77,5 +83,32 @@ describe("第三栏转场触发条件（对齐 Nextflux ArticleView.jsx）", () 
       y: "100%",
       scale: 1,
     });
+  });
+
+  it("推进方向：none（无）不位移、不缩放，只保持不透明", () => {
+    expect(pushInitialFor("none")).toEqual(PUSH_INITIAL_NONE);
+    expect(pushInitialFor("none")).toEqual({});
+    expect(pushAnimateFor("none")).toEqual(PUSH_ANIMATE_NONE);
+    expect(pushAnimateFor("none")).toEqual({ opacity: 1 });
+    expect(pushExitFor("none")).toEqual(PUSH_EXIT_NONE);
+    expect(pushExitFor("none")).toEqual({});
+  });
+
+  it("换文章内层整块推入：right 用 pane 相对 100%（进 x:100% / 出 x:-100%）", () => {
+    expect(innerPushInitialFor("right")).toEqual({ x: "100%" });
+    expect(innerPushExitFor("right")).toEqual({ x: "-100%" });
+    expect(INNER_PUSH_ANIMATE).toEqual({ x: 0, y: 0, opacity: 1 });
+  });
+
+  it("换文章内层整块推入：bottom 用 pane 相对 100%（进 y:100% / 出 y:-100%）", () => {
+    expect(innerPushInitialFor("bottom")).toEqual({ y: "100%" });
+    expect(innerPushExitFor("bottom")).toEqual({ y: "-100%" });
+  });
+
+  it("换文章内层：none / down 不做整块推入（返回空位移）", () => {
+    expect(innerPushInitialFor("none")).toEqual({});
+    expect(innerPushExitFor("none")).toEqual({});
+    expect(innerPushInitialFor("down")).toEqual({});
+    expect(innerPushExitFor("down")).toEqual({});
   });
 });
