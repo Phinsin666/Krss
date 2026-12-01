@@ -17,15 +17,26 @@ import (
 	"golang.org/x/net/html"
 
 	"krss/backend/internal/config"
+	"krss/backend/internal/plugin"
 	"krss/backend/internal/repository"
 	"krss/backend/pkg/logger"
 	"krss/backend/pkg/network"
 )
 
-const readabilityTimeout = 30 * time.Second
+const (
+	readabilityTimeout = 30 * time.Second
+	// readabilityPluginTimeout 单个正文抽取插件的时限（插件不得拖住阅读）。
+	readabilityPluginTimeout = 5 * time.Second
+)
 
 type ReadabilityService interface {
 	FetchReadableContent(ctx context.Context, entryID int64) (string, error)
+	// FetchReadableContentForce 忽略已有正文缓存，重新抓取并覆盖缓存（「强制获取」）。
+	FetchReadableContentForce(ctx context.Context, entryID int64) (string, error)
+	// FetchOriginalSite 返回一份可由 Krss 同源托管的原站 HTML（仅当有插件接管该站点）。
+	FetchOriginalSite(ctx context.Context, entryID int64) (string, error)
+	// WithPlugins 装上插件注册表：正文抽取前后先问插件（特化站点优化）。
+	WithPlugins(registry *plugin.Registry) ReadabilityService
 	Close()
 }
 
@@ -33,6 +44,14 @@ type readabilityService struct {
 	entries       repository.EntryRepository
 	clientFactory *network.ClientFactory
 	anubis        AnubisSolver
+	plugins       *plugin.Registry
+}
+
+// WithPlugins 装上插件注册表：正文抽取前先问插件（特化站点优化），未命中再回退 go-readability。
+// 用 builder 而不是加构造参数：既有测试调用点零改动，nil 就是老行为。
+func (s *readabilityService) WithPlugins(registry *plugin.Registry) ReadabilityService {
+	s.plugins = registry
+	return s
 }
 
 func NewReadabilityService(entries repository.EntryRepository, clientFactory *network.ClientFactory, anubisSolver AnubisSolver) ReadabilityService {
@@ -44,6 +63,15 @@ func NewReadabilityService(entries repository.EntryRepository, clientFactory *ne
 }
 
 func (s *readabilityService) FetchReadableContent(ctx context.Context, entryID int64) (string, error) {
+	return s.fetchReadable(ctx, entryID, false)
+}
+
+// FetchReadableContentForce 强制重新抓取：跳过缓存，成功后覆盖旧正文。
+func (s *readabilityService) FetchReadableContentForce(ctx context.Context, entryID int64) (string, error) {
+	return s.fetchReadable(ctx, entryID, true)
+}
+
+func (s *readabilityService) fetchReadable(ctx context.Context, entryID int64, force bool) (string, error) {
 	entry, err := s.entries.GetByID(ctx, entryID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -52,8 +80,8 @@ func (s *readabilityService) FetchReadableContent(ctx context.Context, entryID i
 		return "", err
 	}
 
-	// Return cached content if available
-	if entry.ReadableContent != nil && *entry.ReadableContent != "" {
+	// Return cached content if available（force=true 时忽略缓存，重新抓取）
+	if !force && entry.ReadableContent != nil && *entry.ReadableContent != "" {
 		logger.Debug("readability cache hit", "module", "service", "action", "fetch", "resource", "entry", "result", "ok", "entry_id", entryID, "cache", "hit")
 		return *entry.ReadableContent, nil
 	}
@@ -75,6 +103,11 @@ func (s *readabilityService) FetchReadableContent(ctx context.Context, entryID i
 	parsedURL, err := url.Parse(*entry.URL)
 	if err != nil {
 		return "", fmt.Errorf("parse URL failed: %w", err)
+	}
+
+	// 插件优先：特化站点（如微信公众号）由插件抽取正文；未命中/返回空/报错就回退通用 readability。
+	if content, ok := s.extractWithPlugins(ctx, parsedURL, body, entryID); ok {
+		return s.cacheReadable(ctx, entryID, content)
 	}
 
 	// Parse with readability
@@ -105,7 +138,45 @@ func (s *readabilityService) FetchReadableContent(ctx context.Context, entryID i
 		return "", ErrInvalid
 	}
 
-	// Save to database
+	return s.cacheReadable(ctx, entryID, content)
+}
+
+// extractWithPlugins 依次询问已启用的正文抽取插件。
+// 铁律：插件报错只记日志、继续下一家 —— 阅读体验不能被一个插件搞坏。
+func (s *readabilityService) extractWithPlugins(ctx context.Context, parsedURL *url.URL, body []byte, entryID int64) (string, bool) {
+	if s.plugins == nil {
+		return "", false
+	}
+	for _, named := range s.plugins.ReadabilityExtractors() {
+		extractor := named.Extractor
+		if !extractor.MatchReadability(parsedURL) {
+			continue
+		}
+		procCtx, cancel := context.WithTimeout(ctx, readabilityPluginTimeout)
+		content, err := extractor.ExtractReadable(procCtx, parsedURL, body)
+		cancel()
+		if err != nil {
+			logger.Warn("readability extractor failed",
+				"module", "service", "action", "extract", "resource", "entry", "result", "failed",
+				"plugin", named.PluginID, "extractor", extractor.ID(), "entry_id", entryID,
+				"host", parsedURL.Host, "error", err)
+			continue
+		}
+		content = strings.TrimSpace(content)
+		if content == "" {
+			continue
+		}
+		logger.Info("readability extractor hit",
+			"module", "service", "action", "extract", "resource", "entry", "result", "ok",
+			"plugin", named.PluginID, "extractor", extractor.ID(), "entry_id", entryID,
+			"host", parsedURL.Host, "bytes", len(content))
+		return content, true
+	}
+	return "", false
+}
+
+// cacheReadable 把抽好的正文写入条目并返回；缓存失败不影响本次阅读。
+func (s *readabilityService) cacheReadable(ctx context.Context, entryID int64, content string) (string, error) {
 	if err := s.entries.UpdateReadableContent(ctx, entryID, content); err != nil {
 		logger.Error("readability cache save failed", "module", "service", "action", "save", "resource", "entry", "result", "failed", "entry_id", entryID, "error", err)
 		return "", err
@@ -113,6 +184,54 @@ func (s *readabilityService) FetchReadableContent(ctx context.Context, entryID i
 
 	logger.Info("readability cached", "module", "service", "action", "save", "resource", "entry", "result", "ok", "entry_id", entryID)
 	return content, nil
+}
+
+// FetchOriginalSite 抓取原文页，交给声明接管该站点的插件渲染成可内嵌 HTML。
+// 没有插件匹配时返回 ErrInvalid（前端退回直接 iframe）。
+func (s *readabilityService) FetchOriginalSite(ctx context.Context, entryID int64) (string, error) {
+	entry, err := s.entries.GetByID(ctx, entryID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", ErrNotFound
+		}
+		return "", err
+	}
+	if entry.URL == nil || *entry.URL == "" {
+		return "", ErrInvalid
+	}
+	parsedURL, err := url.Parse(*entry.URL)
+	if err != nil {
+		return "", ErrInvalid
+	}
+	if s.plugins == nil {
+		return "", ErrInvalid
+	}
+	var renderer plugin.OriginalSiteRenderer
+	var pluginID string
+	for _, named := range s.plugins.OriginalSiteRenderers() {
+		if named.Renderer.MatchOriginalSite(parsedURL) {
+			renderer = named.Renderer
+			pluginID = named.PluginID
+			break
+		}
+	}
+	if renderer == nil {
+		return "", ErrInvalid
+	}
+	body, err := s.fetchWithChrome(ctx, *entry.URL, "", 0, entry.FeedID)
+	if err != nil {
+		logger.Warn("original site fetch failed", "module", "service", "action", "fetch", "resource", "entry", "result", "failed", "entry_id", entryID, "host", parsedURL.Host, "error", err)
+		return "", err
+	}
+	procCtx, cancel := context.WithTimeout(ctx, readabilityPluginTimeout)
+	defer cancel()
+	html, err := renderer.RenderOriginalSite(procCtx, parsedURL, body)
+	if err != nil {
+		logger.Warn("original site render failed", "module", "service", "action", "render", "resource", "entry", "result", "failed", "plugin", pluginID, "entry_id", entryID, "error", err)
+		return "", err
+	}
+	logger.Info("original site rendered", "module", "service", "action", "render", "resource", "entry", "result", "ok", "plugin", pluginID, "entry_id", entryID, "bytes", len(html))
+	return html, nil
 }
 
 // Close releases resources held by the service

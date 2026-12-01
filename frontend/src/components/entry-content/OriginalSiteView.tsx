@@ -3,6 +3,8 @@ import { useTranslation } from "react-i18next";
 
 interface OriginalSiteViewProps {
   url: string;
+  /** iframe 实际加载的地址；公众号等禁止内嵌的站点走后端插件代理。缺省等于 url。 */
+  frameSrc?: string | null;
   /** 宿主顶栏是 absolute 覆盖时才需要让出 48px；视频详情顶栏在文档流里，传 false。 */
   reserveHeaderSpace?: boolean;
 }
@@ -20,7 +22,7 @@ interface OriginalSiteViewProps {
  *    现在只在加载中显示细条（py-1 + 转圈），加载完成后整条不再占版面，
  *    出口收成右上角悬浮小胶囊 —— 空白原因（站点拒绝内嵌）写在它的 title 里。
  */
-export function OriginalSiteView({ url, reserveHeaderSpace = true }: OriginalSiteViewProps) {
+export function OriginalSiteView({ url, frameSrc, reserveHeaderSpace = true }: OriginalSiteViewProps) {
   const { t } = useTranslation();
   const [isLoading, setIsLoading] = useState(true);
 
@@ -34,7 +36,7 @@ export function OriginalSiteView({ url, reserveHeaderSpace = true }: OriginalSit
       )}
       <div className="relative min-h-0 flex-1">
         <iframe
-          src={url}
+          src={frameSrc || url}
           title={t("entry.original_site")}
           onLoad={() => setIsLoading(false)}
           className="size-full bg-surface"

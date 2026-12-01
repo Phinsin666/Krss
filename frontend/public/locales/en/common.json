@@ -399,6 +399,8 @@
     "cancel_translation": "Cancel translation",
     "already_target_language": "Already in target language",
     "show_readable": "Show readable",
+    "force_fetch_readable": "Force fetch readable",
+    "force_readable_on": "Readable content refreshed",
     "open_original": "Open original",
     "copy_link": "Copy link",
     "refresh_view": "Refresh current scope",

@@ -24,6 +24,7 @@ import (
 	_ "krss/backend/internal/plugin/builtin/bilicomments"    // 内置插件：B 站视频评论面板
 	_ "krss/backend/internal/plugin/builtin/githubavatar"    // 内置插件：GitHub 订阅显示账号头像
 	"krss/backend/internal/plugin/builtin/rsshub"            // 内置插件：RSSHub 适配（55-18）
+	_ "krss/backend/internal/plugin/builtin/wechatread"      // 内置插件：微信公众号阅读模式正文抽取
 	_ "krss/backend/internal/plugin/builtin/youtubecomments" // 内置插件：YouTube 视频评论面板
 	"krss/backend/internal/repository"
 	"krss/backend/internal/scheduler"
@@ -142,7 +143,9 @@ func main() {
 		WithPlugins(pluginRegistry).
 		// 1123：清理缓存时按可配置的保留期决定删哪些、墓碑留多久。
 		WithCacheSettings(settingsService)
-	readabilityService := service.NewReadabilityService(entryRepo, clientFactory, anubisSolver)
+	readabilityService := service.NewReadabilityService(entryRepo, clientFactory, anubisSolver).
+		// 55-24：阅读模式正文抽取先问插件（微信公众号等特化站点）。
+		WithPlugins(pluginRegistry)
 	domainRateLimitService := service.NewDomainRateLimitService(domainRateLimitRepo)
 	refreshService := service.NewRefreshService(feedRepo, entryRepo, settingsService, iconService, clientFactory, anubisSolver, domainRateLimitService, filterService, mcpService).
 		// 55-17：抓取失败分类走插件链（RSSHub 错误页归类在 rsshub 插件里）。

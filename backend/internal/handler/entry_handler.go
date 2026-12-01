@@ -36,6 +36,7 @@ func (h *EntryHandler) RegisterRoutes(g *echo.Group) {
 	g.PATCH("/entries/:id/starred", h.UpdateStarredStatus)
 	g.POST("/entries/:id/unmute", h.Unmute)
 	g.POST("/entries/:id/fetch-readable", h.FetchReadable)
+	g.GET("/entries/:id/original-site", h.OriginalSite)
 	g.POST("/entries/mark-read", h.MarkAllAsRead)
 	g.DELETE("/entries/readability-cache", h.ClearReadabilityCache)
 	g.DELETE("/entries/cache", h.ClearEntryCache)
@@ -480,7 +481,12 @@ func (h *EntryHandler) FetchReadable(c echo.Context) error {
 		return c.JSON(http.StatusBadRequest, errorResponse{Error: "invalid id"})
 	}
 
-	content, err := h.readabilityService.FetchReadableContent(c.Request().Context(), id)
+	var content string
+	if force := c.QueryParam("force"); force == "1" || force == "true" {
+		content, err = h.readabilityService.FetchReadableContentForce(c.Request().Context(), id)
+	} else {
+		content, err = h.readabilityService.FetchReadableContent(c.Request().Context(), id)
+	}
 	if err != nil {
 		if errors.Is(err, service.ErrNotFound) {
 			logger.Warn("readability fetch failed", "module", "handler", "action", "fetch", "resource", "entry", "result", "failed", "entry_id", id, "error", "not found")
@@ -497,6 +503,35 @@ func (h *EntryHandler) FetchReadable(c echo.Context) error {
 
 	logger.Info("readability fetched", "module", "handler", "action", "fetch", "resource", "entry", "result", "ok", "entry_id", id)
 	return c.JSON(http.StatusOK, readableContentResponse{ReadableContent: content})
+}
+
+// OriginalSite 返回一份可由 Krss 同源托管的原站 HTML（仅插件接管的站点，如微信公众号）。
+// 微信会发 X-Frame-Options / CSP 拒绝被内嵌，这里由后端抓取并清洗后回给 iframe。
+// @Summary Original site proxy
+// @Description Render original site HTML for iframe embedding (plugin-backed hosts only)
+// @Tags entries
+// @Produce html
+// @Param id path int true "Entry ID"
+// @Success 200 {string} string "HTML"
+// @Failure 400 {object} errorResponse
+// @Failure 404 {object} errorResponse
+// @Router /entries/{id}/original-site [get]
+func (h *EntryHandler) OriginalSite(c echo.Context) error {
+	id, err := parseIDParam(c, "id")
+	if err != nil {
+		return c.JSON(http.StatusBadRequest, errorResponse{Error: "invalid id"})
+	}
+	html, err := h.readabilityService.FetchOriginalSite(c.Request().Context(), id)
+	if err != nil {
+		if errors.Is(err, service.ErrNotFound) {
+			return c.JSON(http.StatusNotFound, errorResponse{Error: "entry not found"})
+		}
+		if errors.Is(err, service.ErrInvalid) {
+			return c.JSON(http.StatusBadRequest, errorResponse{Error: "original site not supported"})
+		}
+		return c.JSON(http.StatusBadGateway, errorResponse{Error: err.Error()})
+	}
+	return c.Blob(http.StatusOK, "text/html; charset=utf-8", []byte(html))
 }
 
 // MarkAllAsRead marks all entries as read for a feed or folder.
