@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@heroui/react";
 import { useEntry, useMarkAsRead, useMarkAsStarred } from "@/hooks/useEntries";
@@ -12,15 +19,18 @@ import { useFeeds } from "@/hooks/useFeeds";
 import { useUISettingKey } from "@/hooks/useUISettings";
 import { useAuthedImageUrl } from "@/lib/use-authed-image";
 import { getProxiedImageUrl, toAbsoluteUrl } from "@/lib/image-proxy";
-import { formatRelativeTime } from "@/lib/date-utils";
+import { apiUrl } from "@/lib/server-url";
 import { stripHtml } from "@/lib/html-utils";
+import { isSafeUrl } from "@/lib/url";
 import { isDirectVideoUrl } from "@/lib/video-embed";
+import { useEntryMeta } from "@/hooks/useEntryMeta";
 import {
   ArticleIframe,
   resolveIframeSrc,
   type BilibiliPlayerMode,
 } from "@/components/ui/article-iframe";
-import { ClockIcon, UserIcon, VideoIcon } from "@/components/ui/icons";
+import { CalendarIcon, VideoIcon } from "@/components/ui/icons";
+import { FeedIcon } from "@/components/ui/feed-icon";
 import { WideIcon } from "@/components/ui/video-control-extras";
 import { cn } from "@/lib/utils";
 import { BiliNativePlayer } from "@/components/video/BiliNativePlayer";
@@ -89,8 +99,14 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
   });
 
   // 打开详情即标已读（视频视图没有正文滚动标已读，进入即读）。
+  // 只对「每个条目首次进入」执行一次：用 ref 记住已处理过的 entryId，
+  // 用户随后手动点「标为未读」（entry.read 变 false）时，此 effect 不会又把条目翻回已读。
+  const autoReadEntryRef = useRef<string | null>(null);
   useEffect(() => {
-    if (entry && !entry.read) {
+    if (!entry) return;
+    if (autoReadEntryRef.current === entry.id) return;
+    autoReadEntryRef.current = entry.id;
+    if (!entry.read) {
       markAsRead({ id: entry.id, read: true, skipInvalidate: true });
     }
   }, [entry, markAsRead]);
@@ -154,6 +170,62 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
     if (!text) return "";
     return text.length > 800 ? `${text.slice(0, 800).trimEnd()}…` : text;
   }, [combinedTranslatedContent, baseContent, entry?.content]);
+
+  // 标题 / 署名行：对齐正文栏（EntryContentBody）的排版 —— 来源(带图标) · 作者 · 日期，
+  // 统一 `·` 分隔，字号/字重/间距与正文栏一致（取值见 EntryContentBody.tsx:192/208）。
+  const { publishedLong } = useEntryMeta(entry);
+  const [iconFailed, setIconFailed] = useState(false);
+  useEffect(() => {
+    setIconFailed(false);
+  }, [feed?.id, feed?.iconPath]);
+  const videoTitle =
+    displayTitle?.trim() || entry?.title?.trim() || feed?.title || t("video.open_video");
+  const videoByline: { key: string; node: ReactNode }[] = [];
+  if (feed?.title) {
+    videoByline.push({
+      key: "source",
+      node: (
+        <span className="flex min-w-0 items-center gap-1.5">
+          {feed.iconPath && !iconFailed ? (
+            <img
+              src={apiUrl(`/icons/${feed.iconPath}`)}
+              alt=""
+              width={18}
+              height={18}
+              loading="lazy"
+              decoding="async"
+              className="size-[18px] shrink-0 rounded-[3px] object-contain"
+              onError={() => setIconFailed(true)}
+            />
+          ) : (
+            <span className="flex size-[18px] shrink-0 items-center justify-center rounded-[3px] bg-secondary text-muted-foreground">
+              <FeedIcon className="size-3" />
+            </span>
+          )}
+          <span className="min-w-0 truncate font-medium text-foreground/85">
+            {feed.title}
+          </span>
+        </span>
+      ),
+    });
+  }
+  if (entry?.author) {
+    videoByline.push({
+      key: "author",
+      node: <span className="min-w-0 truncate">{entry.author}</span>,
+    });
+  }
+  if (publishedLong) {
+    videoByline.push({
+      key: "date",
+      node: (
+        <span className="inline-flex items-center gap-1">
+          <CalendarIcon className="size-3.5 shrink-0 opacity-60" />
+          <span className="tabular-nums">{publishedLong}</span>
+        </span>
+      ),
+    });
+  }
 
   return (
     <div className="flex h-full flex-col bg-background">
@@ -273,24 +345,42 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
             )}
             </div>
 
-            <h1 className="mt-4 text-lg font-semibold leading-snug text-foreground sm:text-xl">
-              {displayTitle?.trim() || entry.title?.trim() || feed?.title || t("video.open_video")}
-            </h1>
+            <header className="mt-5">
+              <h1 className="text-[24px] font-semibold leading-[1.22] tracking-[-0.02em] text-foreground wrap-anywhere sm:text-[28px] sm:leading-[1.2]">
+                {entry.url && isSafeUrl(entry.url) ? (
+                  <a
+                    href={entry.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="transition-opacity hover:opacity-80"
+                  >
+                    {videoTitle}
+                  </a>
+                ) : (
+                  videoTitle
+                )}
+              </h1>
 
-            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-              {entry.author && (
-                <span className="inline-flex items-center gap-1">
-                  <UserIcon className="size-3.5" />
-                  {entry.author}
-                </span>
+              {videoByline.length > 0 && (
+                <div className="mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-2 text-[13px] leading-5 text-foreground/80">
+                  {videoByline.map((field, index) => (
+                    <Fragment key={field.key}>
+                      {index > 0 && (
+                        <span className="text-muted-foreground/40">·</span>
+                      )}
+                      {field.node}
+                    </Fragment>
+                  ))}
+                </div>
               )}
-              {entry.publishedAt && (
-                <span className="inline-flex items-center gap-1">
-                  <ClockIcon className="size-3.5" />
-                  {formatRelativeTime(entry.publishedAt, t)}
-                </span>
-              )}
-            </div>
+
+              <div
+                aria-hidden="true"
+                className="relative mt-5 h-px w-full bg-border/50"
+              >
+                <span className="absolute left-0 top-1/2 h-[2px] w-10 -translate-y-1/2 rounded-full bg-primary" />
+              </div>
+            </header>
 
             {aiSummary && (
               <div className="mt-3 rounded-xl border border-border/60 bg-card/50 p-3 text-sm leading-relaxed text-foreground/80 whitespace-pre-line">

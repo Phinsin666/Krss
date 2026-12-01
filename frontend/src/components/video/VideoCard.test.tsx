@@ -31,6 +31,16 @@ vi.mock("@/components/entry-list/entry-source-jump", () => ({
   useEntrySourceJump: () => ({ sourceProps: null }),
 }));
 
+// 卡片右键复用条目卡片的菜单；这里只测卡片本体，把数据/菜单依赖打桩，
+// 避免把 QueryClient、feed 查询等整套引入单测（右键菜单交互由浏览器实测覆盖）。
+vi.mock("@/hooks/useFeedMenuActions", () => ({
+  useFeedMenuActions: () => ({ folders: [] }),
+}));
+
+vi.mock("@/components/entry-list/EntryListItem", () => ({
+  EntryContextMenuContent: () => null,
+}));
+
 // 悬停判定与起播被 mock：测试只需关心「是否挂载 <video> / <iframe>」。
 vi.mock("./hover-preview", () => ({
   HOVER_DELAY_MS: 0,

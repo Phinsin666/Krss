@@ -1,6 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useEntriesInfinite, useUnreadCounts } from "@/hooks/useEntries";
+import {
+  useEntriesInfinite,
+  useMarkManyAsRead,
+  useUnreadCounts,
+} from "@/hooks/useEntries";
 import { useFeeds } from "@/hooks/useFeeds";
 import { useFolders } from "@/hooks/useFolders";
 import { selectionToParams, type SelectionType } from "@/hooks/useSelection";
@@ -13,6 +17,7 @@ import { useEntryListScrollSurface } from "@/components/entry-list/scroll-surfac
 import { useViewRefresh } from "@/hooks/useViewRefresh";
 import { VideoIcon } from "@/components/ui/icons";
 import { VideoCard } from "./VideoCard";
+import { MobileEntryActions } from "@/components/mobile/MobileEntryActions";
 import type { ContentType, Entry, Feed } from "@/types/api";
 
 interface VideoGridProps {
@@ -77,6 +82,7 @@ export function VideoGrid({
   const { data: unreadCounts } = useUnreadCounts();
   const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading } =
     useEntriesInfinite({ ...params, unreadOnly });
+  const { mutate: markManyAsRead } = useMarkManyAsRead();
 
   const entries = useMemo(() => flattenUniqueEntries(data?.pages), [data]);
   const feedsMap = useMemo(() => {
@@ -143,6 +149,33 @@ export function VideoGrid({
     [onSelectEntry],
   );
 
+  // 右键「标记上方为已读」：按当前网格顺序把该条之前的未读一次标掉（与信息流一致）。
+  const handleMarkAboveEntry = useCallback(
+    (entryId: string) => {
+      const index = entries.findIndex((entry) => entry.id === entryId);
+      if (index <= 0) return;
+      const ids = entries
+        .slice(0, index)
+        .filter((entry) => !entry.read)
+        .map((entry) => entry.id);
+      if (ids.length === 0) return;
+      markManyAsRead({ ids, read: true });
+    },
+    [entries, markManyAsRead],
+  );
+
+  // 移动端长按：记录触点与条目，交给 MobileEntryActions 渲染操作面板（与信息流条目一致）。
+  const [mobileActions, setMobileActions] = useState<{
+    entry: Entry;
+    point: { x: number; y: number };
+  } | null>(null);
+  const handleEntryLongPress = useCallback(
+    (entry: Entry, point: { x: number; y: number }) => {
+      setMobileActions({ entry, point });
+    },
+    [],
+  );
+
   return (
     <div
       ref={wrapperRef}
@@ -203,6 +236,9 @@ export function VideoGrid({
                 feed={feedsMap.get(entry.feedId)}
                 onOpen={handleOpen}
                 onSelectFeedFromEntry={onSelectFeedFromEntry}
+                isMobile={isMobile}
+                onMarkAboveEntry={handleMarkAboveEntry}
+                onLongPress={handleEntryLongPress}
               />
             ))}
           </div>
@@ -214,6 +250,18 @@ export function VideoGrid({
           </div>
         )}
       </div>
+
+      {mobileActions && (
+        <MobileEntryActions
+          entry={mobileActions.entry}
+          anchor={mobileActions.point}
+          open
+          onOpenChange={(next) => {
+            if (!next) setMobileActions(null);
+          }}
+          onMarkAbove={handleMarkAboveEntry}
+        />
+      )}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Play } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -9,7 +9,14 @@ import { formatRelativeTime } from "@/lib/date-utils";
 import { isDirectVideoUrl } from "@/lib/video-embed";
 import { FeedIcon } from "@/components/ui/feed-icon";
 import { VideoIcon } from "@/components/ui/icons";
+import {
+  ContextMenu,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
+import { useFeedMenuActions } from "@/hooks/useFeedMenuActions";
+import { EntryContextMenuContent } from "@/components/entry-list/EntryListItem";
 import { useEntrySourceJump } from "@/components/entry-list/entry-source-jump";
+import { useMobileLongPress } from "@/hooks/useMobileLongPress";
 import { canHoverPreview, HOVER_DELAY_MS, startMutedPreview } from "./hover-preview";
 import { formatDuration } from "./video-duration";
 import type { Entry, Feed } from "@/types/api";
@@ -27,6 +34,12 @@ interface VideoCardProps {
   feed?: Feed;
   onOpen: (entryId: string) => void;
   onSelectFeedFromEntry?: (feedId: string) => void;
+  /** 手机档：右键菜单在移动端不启用（与信息流条目卡片一致） */
+  isMobile?: boolean;
+  /** 右键「标记上方为已读」（父级按当前网格顺序算上面有哪些） */
+  onMarkAboveEntry?: (entryId: string) => void;
+  /** 移动端长按（520ms）弹出操作面板；父级按触点位置渲染 MobileEntryActions */
+  onLongPress?: (entry: Entry, point: { x: number; y: number }) => void;
 }
 
 /**
@@ -37,14 +50,32 @@ interface VideoCardProps {
  *   移开即暂停并重置（卸载 video 元素天然重置）；
  * - bilibili / youtube 等 iframe 源 → 悬停只做缩略图微动效 + 播放键，**不挂 iframe、不自动播**。
  * 设备判定复用 canHoverPreview 同口径（hover:hover && pointer:fine && 非 prefers-reduced-motion）。
+ *
+ * 右键复用条目卡片同一套菜单（`EntryContextMenuContent`），与信息流/通知视图一致，不写第二份。
  */
 export const VideoCard = memo(function VideoCard({
   entry,
   feed,
   onOpen,
   onSelectFeedFromEntry,
+  isMobile = false,
+  onMarkAboveEntry,
+  onLongPress,
 }: VideoCardProps) {
   const { t } = useTranslation();
+  const feedMenu = useFeedMenuActions();
+  const longPress = useMobileLongPress(
+    isMobile,
+    onLongPress ? (point) => onLongPress(entry, point) : undefined,
+    { allowButtonRoot: true },
+  );
+  const feedMenuFolders = useMemo(
+    () =>
+      feed
+        ? (feedMenu.folders ?? []).filter((folder) => folder.type === feed.type)
+        : [],
+    [feed, feedMenu.folders],
+  );
 
   // 很多视频 RSS 不给缩略图（尤其 YouTube），按视频地址补一张封面，避免整墙灰块。
   const ytId = youtubeVideoId(entry.url);
@@ -112,108 +143,131 @@ export const VideoCard = memo(function VideoCard({
     ? formatRelativeTime(entry.publishedAt, t)
     : null;
   const displayTitle = entry.title?.trim() || t("video.open_video");
-  const handleOpen = useCallback(() => onOpen(entry.id), [onOpen, entry.id]);
 
   return (
-    <div
-      className="group flex flex-col overflow-hidden rounded-xl border border-border/50 bg-card shadow-sm transition-shadow hover:shadow-md"
-      onMouseEnter={handleEnter}
-      onMouseLeave={handleLeave}
-      data-testid="video-card"
-    >
-      <button
-        type="button"
-        onClick={handleOpen}
-        aria-label={displayTitle}
-        className="relative block aspect-video w-full overflow-hidden bg-muted text-left"
-      >
-        {previewing && directSrc ? (
-          <video
-            ref={videoRef}
-            className="size-full object-cover"
-            src={directSrc}
-            poster={authedThumbnail}
-            muted
-            loop
-            playsInline
-            autoPlay
-            preload="metadata"
-            data-testid="video-card-preview"
-          />
-        ) : authedThumbnail && !thumbError ? (
-          <img
-            src={authedThumbnail}
-            alt={entry.title ?? ""}
-            className="size-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03]"
-            loading="lazy"
-            onError={() => setThumbError(true)}
-          />
-        ) : (
-          <span className="flex size-full items-center justify-center text-muted-foreground/40">
-            <VideoIcon className="size-10" />
-          </span>
-        )}
-
-        {/* 播放键：直链非预览态 / iframe 源都显示（iframe 源悬停只微动效 + 播放键）。 */}
-        {!previewing && (
-          <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <span className="flex size-12 items-center justify-center rounded-full bg-black/45 text-white shadow-lg backdrop-blur-sm transition-transform duration-200 group-hover:scale-110">
-              <Play className="ml-0.5 size-6 fill-white text-white" />
-            </span>
-          </span>
-        )}
-
-        {duration && (
-          <span className="pointer-events-none absolute bottom-1.5 right-1.5 rounded bg-black/70 px-1 py-0.5 text-[11px] font-medium leading-none tabular-nums text-white">
-            {duration}
-          </span>
-        )}
-      </button>
-
-      <div className="flex flex-1 flex-col gap-1 px-2.5 py-2">
-        <button
-          type="button"
-          onClick={handleOpen}
-          className="line-clamp-2 text-left text-sm font-medium leading-snug text-foreground hover:text-primary"
+    <ContextMenu>
+      <ContextMenuTrigger asChild disabled={isMobile}>
+        <div
+          {...longPress.touchHandlers}
+          data-entry-card
+          data-long-press-root
+          className="group flex flex-col overflow-hidden rounded-xl border border-border/50 bg-card shadow-sm transition-shadow hover:shadow-md"
+          onMouseEnter={handleEnter}
+          onMouseLeave={handleLeave}
+          data-testid="video-card"
         >
-          {displayTitle}
-        </button>
-
-        <div className="mt-auto flex items-center text-xs text-muted-foreground">
-          <span
-            className={cn(
-              "mr-1.5 size-1.5 shrink-0 rounded-full bg-orange-500 transition-all duration-200",
-              entry.read && "mr-0 w-0",
-            )}
-          />
-          {showIcon ? (
-            <img
-              src={apiUrl(`/icons/${iconPath}`)}
-              alt=""
-              {...sourceProps}
-              className={cn(
-                "mr-1.5 size-4 shrink-0 rounded-[var(--ui-icon-radius,4px)] object-contain",
-                sourceProps?.className,
-              )}
-              onError={() => setIconError(true)}
-            />
-          ) : (
-            <FeedIcon className="mr-1.5 size-4 shrink-0 text-muted-foreground/50" />
-          )}
-          <span
-            {...sourceProps}
-            className={cn("truncate", sourceProps?.className)}
+          <button
+            type="button"
+            data-long-press-root
+            onClick={() => {
+              if (longPress.consumeClick()) return;
+              onOpen(entry.id);
+            }}
+            aria-label={displayTitle}
+            className="relative block aspect-video w-full overflow-hidden bg-muted text-left"
           >
-            {feed?.title || t("entry.unknown_feed")}
-          </span>
-          {publishedAt && (
-            <>
-              <span className="mx-1.5 text-muted-foreground/50">·</span>
-              <span className="shrink-0">{publishedAt}</span>
-            </>
-          )}
+            {previewing && directSrc ? (
+              <video
+                ref={videoRef}
+                className="size-full object-cover"
+                src={directSrc}
+                poster={authedThumbnail}
+                muted
+                loop
+                playsInline
+                autoPlay
+                preload="metadata"
+                data-testid="video-card-preview"
+              />
+            ) : authedThumbnail && !thumbError ? (
+              <img
+                src={authedThumbnail}
+                alt={entry.title ?? ""}
+                className="size-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03]"
+                loading="lazy"
+                onError={() => setThumbError(true)}
+              />
+            ) : (
+              <span className="flex size-full items-center justify-center text-muted-foreground/40">
+                <VideoIcon className="size-10" />
+              </span>
+            )}
+
+            {/* 播放键：直链非预览态 / iframe 源都显示（iframe 源悬停只微动效 + 播放键）。 */}
+            {!previewing && (
+              <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                <span className="flex size-12 items-center justify-center rounded-full bg-black/45 text-white shadow-lg backdrop-blur-sm transition-transform duration-200 group-hover:scale-110">
+                  <Play className="ml-0.5 size-6 fill-white text-white" />
+                </span>
+              </span>
+            )}
+
+            {duration && (
+              <span className="pointer-events-none absolute bottom-1.5 right-1.5 rounded bg-black/70 px-1 py-0.5 text-[11px] font-medium leading-none tabular-nums text-white">
+                {duration}
+              </span>
+            )}
+          </button>
+
+          <div className="flex flex-1 flex-col gap-1 px-2.5 py-2">
+            <button
+              type="button"
+              data-long-press-root
+              onClick={() => {
+                if (longPress.consumeClick()) return;
+                onOpen(entry.id);
+              }}
+              className="line-clamp-2 text-left text-sm font-medium leading-snug text-foreground hover:text-primary"
+            >
+              {displayTitle}
+            </button>
+
+            <div className="mt-auto flex items-center text-xs text-muted-foreground">
+              <span
+                className={cn(
+                  "mr-1.5 size-1.5 shrink-0 rounded-full bg-orange-500 transition-all duration-200",
+                  entry.read && "mr-0 w-0",
+                )}
+              />
+              {showIcon ? (
+                <img
+                  src={apiUrl(`/icons/${iconPath}`)}
+                  alt=""
+                  {...sourceProps}
+                  className={cn(
+                    "mr-1.5 size-4 shrink-0 rounded-[var(--ui-icon-radius,4px)] object-contain",
+                    sourceProps?.className,
+                  )}
+                  onError={() => setIconError(true)}
+                />
+              ) : (
+                <FeedIcon className="mr-1.5 size-4 shrink-0 text-muted-foreground/50" />
+              )}
+              <span
+                {...sourceProps}
+                className={cn("truncate", sourceProps?.className)}
+              >
+                {feed?.title || t("entry.unknown_feed")}
+              </span>
+              {publishedAt && (
+                <>
+                  <span className="mx-1.5 text-muted-foreground/50">·</span>
+                  <span className="shrink-0">{publishedAt}</span>
+                </>
+              )}
+            </div>
+          </div>
         </div>
-      </div>
-    </div>
+      </ContextMenuTrigger>
+      <EntryContextMenuContent
+        entry={entry}
+        feed={feed}
+        feedActions={feedMenu}
+        feedFolders={feedMenuFolders}
+        onMarkAbove={
+          onMarkAboveEntry ? () => onMarkAboveEntry(entry.id) : undefined
+        }
+      />
+    </ContextMenu>
   );
 });
