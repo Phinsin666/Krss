@@ -128,7 +128,7 @@ func (s *proxyRuleService) normalize(input ProxyRuleInput) (model.ProxyRule, err
 // 不接受协议、端口、路径 —— 规则只按主机名匹配。
 func NormalizeRulePattern(raw string) (string, error) {
 	pattern := strings.ToLower(strings.TrimSpace(raw))
-	pattern = strings.TrimSuffix(pattern, ".")
+	pattern = strings.TrimRight(pattern, ".")
 	if pattern == "" {
 		return "", ErrInvalidRulePattern
 	}
@@ -142,7 +142,7 @@ func NormalizeRulePattern(raw string) (string, error) {
 		base := strings.TrimPrefix(pattern, "*.")
 		// 通配必须落在真实域名上：拒绝 `*.com` 这类 TLD 级规则（会误伤整个后缀），
 		// 也拒绝空、路径、端口、嵌套通配。
-		if base == "" || !strings.Contains(base, ".") || strings.ContainsAny(base, "/:@*") {
+		if base == "" || !model.IsAllowedWildcardBase(base) || strings.ContainsAny(base, "/:@*") {
 			return "", ErrInvalidRulePattern
 		}
 		return "*." + base, nil

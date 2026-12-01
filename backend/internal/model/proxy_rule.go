@@ -1,6 +1,9 @@
 package model
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // 域名级代理规则（代理作用域 · 迁移 45）。
 //
@@ -21,6 +24,21 @@ type ProxyRule struct {
 	SortOrder int64                `json:"sortOrder"`
 	CreatedAt time.Time            `json:"createdAt"`
 	UpdatedAt time.Time            `json:"updatedAt"`
+}
+
+// IsAllowedWildcardBase 通配规则的后缀是否允许。
+// 公网 TLD 级的 `*.com` 会误伤整个后缀，必须拒绝；但家庭/内网部署常用的单标签
+// 私网后缀（*.lan / *.local / *.internal 等）应允许，否则只能逐主机建精确规则。
+func IsAllowedWildcardBase(base string) bool {
+	if strings.Contains(base, ".") {
+		return true
+	}
+	switch base {
+	case "lan", "local", "localdomain", "internal", "intranet", "home", "corp", "private", "test", "invalid", "example":
+		return true
+	default:
+		return false
+	}
 }
 
 const (

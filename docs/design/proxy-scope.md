@@ -32,7 +32,7 @@ CREATE TABLE proxy_rules (
 CREATE INDEX idx_proxy_rules_enabled ON proxy_rules(enabled, sort_order);
 ```
 
-匹配规则（已用测试钉死）：`api.example.com` 只匹配自身；`*.example.com` 匹配 `example.com` 本身和所有子域；大小写不敏感、忽略端口和尾点；精确规则永远优先于通配，通配之间按后缀长度降序。`*.com` 这类 TLD 级通配直接拒绝（会误伤整个后缀）。
+匹配规则（已用测试钉死）：`api.example.com` 只匹配自身；`*.example.com` 匹配 `example.com` 本身和所有子域；大小写不敏感、忽略端口和尾点；精确规则永远优先于通配，通配之间按后缀长度降序。`*.com` 这类公网 TLD 级通配直接拒绝（会误伤整个后缀）；但家庭/内网常见的单标签私网后缀 `*.lan`、`*.local`、`*.internal`、`*.home` 等放行（NAS 部署要按整个私网后缀设规则），名单见 `model.IsAllowedWildcardBase`。
 
 ## 4. 网络层
 

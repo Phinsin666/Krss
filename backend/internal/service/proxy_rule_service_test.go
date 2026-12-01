@@ -19,14 +19,17 @@ func TestNormalizeRulePattern(t *testing.T) {
 		".example.com":    "*.example.com",
 		" localhost ":     "localhost",
 		"example.com.":    "example.com",
+		"example.com..":   "example.com",
 		"*.Example.com.":  "*.example.com",
+		"*.lan":           "*.lan",
+		"*.local":         "*.local",
 	}
 	for in, want := range cases {
 		got, err := service.NormalizeRulePattern(in)
 		require.NoErrorf(t, err, "in=%s", in)
 		require.Equalf(t, want, got, "in=%s", in)
 	}
-	for _, bad := range []string{"", "http://example.com", "example.com/path", "*", "*.", "*.com", "a*b.com", "exa mple.com", "*.com."} {
+	for _, bad := range []string{"", "http://example.com", "example.com/path", "*", "*.", "*.com", "*.COM", "a*b.com", "exa mple.com", "*.com."} {
 		_, err := service.NormalizeRulePattern(bad)
 		require.Errorf(t, err, "bad=%s", bad)
 	}

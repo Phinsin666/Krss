@@ -193,7 +193,8 @@ func MatchProxyRule(rules []model.ProxyRule, host string) (model.ProxyRule, bool
 		var score int
 		if strings.HasPrefix(pattern, "*.") {
 			base := strings.TrimSuffix(strings.TrimPrefix(pattern, "*."), ".")
-			if base == "" {
+			// 防御历史/直插的 `*.com` 这类脏规则：匹配层也拒绝，不只靠写入校验。
+			if base == "" || !model.IsAllowedWildcardBase(base) {
 				continue
 			}
 			if host == base || strings.HasSuffix(host, "."+base) {
