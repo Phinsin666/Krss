@@ -1048,10 +1048,6 @@ html[data-quote-style="block"] .reading-prose blockquote {
   object-fit: contain;
 }
 
-.entry-card .article-video {
-  max-height: none;
-}
-
 .entry-card .rsshub-quote .article-video-badge {
   width: 32px;
   height: 32px;

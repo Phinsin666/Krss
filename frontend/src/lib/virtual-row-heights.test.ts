@@ -53,4 +53,21 @@ describe("virtual-row-heights", () => {
     expect(getRowHeight("feed", "e4")).toBeUndefined();
     expect(getListAverage("feed", 700)).toBe(700);
   });
+
+  it("超过单列表上限淘汰时同步修正均值，不漂移也不重复计数", () => {
+    // 插入 2000 行，高度 100..2099；再插 1 行高度 2100 -> 触发淘汰最早的 500 行。
+    for (let i = 0; i < 2000; i += 1) {
+      recordRowHeight("big", `e${i}`, 100 + i);
+    }
+    recordRowHeight("big", "e2000", 2100);
+
+    // 存活 e500..e2000（高度 600..2100，共 1501 行），均值 = (600+2100)/2 = 1350。
+    expect(getRowHeight("big", "e0")).toBeUndefined();
+    expect(getListAverage("big", 0)).toBe(1350);
+
+    // 再测被淘汰的 e0：应作为新样本计入（n+1、sum+100），而非把历史重复计入。
+    recordRowHeight("big", "e0", 100);
+    expect(getRowHeight("big", "e0")).toBe(100);
+    expect(getListAverage("big", 0)).toBe(Math.round((1350 * 1501 + 100) / 1502));
+  });
 });

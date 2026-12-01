@@ -1,6 +1,60 @@
-import type { CSSProperties, ReactNode } from "react";
+import { useCallback, useRef, type CSSProperties, type ReactNode } from "react";
 import type { Entry } from "@/types/api";
 import type { VirtualizedArticleListState } from "./useVirtualizedArticleList";
+
+/**
+ * 单个虚拟行。ref 用 useCallback 保持稳定身份，避免父组件每次重渲染都对每个
+ * 可视行 detach/attach 并强制 getBoundingClientRect（滚动期每帧强制布局 → 掉帧）。
+ * 用 ResizeObserver 在尺寸真正变化（图片/视频解码、字体回流）后再记录实测高度，
+ * 保证写入缓存的是稳定后的高度，而不是挂载瞬间的临时值。
+ */
+function VirtualRow({
+  index,
+  rowStyle,
+  measureElement,
+  onMeasured,
+  children,
+}: {
+  index: number;
+  rowStyle: CSSProperties | undefined;
+  measureElement: (element: HTMLElement | null) => void;
+  onMeasured?: (index: number, height: number) => void;
+  children: ReactNode;
+}) {
+  const observerRef = useRef<ResizeObserver | null>(null);
+  const measureRef = useRef(measureElement);
+  measureRef.current = measureElement;
+  const onMeasuredRef = useRef(onMeasured);
+  onMeasuredRef.current = onMeasured;
+
+  const setRef = useCallback((element: HTMLDivElement | null) => {
+    // 交给虚拟库测量（它会同步量一次并挂自己的 ResizeObserver 持续跟踪）。
+    measureRef.current(element);
+
+    observerRef.current?.disconnect();
+    observerRef.current = null;
+    if (!element) return;
+
+    const record = () => {
+      const cb = onMeasuredRef.current;
+      if (!cb) return;
+      const height = element.getBoundingClientRect().height;
+      if (height > 0) cb(index, height);
+    };
+    record();
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver(record);
+      observer.observe(element);
+      observerRef.current = observer;
+    }
+  }, [index]);
+
+  return (
+    <div data-index={index} ref={setRef} style={rowStyle}>
+      {children}
+    </div>
+  );
+}
 
 interface VirtualizedArticleListProps {
   virtualList: VirtualizedArticleListState;
@@ -102,25 +156,15 @@ export function VirtualizedArticleList({
         // querySelectorAll('[data-entry-id]') 一行命中两次（序号浮标翻倍、
         // 滚动标已读重复观察）。
         return (
-          <div
+          <VirtualRow
             key={item.key}
-            data-index={item.index}
-            ref={(element) => {
-              // 交给虚拟库测量（它会同步量一次并挂 ResizeObserver 持续跟踪）。
-              active.measureElement(element);
-              // 顺手把实测高度记进跨列表缓存：下次这行再挂载时 estimate 直接命中，
-              // 不再先按估计值排一帧（消除「重叠 / 空隙」跳动）。jsdom 量到 0 时忽略。
-              if (element) {
-                const height = element.getBoundingClientRect().height;
-                if (height > 0) {
-                  virtualList.recordMeasuredHeight?.(item.index, height);
-                }
-              }
-            }}
-            style={rowStyle(item.start)}
+            index={item.index}
+            rowStyle={rowStyle(item.start)}
+            measureElement={active.measureElement}
+            onMeasured={virtualList.recordMeasuredHeight}
           >
             {renderItem(entry, item.index)}
-          </div>
+          </VirtualRow>
         );
       })}
       {bottom > 0 && <div aria-hidden="true" style={{ height: `${bottom}px` }} />}
