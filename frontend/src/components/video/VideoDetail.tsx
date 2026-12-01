@@ -21,7 +21,7 @@ import {
   type BilibiliPlayerMode,
 } from "@/components/ui/article-iframe";
 import { ClockIcon, UserIcon, VideoIcon } from "@/components/ui/icons";
-import { Maximize2, Minimize2 } from "lucide-react";
+import { WideIcon } from "@/components/ui/video-control-extras";
 import { cn } from "@/lib/utils";
 import { BiliNativePlayer } from "@/components/video/BiliNativePlayer";
 import { ArticleVideo } from "@/components/ui/article-video";
@@ -214,11 +214,11 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
                 type="button"
                 onClick={() => setIsWide((value) => !value)}
                 aria-label={isWide ? t("video.exit_wide") : t("video.wide")}
+                aria-pressed={isWide}
                 title={isWide ? t("video.exit_wide") : t("video.wide")}
-                className="pointer-events-none invisible absolute bottom-20 right-6 z-20 inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/70 px-2.5 py-1 text-[11px] font-medium leading-none text-white shadow-sm backdrop-blur-sm transition-colors hover:bg-black/85 focus-visible:visible focus-visible:pointer-events-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 group-hover/player:visible group-hover/player:pointer-events-auto [@media(hover:none)]:visible [@media(hover:none)]:pointer-events-auto max-[48rem]:bottom-14 max-[48rem]:right-3"
+                className="media-button video-control-extras-button pointer-events-none invisible absolute bottom-20 right-[10%] z-20 inline-flex size-9 items-center justify-center rounded-full text-white transition-colors hover:bg-white/15 focus-visible:visible focus-visible:pointer-events-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 group-hover/player:visible group-hover/player:pointer-events-auto [@media(hover:none)]:visible [@media(hover:none)]:pointer-events-auto max-[48rem]:bottom-14 max-[48rem]:right-[8%]"
               >
-                {isWide ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
-                <span>{isWide ? t("video.exit_wide") : t("video.wide")}</span>
+                <WideIcon active={isWide} />
               </button>
             ) : null}
             {isDirect && directSrc ? (
