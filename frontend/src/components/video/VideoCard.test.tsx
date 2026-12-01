@@ -31,6 +31,12 @@ vi.mock("@/components/entry-list/entry-source-jump", () => ({
   useEntrySourceJump: () => ({ sourceProps: null }),
 }));
 
+// R18 判定被 mock：测试只看命中时是否套上模糊层，不关心 feeds 查询。
+const r18State = vi.hoisted(() => ({ value: false }));
+vi.mock("@/hooks/useIsR18", () => ({
+  useIsR18: () => r18State.value,
+}));
+
 // 悬停判定与起播被 mock：测试只需关心「是否挂载 <video> / <iframe>」。
 vi.mock("./hover-preview", () => ({
   HOVER_DELAY_MS: 0,
@@ -62,6 +68,7 @@ const feed = { id: "10", title: "频道名", iconPath: undefined } as unknown as
 describe("VideoCard", () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    r18State.value = false;
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -120,5 +127,32 @@ describe("VideoCard", () => {
     });
     expect(container.querySelector("iframe")).toBeNull();
     expect(container.querySelector("video")).toBeNull();
+  });
+
+  it("R18 订阅命中时套上模糊层（blur 20px）", () => {
+    r18State.value = true;
+    const { container } = render(
+      <VideoCard entry={makeEntry({})} feed={feed} onOpen={() => undefined} />,
+    );
+    expect(container.querySelector('[style*="blur(20px)"]')).not.toBeNull();
+  });
+
+  it("非 R18 订阅不渲染模糊层", () => {
+    r18State.value = false;
+    const { container } = render(
+      <VideoCard entry={makeEntry({})} feed={feed} onOpen={() => undefined} />,
+    );
+    expect(container.querySelector('[style*="blur(20px)"]')).toBeNull();
+  });
+
+  it("点击卡片或标题按钮都触发一次 onOpen", () => {
+    const onOpen = vi.fn();
+    render(<VideoCard entry={makeEntry({})} feed={feed} onOpen={onOpen} />);
+    fireEvent.click(screen.getByTestId("video-card"));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(onOpen).toHaveBeenCalledWith("1");
+    onOpen.mockClear();
+    fireEvent.click(screen.getByText("一个视频标题"));
+    expect(onOpen).toHaveBeenCalledTimes(1);
   });
 });
