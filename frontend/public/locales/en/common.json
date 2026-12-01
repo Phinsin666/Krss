@@ -1710,7 +1710,7 @@
     "smart": "Smart",
     "result_smart": "Smart",
     "rules_title": "Domain proxy rules",
-    "rules_description": "Match by request host, no feed needed — also covers media, plugin fetches and other requests without a feed. Priority: domain rule > feed/folder > global.",
+    "rules_description": "Route by request host: direct, proxy or smart. Also applies to media and plugin fetches. Priority: domain > feed/folder > global.",
     "rules_add": "Add rule",
     "rules_empty": "No rules yet. Add one, e.g. direct for *.googlevideo.com or proxy for *.youtube.com.",
     "rules_pattern": "Domain",

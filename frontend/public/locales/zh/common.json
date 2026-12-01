@@ -1707,7 +1707,7 @@
     "smart": "智能",
     "result_smart": "智能",
     "rules_title": "域名代理规则",
-    "rules_description": "不依赖订阅，按请求的目标域名决定走直连、代理还是智能；媒体、插件代抓等没有订阅的请求也生效。优先级：域名规则 > 订阅/文件夹 > 全局。",
+    "rules_description": "按请求域名决定直连 / 代理 / 智能，媒体和插件请求也生效。优先级：域名 > 订阅/文件夹 > 全局。",
     "rules_add": "添加规则",
     "rules_empty": "还没有规则。添加一条，例如让 *.googlevideo.com 直连、*.youtube.com 走代理。",
     "rules_pattern": "域名",

@@ -198,6 +198,7 @@ export function ProxyRulesSection() {
         icon={<Globe className="size-4" />}
         title={t("proxy.rules_title")}
         description={t("proxy.rules_description")}
+        inlineAction
         action={
           <Button size="sm" variant="outline" onPress={openNew}>
             <Plus className="size-4" />
@@ -285,15 +286,15 @@ export function ProxyRulesSection() {
       </SectionCard>
 
       <Dialog open={editing !== undefined} onOpenChange={(open) => !open && setEditing(undefined)}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-lg p-5">
           <DialogHeader>
             <DialogTitle>
               {editing ? t("proxy.rules_edit_title") : t("proxy.rules_new_title")}
             </DialogTitle>
           </DialogHeader>
 
-          <div className="space-y-4">
-            <div className="space-y-1.5">
+          <div className="mt-4 space-y-4">
+            <div className="grid grid-cols-[52px_1fr] items-center gap-x-3 gap-y-1.5">
               <label className="text-sm text-foreground" htmlFor="proxy-rule-pattern">
                 {t("proxy.rules_pattern")}
               </label>
@@ -304,15 +305,15 @@ export function ProxyRulesSection() {
                 placeholder="*.example.com"
                 aria-label={t("proxy.rules_pattern")}
               />
-              <p className="text-xs text-muted-foreground">
+              <p className="col-start-2 text-xs leading-relaxed text-muted-foreground">
                 {t("proxy.rules_pattern_hint")}
               </p>
             </div>
 
-            <div className="flex items-center justify-between gap-3">
+            <div className="grid grid-cols-[52px_1fr] items-center gap-x-3">
               <span className="text-sm text-foreground">{t("proxy.rules_mode")}</span>
               <SegmentedControl
-                className="shrink-0"
+                className="justify-self-start"
                 value={draft.mode}
                 onValueChange={(value) => setDraft({ ...draft, mode: value as RuleMode })}
                 options={modeOptions}
@@ -320,7 +321,7 @@ export function ProxyRulesSection() {
             </div>
 
             {draft.mode !== "direct" && (
-              <div className="flex items-center justify-between gap-3">
+              <div className="grid grid-cols-[1fr_auto] items-center gap-x-3">
                 <span className="text-sm text-foreground">
                   {t("proxy.rules_use_custom_proxy")}
                 </span>
