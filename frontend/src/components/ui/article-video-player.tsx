@@ -351,7 +351,11 @@ export function ArticleVideoPlayer({
       if (!isPlayButton(event)) return;
       const session = sessionRef.current;
       const video = videoRef.current;
-      if (!session || !video || video.paused || !video.muted) return;
+      // 不是「预览静音播放中」的普通点击：清掉可能残留的拦截标记，避免吞掉下一次点击。
+      if (!session || !video || video.paused || !video.muted) {
+        suppressPlayClickRef.current = false;
+        return;
+      }
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation();
@@ -363,17 +367,26 @@ export function ArticleVideoPlayer({
       if (result && typeof result.catch === "function") result.catch(() => {});
     };
     const onClick = (event: MouseEvent) => {
-      if (!suppressPlayClickRef.current || !isPlayButton(event)) return;
+      if (!suppressPlayClickRef.current) return;
+      const onPlayButton = isPlayButton(event);
+      // 无论这次 click 落点如何都复位，避免 pointerdown 后没落到按钮导致标记残留。
       suppressPlayClickRef.current = false;
+      if (!onPlayButton) return;
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation();
     };
+    // 指针取消（拖动离开、触摸打断）不会触发 click，主动复位。
+    const onPointerCancel = () => {
+      suppressPlayClickRef.current = false;
+    };
     document.addEventListener("pointerdown", onPointerDown, true);
     document.addEventListener("click", onClick, true);
+    document.addEventListener("pointercancel", onPointerCancel, true);
     return () => {
       document.removeEventListener("pointerdown", onPointerDown, true);
       document.removeEventListener("click", onClick, true);
+      document.removeEventListener("pointercancel", onPointerCancel, true);
     };
   }, []);
 
