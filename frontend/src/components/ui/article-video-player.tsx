@@ -221,6 +221,22 @@ export function ArticleVideoPlayer({
   // 先按原静音状态尝试起播；被拒就静音起播（保证不暂停），
   // 之后再尝试恢复声音——但只在文档已有用户激活时恢复，因为
   // 对「静音自动起播」的视频直接取消静音会让 Chromium 立刻把它暂停。
+  // DASH 组件首次挂载会发生 React.lazy suspend，父组件 effect 当次拿不到 <video>；
+  // 预加载一次模块并在就绪后触发重渲染，让下面的续播 effect 依赖 dashReady 重跑。
+  const [dashReady, setDashReady] = useState(false);
+  useEffect(() => {
+    if (!dash || dashReady) return;
+    let alive = true;
+    import("@videojs/react/media/dash-video")
+      .then(() => {
+        if (alive) setDashReady(true);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [dash, dashReady]);
+
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !autoPlay) return;
@@ -251,38 +267,44 @@ export function ArticleVideoPlayer({
         }
       }, 250);
     };
+    // started 只表示「已成功起播」；play() 被拒时不置位，留给事件/定时器重试。
     let started = false;
     let kickTimer: number | null = null;
     const start = () => {
       if (cancelled || started) return;
-      started = true;
       const wasMuted = video.muted;
       const play = video.play();
       if (play && typeof play.catch === "function") {
-        play.catch(() => {
-          if (cancelled) return;
-          resumeMuted();
-          if (!wasMuted) window.setTimeout(tryRestoreSound, 350);
-        });
-      } else if (!wasMuted) {
-        window.setTimeout(tryRestoreSound, 350);
+        play
+          .then(() => {
+            started = true;
+            if (!wasMuted) window.setTimeout(tryRestoreSound, 350);
+          })
+          .catch(() => {
+            if (cancelled) return;
+            resumeMuted();
+            if (!wasMuted) window.setTimeout(tryRestoreSound, 350);
+          });
+      } else {
+        started = true;
+        if (!wasMuted) window.setTimeout(tryRestoreSound, 350);
       }
     };
-    // 立即尝试起播：play() 本身会驱动加载，不依赖 canplay/loadeddata 一定触发。
-    // 同时保留事件与定时器兜底，started 保证只跑一次。
+    // 事件与定时器兜底先注册，再立即尝试一次（play() 自身驱动加载）。
+    const retryIfPaused = () => {
+      if (!cancelled && !started && video.paused) start();
+    };
+    video.addEventListener("canplay", start);
+    video.addEventListener("loadeddata", start);
+    kickTimer = window.setTimeout(retryIfPaused, 800);
     start();
-    if (!started) {
-      video.addEventListener("canplay", start, { once: true });
-      video.addEventListener("loadeddata", start, { once: true });
-      kickTimer = window.setTimeout(start, 800);
-    }
     return () => {
       cancelled = true;
       if (kickTimer !== null) window.clearTimeout(kickTimer);
       video.removeEventListener("canplay", start);
       video.removeEventListener("loadeddata", start);
     };
-  }, [src, autoPlay]);
+  }, [src, autoPlay, dashReady]);
 
   const sessionRef = useRef<PreviewSession | null>(null);
   // 预览转有声的 pointerdown 已接管；紧随其后的 click 要拦掉 Video.js 的 toggle。
@@ -355,14 +377,12 @@ export function ArticleVideoPlayer({
       );
     };
     const onPointerDown = (event: PointerEvent) => {
+      // 任何新的按下都先清掉旧的拦截标记；只有下面确认是「预览静音播放中按播放键」才重新置位。
+      suppressPlayClickRef.current = false;
       if (!isPlayButton(event)) return;
       const session = sessionRef.current;
       const video = videoRef.current;
-      // 不是「预览静音播放中」的普通点击：清掉可能残留的拦截标记，避免吞掉下一次点击。
-      if (!session || !video || video.paused || !video.muted) {
-        suppressPlayClickRef.current = false;
-        return;
-      }
+      if (!session || !video || video.paused || !video.muted) return;
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation();
