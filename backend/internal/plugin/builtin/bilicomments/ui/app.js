@@ -680,6 +680,11 @@
         var dy = y - startY;
         if (!moved && Math.abs(dy) < 4) return;
         moved = true;
+        // 浏览器已经在原生滚动（scrollTop 相对起点变了）：本次手势整个交给原生，
+        // 不 preventDefault，避免把手感顺滑的原生惯性换成下面手写的 0.95 衰减（用户报「黏」）。
+        if (!handled && root.scrollTop !== startTop) {
+          return;
+        }
         var now = Date.now();
         var dt = Math.max(1, now - lastT);
         velocity = (y - lastY) / dt;
@@ -703,9 +708,12 @@
       if (!moved || !handled) return;
       // 惯性：按最后一帧速度衰减，滚动到边界或速度足够小就停。
       var v = velocity * 16;
+      // 夹一下初速度，避免长距离快速甩动后惯性太长、像「黏住」一样停不下来。
+      if (v > 40) v = 40;
+      if (v < -40) v = -40;
       if (Math.abs(v) < 0.4) return;
       function step() {
-        v *= 0.95;
+        v *= 0.92;
         var before = root.scrollTop;
         root.scrollTop = before - v;
         if (root.scrollTop === before || Math.abs(v) < 0.4) {
