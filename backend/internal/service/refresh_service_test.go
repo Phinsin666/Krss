@@ -707,7 +707,7 @@ func TestRefreshService_RefreshAllAuto_AdaptiveIntervalCap(t *testing.T) {
 }
 
 // 迁移 41 修复：默认全局 15min 时自适应降频有效间隔最多 60min（原为 4h）。
-// streak=6 的源有效间隔应为 60min 而非旧的 240min —— 90min 前抓过的到期、30min 前抓过的跳过。
+// streak=6 的源有效间隔应为 60min 而非旧的 240min —— 90min 前抓过的到期、45min 前抓过的跳过。
 func TestRefreshService_RefreshAllAuto_AdaptiveIntervalCapDefault(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
