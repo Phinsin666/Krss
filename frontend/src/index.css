@@ -1040,11 +1040,12 @@ html[data-quote-style="block"] .reading-prose blockquote {
   font-style: italic;
 }
 
-/* 卡片里的视频也压成 16:9 封面（Folo 的卡片视频就是这个比例），别整段竖屏铺开 */
-.entry-card video,
-.entry-card .article-video {
-  max-height: 320px;
-  object-fit: cover;
+/* 卡片里的视频与正文详情页一致：等比完整显示（contain），不再裁切放大。
+   16:9 皮肤由播放器 skinStyle 决定；原来的 `max-height: 320px` 会把竖屏视频
+   二次裁切/压扁，去掉。cover 会把竖屏视频裁掉两侧（用户报的「缩放有问题」）。 */
+.entry-card video {
+  max-height: none;
+  object-fit: contain;
 }
 
 .entry-card .rsshub-quote .article-video-badge {
