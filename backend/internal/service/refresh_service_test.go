@@ -666,7 +666,7 @@ func TestRefreshService_RefreshAllAuto_IntervalGate(t *testing.T) {
 	require.True(t, byID[103].Skipped)
 }
 
-// 迁移 41：RSS 自适应降频的绝对上限 24h —— streak=4 且全局 12h 时未封顶会是 192h，
+// 迁移 41：RSS 自适应降频的绝对上限 24h —— streak=4 且全局 12h 时未封顶会是 48h（shift=2），
 // 真实有效间隔应为 24h，于是 30h 前抓过的源到期、20h 前抓过的源未到期。
 func TestRefreshService_RefreshAllAuto_AdaptiveIntervalCap(t *testing.T) {
 	ctrl := gomock.NewController(t)
@@ -704,6 +704,44 @@ func TestRefreshService_RefreshAllAuto_AdaptiveIntervalCap(t *testing.T) {
 	}
 	require.False(t, byID[201].Skipped)
 	require.True(t, byID[202].Skipped)
+}
+
+// 迁移 41 修复：默认全局 15min 时自适应降频有效间隔最多 60min（原为 4h）。
+// streak=6 的源有效间隔应为 60min 而非旧的 240min —— 90min 前抓过的到期、30min 前抓过的跳过。
+func TestRefreshService_RefreshAllAuto_AdaptiveIntervalCapDefault(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockFeeds := mock.NewMockFeedRepository(ctrl)
+	mockEntries := mock.NewMockEntryRepository(ctrl)
+
+	now := time.Now().UTC()
+	fortyFiveMinAgo := now.Add(-45 * time.Minute)
+	ninetyMinAgo := now.Add(-90 * time.Minute)
+	feeds := []model.Feed{
+		{ID: 401, URL: "https://cap60-due.example/rss", Title: "Cap60Due", LastFetchedAt: &ninetyMinAgo, NoChangeStreak: 6},
+		{ID: 402, URL: "https://cap60-skip.example/rss", Title: "Cap60Skip", LastFetchedAt: &fortyFiveMinAgo, NoChangeStreak: 6},
+	}
+	mockFeeds.EXPECT().List(gomock.Any(), (*int64)(nil)).Return(feeds, nil)
+	mockFeeds.EXPECT().UpdateErrorMessage(gomock.Any(), int64(401), nil).Return(nil)
+	mockFeeds.EXPECT().ResetRefreshFailure(gomock.Any(), int64(401)).Return(nil)
+	mockFeeds.EXPECT().RecordFeedFetched(gomock.Any(), int64(401), gomock.Any(), true, false).Return(nil)
+
+	client := &http.Client{
+		Transport: roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: http.StatusNotModified, Body: http.NoBody, Header: make(http.Header), Request: req}, nil
+		}),
+	}
+
+	svc := service.NewRefreshService(mockFeeds, mockEntries, nil, nil, network.NewClientFactoryForTest(client), nil, nil, nil)
+	require.NoError(t, svc.RefreshAllAuto(context.Background()))
+
+	byID := map[int64]service.RefreshFeedResult{}
+	for _, r := range svc.LastRefreshResults() {
+		byID[r.FeedID] = r
+	}
+	require.False(t, byID[401].Skipped)
+	require.True(t, byID[402].Skipped)
 }
 
 // 迁移 41 + #1：MCP 订阅的到期判断用连接配置的刷新间隔，未配置时回落全局间隔。
