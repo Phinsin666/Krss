@@ -350,18 +350,26 @@ export function ArticleVideoPlayer({
       if (!session || !video) return;
       const wasPreviewPlaying = !video.paused && video.muted;
       session.userTookOver = true;
-      if (video.muted) {
+      if (wasPreviewPlaying) {
+        // 预览正在静音播放时点播放键：直接接管为有声播放。
+        // 必须拦掉 Video.js PlayButton 的 toggle，否则它先 pause、我们再补 play
+        // 的时序会被「取消静音即被策略暂停」打断，最终停在暂停态（用户报的 bug）。
+        event.preventDefault();
+        event.stopPropagation();
+        const native = event.nativeEvent as Event & {
+          stopImmediatePropagation?: () => void;
+        };
+        native.stopImmediatePropagation?.();
         video.muted = false;
         // 用户接管后别再按「预览前是否静音」还原，否则移开又被静音。
         session.wasMuted = false;
+        const result = video.play();
+        if (result && typeof result.catch === "function") result.catch(() => {});
+        return;
       }
-      if (wasPreviewPlaying) {
-        // toggle 在自己的 click 处理里 pause，等它跑完再补 play。
-        queueMicrotask(() => {
-          if (!video.paused) return;
-          const result = video.play();
-          if (result && typeof result.catch === "function") result.catch(() => {});
-        });
+      if (video.muted) {
+        video.muted = false;
+        session.wasMuted = false;
       }
     },
     [],
