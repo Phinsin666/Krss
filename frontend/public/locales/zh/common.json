@@ -1335,7 +1335,6 @@
     "enabled": "已启用",
     "disabled": "已停用",
     "settings": "插件设置",
-    "options": "选项",
     "test_action": "发送测试",
     "test_ok": "测试成功",
     "test_failed": "测试失败",
