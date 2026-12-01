@@ -105,7 +105,18 @@ export function VirtualizedArticleList({
           <div
             key={item.key}
             data-index={item.index}
-            ref={active.measureElement}
+            ref={(element) => {
+              // 交给虚拟库测量（它会同步量一次并挂 ResizeObserver 持续跟踪）。
+              active.measureElement(element);
+              // 顺手把实测高度记进跨列表缓存：下次这行再挂载时 estimate 直接命中，
+              // 不再先按估计值排一帧（消除「重叠 / 空隙」跳动）。jsdom 量到 0 时忽略。
+              if (element) {
+                const height = element.getBoundingClientRect().height;
+                if (height > 0) {
+                  virtualList.recordMeasuredHeight?.(item.index, height);
+                }
+              }
+            }}
             style={rowStyle(item.start)}
           >
             {renderItem(entry, item.index)}
