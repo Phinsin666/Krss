@@ -180,12 +180,23 @@ export function UpdateChecker() {
               {content?.title ? (
                 <Toast.Title>{content.title}</Toast.Title>
               ) : null}
-              {content?.description ? (
-                <Toast.Description>{content.description}</Toast.Description>
+              {content?.description || actionButton ? (
+                <div
+                  className={
+                    isMobile
+                      ? "flex flex-col items-stretch gap-3"
+                      : "flex items-center justify-between gap-3"
+                  }
+                >
+                  {content?.description ? (
+                    <Toast.Description className="min-w-0">
+                      {content.description}
+                    </Toast.Description>
+                  ) : null}
+                  {actionButton}
+                </div>
               ) : null}
-              {isMobile ? actionButton : null}
             </Toast.Content>
-            {isMobile ? null : actionButton}
             <Toast.CloseButton aria-label={t("update.dismiss_toast")} />
           </Toast>
         );
