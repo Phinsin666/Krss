@@ -359,6 +359,11 @@ func (f *ClientFactory) NewAzureSessionForURL(ctx context.Context, rawURL string
 func (f *ClientFactory) azureProxyForURL(ctx context.Context, rawURL string, feedID int64) string {
 	parsed, err := url.Parse(rawURL)
 	if err != nil || parsed.Hostname() == "" {
+		// 目标都不合法，没法按域探测；智能档保守直连，别把 "smart:" 原样丢给 azuretls
+		// （azuretls 只认 "://"，会把 smart:http://... 当坏 scheme 吞掉错误后静默直连）。
+		if _, isSmart := strings.CutPrefix(f.proxyURLForFeed(ctx, feedID), smartMarker); isSmart {
+			return ""
+		}
 		return f.proxyURLForFeed(ctx, feedID)
 	}
 

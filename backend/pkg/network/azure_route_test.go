@@ -2,8 +2,12 @@ package network
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"testing"
+	"time"
 
+	"github.com/Noooste/azuretls-client"
 	"github.com/stretchr/testify/require"
 )
 
@@ -55,4 +59,30 @@ func TestAzureProxyForURL(t *testing.T) {
 	t.Run("无效 URL 回落来源解析", func(t *testing.T) {
 		require.Equal(t, "http://global:8080", factory.azureProxyForURL(context.Background(), "://bad", 0))
 	})
+
+	t.Run("无效 URL 遇智能档保守直连", func(t *testing.T) {
+		smart := NewClientFactory(&fakeProxyProvider{url: "smart:http://10.0.0.3:7890"}, &noopProvider{})
+		require.Equal(t, "", smart.azureProxyForURL(context.Background(), "://bad", 0))
+	})
+}
+
+// 真实建一个 azuretls 会话打本地服务：全局代理配成死地址，域名规则标 127.0.0.1 直连；
+// 请求能成功就证明域名规则确实在建会话时生效，而不是只测了字符串换算。
+func TestNewAzureSessionForURL_DomainRuleBeatsGlobalProxy(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer server.Close()
+
+	provider := &fakeRouteProvider{routes: map[string]string{"127.0.0.1": ""}}
+	factory := NewClientFactory(&fakeProxyProvider{url: "http://127.0.0.1:1"}, &noopProvider{}).
+		WithSourceProxy(provider)
+
+	session := factory.NewAzureSessionForURL(context.Background(), server.URL+"/x", 0, 3*time.Second)
+	defer session.Close()
+
+	resp, err := session.Do(&azuretls.Request{Method: http.MethodGet, Url: server.URL + "/x"})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, resp.StatusCode)
 }

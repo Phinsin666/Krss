@@ -49,7 +49,7 @@
 
 ## network
 
-`network.proxy` 声明插件通过 `POST /api/plugins/<id>/net/fetch` 代抓时的出网方式，优先级高于「域名代理规则」和全局代理设置：
+`network.proxy` 声明插件通过 `POST /api/plugins/<id>/net` 代抓时的出网方式，优先级高于「域名代理规则」和全局代理设置：
 
 | 值 | 含义 |
 | --- | --- |

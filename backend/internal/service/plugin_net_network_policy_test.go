@@ -88,4 +88,43 @@ func TestPluginNet_Fetch_ManifestNetworkPolicyOverridesGlobalProxy(t *testing.T)
 		require.Equal(t, "via-proxy", resp.Body)
 		require.Equal(t, before+1, proxied)
 	})
+
+	t.Run("proxy 强制走全局节点", func(t *testing.T) {
+		before := proxied
+		svc := service.NewPluginNetService(registryWithNetwork(t, plugin.NetworkProxyProxy),
+			service.WithPluginNetAllowPrivate(true),
+			service.WithPluginNetHosts([]string{"127.0.0.1"}),
+			service.WithPluginNetClientFactory(factory),
+		)
+		resp, err := svc.Fetch(context.Background(), "comments", service.PluginNetRequest{URL: targetSrv.URL + "/x"})
+		require.NoError(t, err)
+		require.Equal(t, "via-proxy", resp.Body)
+		require.Equal(t, before+1, proxied)
+	})
+
+	t.Run("smart 无记忆且直连可达时直连", func(t *testing.T) {
+		before := proxied
+		svc := service.NewPluginNetService(registryWithNetwork(t, plugin.NetworkProxySmart),
+			service.WithPluginNetAllowPrivate(true),
+			service.WithPluginNetHosts([]string{"127.0.0.1"}),
+			service.WithPluginNetClientFactory(factory),
+		)
+		resp, err := svc.Fetch(context.Background(), "comments", service.PluginNetRequest{URL: targetSrv.URL + "/x"})
+		require.NoError(t, err)
+		require.Equal(t, "direct", resp.Body)
+		require.Equal(t, before, proxied)
+	})
+
+	t.Run("未知值按 inherit 处理", func(t *testing.T) {
+		before := proxied
+		svc := service.NewPluginNetService(registryWithNetwork(t, "bogus"),
+			service.WithPluginNetAllowPrivate(true),
+			service.WithPluginNetHosts([]string{"127.0.0.1"}),
+			service.WithPluginNetClientFactory(factory),
+		)
+		resp, err := svc.Fetch(context.Background(), "comments", service.PluginNetRequest{URL: targetSrv.URL + "/x"})
+		require.NoError(t, err)
+		require.Equal(t, "via-proxy", resp.Body)
+		require.Equal(t, before+1, proxied)
+	})
 }

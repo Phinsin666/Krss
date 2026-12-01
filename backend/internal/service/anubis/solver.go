@@ -536,7 +536,7 @@ func (s *Solver) submit(ctx context.Context, originalURL string, challenge *Chal
 		session = s.newSession(ctx, solverTimeout)
 	} else if s.newSessionForURL != nil {
 		session = s.newSessionForURL(ctx, baseURL, solverTimeout)
-	} else {
+	} else if s.clientFactory != nil {
 		session = s.clientFactory.NewAzureSession(ctx, solverTimeout)
 	}
 	defer session.Close()

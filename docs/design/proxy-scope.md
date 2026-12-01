@@ -39,7 +39,7 @@ CREATE INDEX idx_proxy_rules_enabled ON proxy_rules(enabled, sort_order);
 - 新增 `pkg/network` 的「按请求路由」RoundTripper：`RouteTransport`，每次 `RoundTrip` 用 `req.URL.Hostname()` 调 `RouteResolver.Resolve(ctx, host, feedID)`，再按结果取/复用对应 transport（direct / proxy / smart）。
 - 实际实现没有新增 `NewHTTPClientForRoute` 等并行入口，而是让 `NewHTTPClient` / `NewHTTPClientForFeed` / `NewHTTPClientGlobal` / `NewMediaHTTPClient` 在解析器实现 `RouteProvider` 时**自动套 `RouteTransport`** —— 这样媒体、插件代抓、playurl、主题仓库、webhook/bark、更新检查等所有 HTTP 出网路径一次性生效，不会漏接。`TestProxy` 主动绕过域名规则（测的是「配置的那条代理通不通」）。
 - `ProxyService.FetchMedia*` 的媒体档仍是长连接 + 首字节超时 + Range 透传；`PluginNetService.clientFor`、`BilibiliPlayService` 无需改调用点。
-- **azuretls 已接入**：`NewAzureSessionForURL(ctx, rawURL, feedID, timeout)` 在建会话前按目标域名解析（域名规则 → 订阅/文件夹 → 全局）；智能档按域记忆或 1.5s 直连探测选腿。正文全文抓取与 Anubis 验证已改用这条；`NewAzureSession*` 无目标域的旧入口仍按订阅/全局。
+- **azuretls 已接入**：`NewAzureSessionForURL(ctx, rawURL, feedID, timeout)` 在建会话前按目标域名解析（域名规则 → 订阅/文件夹 → 全局）；智能档按域记忆或 1.5s 直连探测选腿。正文全文抓取（带 feedID，走 域名规则 → 订阅/文件夹 → 全局）与 Anubis 验证（当前无 feedID，走 域名规则 → 全局）已改用这条；`NewAzureSession*` 无目标域的旧入口仍按订阅/全局。
 
 ## 5. 插件声明
 
