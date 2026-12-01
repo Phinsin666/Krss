@@ -1029,7 +1029,9 @@ body.mobile-document-scroll-locked {
 
 .reading-prose strong {
   font-weight: 800;
-  color: var(--foreground);
+  /* 「正文加粗字体颜色」有值时由 ArticleProse 以 --reading-strong-color 下发；
+     缺省回退到前景色，保持现状不变。 */
+  color: var(--reading-strong-color, var(--foreground));
   background-color: transparent;
   background-image: none;
 }

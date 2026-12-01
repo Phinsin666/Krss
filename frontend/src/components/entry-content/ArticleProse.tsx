@@ -1,4 +1,10 @@
-import { useCallback, useMemo, useRef, type RefObject } from "react";
+import {
+  useCallback,
+  useMemo,
+  useRef,
+  type CSSProperties,
+  type RefObject,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useCodeHighlight } from "@/hooks/useCodeHighlight";
 import { removeContentSeparators } from "@/lib/social-content";
@@ -66,6 +72,9 @@ export function ArticleProse({
   const entryFontFamily = useUISettingKey("entryFontFamily");
   const entryFontSize = useUISettingKey("entryFontSize");
   const entryLineHeight = useUISettingKey("entryLineHeight");
+  const entryFontColor = useUISettingKey("entryFontColor");
+  const entryBoldFontColor = useUISettingKey("entryBoldFontColor");
+  const entryFontWeight = useUISettingKey("entryFontWeight");
   const iframeVideoHosts = useUISettingKey("iframeVideoHosts");
   const readingFontStack = resolveReadingFontStack(entryFontFamily);
 
@@ -107,6 +116,14 @@ export function ArticleProse({
         // 排版细节：开启字距/连字微调与更优字形渲染（不改变字体家族）
         fontFeatureSettings: '"kern" 1, "liga" 1',
         textRendering: "optimizeLegibility",
+        // 正文字体颜色：有值才覆盖 `.reading-prose` 默认的 68% 前景色混合。
+        ...(entryFontColor ? { color: entryFontColor } : {}),
+        // 正文字重：默认 400 与现状一致，不写进 style；用户改动才生效。
+        ...(entryFontWeight !== 400 ? { fontWeight: entryFontWeight } : {}),
+        // 加粗色：以 CSS 变量下发，`.reading-prose strong` 通过回退消费。
+        ...(entryBoldFontColor
+          ? ({ "--reading-strong-color": entryBoldFontColor } as CSSProperties)
+          : {}),
         ...(readingFontStack ? { fontFamily: readingFontStack } : {}),
       }}
       className={cn(

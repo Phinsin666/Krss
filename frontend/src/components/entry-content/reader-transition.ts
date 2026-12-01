@@ -1,21 +1,23 @@
 /**
- * 第三栏（正文区）的两套转场 —— 对齐 Nextflux
+ * 第三栏（正文区）的转场常量 —— 对齐 Nextflux
  * `docs/references/nextflux/src/components/ArticleView/ArticleView.jsx`。
  *
- * 触发条件判定（纯函数，方便单测）：
- *   - null → 有 id：首次推进（外层整块从右侧推入）
- *   - 有 id A → 有 id B（A ≠ B）：切换滑动（内层正文上下滑动）
- *   - 有 id → null：关闭（退出动画走推进的反向：滑回右侧）
- *   - 同 id / null → null：无转场
+ * 当前语义（每档都「整块推入」）：
+ *   - 首次（null → 有 id）：外层整块按方向推入（right → x 100vw；bottom → y 100%）；
+ *   - 切换（有 id A → 有 id B）：**内层**按方向整块推入（right → x 100%；bottom → y 100%，
+ *     用 pane 相对百分比，不走 100vw；旧块反向 -100% 退出，新旧同时一进一出）；
+ *   - 关闭（有 id → null）：外层按方向滑出；
+ *   - 同 id / null → null：无转场；
+ *   - `none` 档 / `reduceMotion`：两层都不位移、duration 0，选中/切换即瞬时。
  *
- * 数值全部抄自 Nextflux 原件（出处见下方注释）：
- *   推进（外层）：initial { opacity: 1, x: "100vw" } → animate { opacity: 1, x: 0, scale: 1 }，
+ * 数值（推进外层）：
+ *   initial right { opacity: 1, x: "100vw" } → animate { opacity: 1, x: 0, scale: 1 }，
  *     exit 有 id 时 { opacity: 1, x: "100vw", scale: 1 }；
  *     transition { duration: 0.5, type: "spring", bounce: 0, ease: "easeInOut" }。
- *   滑动（内层）：initial { y: 50, opacity: 0 } → animate { y: 0, opacity: 1 }
- *     （opacity 额外 delay 0.05），exit { y: -50, opacity: 0 }，
- *     transition { bounce: 0, ease: "easeInOut" }，mode="wait"。
- *   注意：内层**没有方向反转** —— 向上切 / 向下切都是下方 50px 进入、上方 -50px 退出。
+ *   bottom 同构，改走 y: "100%"。
+ *   内层换文章：initial { x/y: "100%" } → animate { x: 0, y: 0, opacity: 1 }，
+ *     exit { x/y: "-100%" }，`mode="popLayout"`。
+ *   `SLIDE_*` 保留为历史常量（不再被组件消费，旧版内层上下 50px 滑动）。
  */
 
 export type ReaderTransitionKind = "push" | "slide" | "close" | "none";
@@ -70,12 +72,32 @@ export const PUSH_EXIT_WITH_ENTRY = { opacity: 1, x: "100vw", scale: 1 } as cons
  * bottom 档整块从下方 100% 高度推上来（translateY 100% → 0），退出滑回下方。
  * 这里保持与 useUISettings 的 ArticlePushDirection 同构，但故意不反向依赖 hook。
  * ------------------------------------------------------------------ */
-export type ReaderPushDirection = "right" | "bottom" | "down";
+export type ReaderPushDirection = "right" | "bottom" | "down" | "none";
 
 /** 推进（外层）bottom 方向 —— initial 在下方 100% */
 export const PUSH_INITIAL_BOTTOM = { opacity: 1, y: "100%" } as const;
 export const PUSH_ANIMATE_BOTTOM = { opacity: 1, y: 0, scale: 1 } as const;
 export const PUSH_EXIT_BOTTOM = { opacity: 1, y: "100%", scale: 1 } as const;
+
+/* ------------------------------------------------------------------ *
+ * none 档（用户新增：「无」）：不做任何转场，选中即瞬时显示 / 切换。
+ * 位移为空对象 = 没有任何可动画的属性，配合 duration 0 就是一帧到位。
+ * ------------------------------------------------------------------ */
+export const PUSH_INITIAL_NONE = {} as const;
+export const PUSH_ANIMATE_NONE = { opacity: 1 } as const;
+export const PUSH_EXIT_NONE = {} as const;
+
+/* ------------------------------------------------------------------ *
+ * 换文章时**内层**的整块推入 —— 用 pane 相对百分比（100%），不是视口 100vw。
+ * 内层处在一个固定尺寸的内容 pane 里，用 vw 会跑太远；两个 pane 同时一进一出
+ * （进 x/y:100% → 0，出 0 → x/y:-100%），因此每次切换都是完整的整块推入，没有空白停顿。
+ * down（内联合列）/ none（无动画）不整块推入。
+ * ------------------------------------------------------------------ */
+export const INNER_PUSH_ANIMATE = { x: 0, y: 0, opacity: 1 } as const;
+export const INNER_PUSH_INITIAL_RIGHT = { x: "100%" } as const;
+export const INNER_PUSH_EXIT_RIGHT = { x: "-100%" } as const;
+export const INNER_PUSH_INITIAL_BOTTOM = { y: "100%" } as const;
+export const INNER_PUSH_EXIT_BOTTOM = { y: "-100%" } as const;
 
 /*
  * down 档（条目栏与正文栏合为一列，正文接在列表末尾）里正文是**文档流内联**的，
@@ -83,13 +105,31 @@ export const PUSH_EXIT_BOTTOM = { opacity: 1, y: "100%", scale: 1 } as const;
  * 万一被复用（例如窗口很窄时退回浮层）也有个合理默认。
  */
 export function pushInitialFor(direction: ReaderPushDirection) {
+  if (direction === "none") return PUSH_INITIAL_NONE;
   return direction === "right" ? PUSH_INITIAL : PUSH_INITIAL_BOTTOM;
 }
 export function pushAnimateFor(direction: ReaderPushDirection) {
+  if (direction === "none") return PUSH_ANIMATE_NONE;
   return direction === "right" ? PUSH_ANIMATE : PUSH_ANIMATE_BOTTOM;
 }
 export function pushExitFor(direction: ReaderPushDirection) {
+  if (direction === "none") return PUSH_EXIT_NONE;
   return direction === "right" ? PUSH_EXIT_WITH_ENTRY : PUSH_EXIT_BOTTOM;
+}
+
+/**
+ * 换文章时内层的整块推入（right 从右 / bottom 从下）。
+ * 返回空对象表示该方向不做整块推入（down 走内联合列、none 无动画）。
+ */
+export function innerPushInitialFor(direction: ReaderPushDirection) {
+  if (direction === "right") return INNER_PUSH_INITIAL_RIGHT;
+  if (direction === "bottom") return INNER_PUSH_INITIAL_BOTTOM;
+  return {};
+}
+export function innerPushExitFor(direction: ReaderPushDirection) {
+  if (direction === "right") return INNER_PUSH_EXIT_RIGHT;
+  if (direction === "bottom") return INNER_PUSH_EXIT_BOTTOM;
+  return {};
 }
 
 /** 滑动（内层）的 initial/animate/exit —— 抄自 ArticleView.jsx L193（initial）L194-200（animate）L201（exit） */
