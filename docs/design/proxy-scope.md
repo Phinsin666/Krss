@@ -83,4 +83,4 @@ CREATE INDEX idx_proxy_rules_enabled ON proxy_rules(enabled, sort_order);
 - 代码位置：`backend/internal/model/proxy_rule.go`、`backend/internal/repository/proxy_rule_repository.go`、`backend/internal/service/proxy_rule_service.go`、`backend/internal/handler/proxy_rule_handler.go`、`backend/pkg/network/route_transport.go`；迁移 45。
 - 前端：`frontend/src/components/settings/ProxyRulesSection.tsx`（设置 → 网络）。
 - 行为变更：`NewHTTPClient` 以前只取裸全局 URL（智能档会退化成强制代理），现在统一经 `ProxyURLForHost` → `GlobalProxyURL`，会保留 `smart:` 语义；即所有 HTTP 出网链路都受域名规则与全局智能档影响，属有意统一。
-- 未做：插件 manifest 的 `network.proxy` 声明（C 期）；规则导入导出；IPv6 字面量规则（匹配层已忽略端口，但规则语法暂不接受 `:`）。
+- 未做：插件 manifest 的 `network.proxy` 声明（C 期）；规则导入导出；IPv6 字面量规则（匹配层已忽略端口，但规则语法暂不接受 `:`）；IDN 域名（规则只接受 ASCII/punycode，Unicode 输入会被拒绝，避免存进永不匹配的规则）。

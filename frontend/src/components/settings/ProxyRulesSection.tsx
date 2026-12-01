@@ -4,6 +4,7 @@ import { Button, Input } from "@heroui/react";
 import { Globe, Plus, Trash2 } from "lucide-react";
 
 import {
+  ApiError,
   createProxyRule,
   deleteProxyRule,
   getProxyRules,
@@ -103,8 +104,14 @@ export function ProxyRulesSection() {
   }, []);
 
   /** 后端 4xx 的文案比「保存失败」有用（比如域名重复、端口非法）。 */
-  const errorText = (err: unknown, fallback: string) =>
-    err instanceof Error && err.message ? err.message : fallback;
+  const errorText = (err: unknown, fallback: string) => {
+    if (err instanceof ApiError) {
+      if (err.status === 409) return t("proxy.rules_err_duplicate");
+      if (err.status === 404) return t("proxy.rules_err_not_found");
+      if (err.status === 400) return t("proxy.rules_err_invalid");
+    }
+    return err instanceof Error && err.message ? err.message : fallback;
+  };
 
   useEffect(() => {
     load();

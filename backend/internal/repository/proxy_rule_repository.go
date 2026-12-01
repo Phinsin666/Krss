@@ -74,8 +74,8 @@ func (r *proxyRuleRepository) GetByID(ctx context.Context, id int64) (model.Prox
 	row := r.db.QueryRowContext(ctx, `SELECT id, pattern, mode, proxy_config, enabled, sort_order, created_at, updated_at FROM proxy_rules WHERE id = ?`, id)
 	rule, err := scanProxyRule(row)
 	if err != nil {
-		if err == sql.ErrNoRows {
-			return model.ProxyRule{}, err
+		if errors.Is(err, sql.ErrNoRows) {
+			return model.ProxyRule{}, ErrNotFound
 		}
 		return model.ProxyRule{}, fmt.Errorf("get proxy rule: %w", err)
 	}

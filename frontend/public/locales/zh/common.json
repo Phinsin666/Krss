@@ -1728,7 +1728,10 @@
     "rules_deleted": "规则已删除",
     "rules_save_failed": "保存失败",
     "rules_load_failed": "规则加载失败",
-    "rules_retry": "重试"
+    "rules_retry": "重试",
+    "rules_err_duplicate": "这个域名已经有规则了",
+    "rules_err_not_found": "规则不存在，可能已被删除",
+    "rules_err_invalid": "规则格式不对：只填主机名，子域用 *.example.com"
   },
   "timeline": {
     "today": "今天",

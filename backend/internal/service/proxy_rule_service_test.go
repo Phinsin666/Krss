@@ -29,7 +29,7 @@ func TestNormalizeRulePattern(t *testing.T) {
 		require.NoErrorf(t, err, "in=%s", in)
 		require.Equalf(t, want, got, "in=%s", in)
 	}
-	for _, bad := range []string{"", "http://example.com", "example.com/path", "*", "*.", "*.com", "*.COM", "a*b.com", "exa mple.com", "*.com."} {
+	for _, bad := range []string{"", "http://example.com", "example.com/path", "*", "*.", "*.com", "*.COM", "a*b.com", "exa mple.com", "*.com.", "例子.com"} {
 		_, err := service.NormalizeRulePattern(bad)
 		require.Errorf(t, err, "bad=%s", bad)
 	}
@@ -120,5 +120,12 @@ func TestProxyRuleService_DuplicateAndMissing(t *testing.T) {
 
 	// 更新不存在的 id → 404 语义
 	_, err = svc.Update(ctx, 999999999, service.ProxyRuleInput{Pattern: "x.example.com", Mode: "direct", Enabled: &enabled})
+	require.ErrorIs(t, err, repository.ErrNotFound)
+
+	// 掩码密码回填时 id 不存在：必须报 404，不能把「••••」当密码写进新行
+	_, err = svc.Update(ctx, 999999999, service.ProxyRuleInput{
+		Pattern: "y.example.com", Mode: "proxy", Enabled: &enabled,
+		Config: &model.ProxyOverrideConfig{Type: "http", Host: "10.0.0.1", Port: 8080, Password: "••••"},
+	})
 	require.ErrorIs(t, err, repository.ErrNotFound)
 }

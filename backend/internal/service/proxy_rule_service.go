@@ -64,7 +64,12 @@ func (s *proxyRuleService) Update(ctx context.Context, id int64, input ProxyRule
 	// 前端拿到的是掩码密码（••••），原样回传时要把库里的真实密码接回去，
 	// 否则「改个开关」就把密码冲成掩码串。
 	if input.Config != nil && input.Config.Password != "" && isMaskedKey(input.Config.Password) {
-		if existing, err := s.rules.GetByID(ctx, id); err == nil && existing.Config != nil {
+		existing, err := s.rules.GetByID(ctx, id)
+		if err != nil {
+			// 不能静默吞掉：否则读库失败时会把「••••」当成真实密码写回。
+			return model.ProxyRule{}, err
+		}
+		if existing.Config != nil {
 			input.Config.Password = existing.Config.Password
 		}
 	}
@@ -134,6 +139,12 @@ func NormalizeRulePattern(raw string) (string, error) {
 	}
 	if strings.ContainsAny(pattern, " \t\r\n") {
 		return "", ErrInvalidRulePattern
+	}
+	// 请求侧 Hostname() 是 punycode；这里只接受 ASCII 主机名，避免存进「永不匹配」的 Unicode 规则。
+	for _, r := range pattern {
+		if r > 127 {
+			return "", ErrInvalidRulePattern
+		}
 	}
 	if strings.HasPrefix(pattern, ".") {
 		pattern = "*" + pattern

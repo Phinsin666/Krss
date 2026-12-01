@@ -1731,7 +1731,10 @@
     "rules_deleted": "Rule deleted",
     "rules_save_failed": "Failed to save",
     "rules_load_failed": "Failed to load rules",
-    "rules_retry": "Retry"
+    "rules_retry": "Retry",
+    "rules_err_duplicate": "A rule for this pattern already exists",
+    "rules_err_not_found": "Rule not found; it may have been deleted",
+    "rules_err_invalid": "Invalid pattern: use a host or *.example.com"
   },
   "timeline": {
     "today": "Today",
