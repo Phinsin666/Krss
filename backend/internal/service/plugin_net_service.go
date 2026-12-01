@@ -216,6 +216,12 @@ func (s *PluginNetService) Fetch(ctx context.Context, pluginID string, req Plugi
 		return PluginNetResponse{}, ErrPluginNoNetworkPermission
 	}
 
+	// 插件 manifest 可以显式声明出网模式（direct/proxy/smart），优先级高于域名规则与全局设置。
+	// inherit（默认）不改变任何行为，仍按域名规则 → 订阅链 → 全局解析。
+	if mode := plugin.NetworkProxyMode(meta.Network); mode != plugin.NetworkProxyInherit {
+		ctx = network.WithProxyOverride(ctx, mode)
+	}
+
 	method := strings.ToUpper(strings.TrimSpace(req.Method))
 	if method == "" {
 		method = http.MethodGet

@@ -103,6 +103,7 @@ Krss 的插件把「特化能力的实现」从本体里拆出来：本体继续
 
 - 外部插件 = 本机代码。只在信任来源时安装、启用。
 - `permissions` 只控制宿主**给插件多少数据**（例如 `entries:read` / `entries:full` / `data` / `ui:custom`），不是进程隔离。
+- `network.proxy` 控制代抓请求怎么出网（`inherit` / `direct` / `proxy` / `smart`），缺省 `inherit` 跟随域名规则与全局设置；插件不能指定具体节点。见 [manifest.md](manifest.md#network)。
 - 插件界面跑在 `sandbox="allow-scripts"` 的 iframe 里：拿不到宿主 DOM、cookie、localStorage，`connect-src 'none'` 禁止 fetch/XHR/WebSocket；与宿主只通过 `postMessage` bridge 通信，bridge 按 `permissions` 放行。
 - 插件设置里 `type: "secret"` 的字段会从设置导出中排除，界面回显时掩码。
 

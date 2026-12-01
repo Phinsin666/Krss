@@ -26,6 +26,11 @@ type Meta struct {
     Transport      string   `json:"transport,omitempty"`      // builtin | http
     DefaultEnabled *bool    `json:"defaultEnabled,omitempty"` // nil = 默认启用
     Permissions    []string `json:"permissions,omitempty"`
+    Network        *NetworkConfig `json:"network,omitempty"`   // 出网策略，见下
+}
+
+type NetworkConfig struct {
+    Proxy string `json:"proxy,omitempty"` // inherit（默认）| direct | proxy | smart
 }
 ```
 

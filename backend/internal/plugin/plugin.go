@@ -30,6 +30,53 @@ type Meta struct {
 	// Permissions 是插件向宿主申请的数据能力；只对**外部插件**生效。
 	// 合法值：entries:read / entries:full / feeds:read / filters:read / data / export / network / ui:custom。
 	Permissions []string `json:"permissions,omitempty"`
+	// Network 插件出网策略（manifest 的 network 段）。nil / inherit = 跟随域名规则与全局设置。
+	Network *NetworkConfig `json:"network,omitempty"`
+}
+
+// NetworkConfig 插件 manifest 的网络策略。插件只能声明「怎么走」（模式），
+// 不能指定具体节点 —— 节点仍由宿主设置页管理，避免插件把流量偷偷导去别处。
+type NetworkConfig struct {
+	// Proxy 取值：inherit（默认）| direct | proxy | smart。
+	Proxy string `json:"proxy,omitempty"`
+}
+
+// 插件网络策略取值。
+const (
+	NetworkProxyInherit = "inherit"
+	NetworkProxyDirect  = "direct"
+	NetworkProxyProxy   = "proxy"
+	NetworkProxySmart   = "smart"
+)
+
+// NormalizeNetworkConfig 把 manifest 里写的 network 段归一化；未知值按 inherit 处理。
+func NormalizeNetworkConfig(c *NetworkConfig) *NetworkConfig {
+	if c == nil {
+		return nil
+	}
+	switch strings.ToLower(strings.TrimSpace(c.Proxy)) {
+	case NetworkProxyDirect:
+		return &NetworkConfig{Proxy: NetworkProxyDirect}
+	case NetworkProxyProxy:
+		return &NetworkConfig{Proxy: NetworkProxyProxy}
+	case NetworkProxySmart:
+		return &NetworkConfig{Proxy: NetworkProxySmart}
+	default:
+		return nil
+	}
+}
+
+// NetworkProxyMode 读插件声明的出网模式；未声明/未知一律 inherit。
+func NetworkProxyMode(c *NetworkConfig) string {
+	if c == nil {
+		return NetworkProxyInherit
+	}
+	switch strings.ToLower(strings.TrimSpace(c.Proxy)) {
+	case NetworkProxyDirect, NetworkProxyProxy, NetworkProxySmart:
+		return strings.ToLower(strings.TrimSpace(c.Proxy))
+	default:
+		return NetworkProxyInherit
+	}
 }
 
 // Transport 插件形态取值（Meta.Transport）。

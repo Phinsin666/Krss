@@ -75,6 +75,8 @@ type pluginManifest struct {
 	Permissions   []string              `json:"permissions"`
 	Contributions []plugin.Contribution `json:"contributions"`
 	Views         []plugin.View         `json:"views"`
+	// Network 出网策略（inherit/direct/proxy/smart）；未知值按 inherit 处理。
+	Network *plugin.NetworkConfig `json:"network,omitempty"`
 }
 
 // PluginHostState 一个外部插件的运行时状态（排障 / 测试 / 未来 UI 用）。
@@ -359,6 +361,7 @@ func (h *PluginHost) readManifestLocked(dirName string) (pluginManifest, error) 
 	if manifest.Transport != plugin.TransportHTTP {
 		return pluginManifest{}, fmt.Errorf("插件 %s 的 transport=%q 不支持（v1 只有 http）", manifest.ID, manifest.Transport)
 	}
+	manifest.Network = plugin.NormalizeNetworkConfig(manifest.Network)
 	return manifest, nil
 }
 
@@ -437,6 +440,7 @@ func newShellPlugin(manifest pluginManifest) plugin.Plugin {
 		Version:     manifest.Version,
 		Builtin:     false,
 		Transport:   plugin.TransportHTTP,
+		Network:     manifest.Network,
 	}}
 }
 
@@ -620,7 +624,7 @@ func (h *PluginHost) registerLocked(p *externalPluginProcess) error {
 		return fmt.Errorf("%w：需要 v%d，插件报 v%d（插件需用新 SDK 重新编译）", ErrPluginProtocolIncompatible, plugin.ProtocolVersion, got)
 	}
 	// 56-31：外部插件的界面贡献 / 视图 / 权限只认 manifest —— 插件进程自报的不算。
-	remote = plugin.AttachManifest(remote, p.manifest.Contributions, p.manifest.Views, p.manifest.Permissions)
+	remote = plugin.AttachManifest(remote, p.manifest.Contributions, p.manifest.Views, p.manifest.Permissions, p.manifest.Network)
 	h.registry.Unregister(p.id) // 幂等：换一份适配器（旧 client 可能已死）
 	if err := h.registry.Register(remote); err != nil {
 		return fmt.Errorf("注册外部插件失败: %w", err)
@@ -1004,6 +1008,7 @@ func (p placeholderPlugin) Meta() plugin.Meta {
 		Version:     p.manifest.Version,
 		Builtin:     false,
 		Transport:   plugin.TransportHTTP,
+		Network:     p.manifest.Network,
 	}
 }
 func (placeholderPlugin) Actions() []plugin.Action                   { return nil }
