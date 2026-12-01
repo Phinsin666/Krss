@@ -208,19 +208,26 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
               isWide ? "max-w-none" : "max-w-3xl",
             )}
           >
-            <div className="group/player relative">
             {!isDirect && !(isBilibili && biliPlayer === "native") ? (
-              <button
-                type="button"
-                onClick={() => setIsWide((value) => !value)}
-                aria-label={isWide ? t("video.exit_wide") : t("video.wide")}
-                aria-pressed={isWide}
-                title={isWide ? t("video.exit_wide") : t("video.wide")}
-                className="media-button video-control-extras-button pointer-events-none invisible absolute bottom-20 right-[10%] z-20 inline-flex size-9 items-center justify-center rounded-full text-white transition-colors hover:bg-white/15 focus-visible:visible focus-visible:pointer-events-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 group-hover/player:visible group-hover/player:pointer-events-auto [@media(hover:none)]:visible [@media(hover:none)]:pointer-events-auto max-[48rem]:bottom-14 max-[48rem]:right-[8%]"
-              >
-                <WideIcon active={isWide} />
-              </button>
+              <div className="mb-2 flex items-center justify-end">
+                <button
+                  type="button"
+                  onClick={() => setIsWide((value) => !value)}
+                  aria-label={isWide ? t("video.exit_wide") : t("video.wide")}
+                  aria-pressed={isWide}
+                  title={isWide ? t("video.exit_wide") : t("video.wide")}
+                  className={cn(
+                    "inline-flex size-8 items-center justify-center rounded-full border border-border/60 bg-card/60 transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    isWide
+                      ? "bg-item-active text-foreground"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  <WideIcon active={isWide} />
+                </button>
+              </div>
             ) : null}
+            <div className="group/player relative">
             {isDirect && directSrc ? (
               <ArticleVideo
                 src={directSrc}
