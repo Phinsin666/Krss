@@ -16,6 +16,8 @@ import {
 import { useFeedMenuActions } from "@/hooks/useFeedMenuActions";
 import { EntryContextMenuContent } from "@/components/entry-list/EntryListItem";
 import { useEntrySourceJump } from "@/components/entry-list/entry-source-jump";
+import { useIsR18 } from "@/hooks/useIsR18";
+import { R18Blur } from "@/components/r18/R18Blur";
 import { useMobileLongPress } from "@/hooks/useMobileLongPress";
 import { canHoverPreview, HOVER_DELAY_MS, startMutedPreview } from "./hover-preview";
 import { formatDuration } from "./video-duration";
@@ -96,7 +98,9 @@ export const VideoCard = memo(function VideoCard({
 
   // 设备能力只在首次渲染判定一次（matchMedia 结果在同一次会话内稳定）。
   const [hoverEnabled] = useState(() => canHoverPreview());
-  const previewEnabled = hoverEnabled && isDirect && Boolean(directSrc);
+  // R18 保护：命中则整卡视觉内容模糊，并停用悬停预览（模糊下没意义且会泄露）。
+  const r18 = useIsR18(entry.feedId);
+  const previewEnabled = hoverEnabled && isDirect && Boolean(directSrc) && !r18;
   const [previewing, setPreviewing] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const timerRef = useRef<number | null>(null);
@@ -143,6 +147,19 @@ export const VideoCard = memo(function VideoCard({
     ? formatRelativeTime(entry.publishedAt, t)
     : null;
   const displayTitle = entry.title?.trim() || t("video.open_video");
+  const handleOpen = useCallback(() => {
+    if (longPress.consumeClick()) return;
+    onOpen(entry.id);
+  }, [onOpen, entry.id, longPress]);
+  // 内层按钮点击时阻止冒泡到卡片根 onClick，避免同一张卡被触发两次 onOpen。
+  const handleButtonOpen = useCallback(
+    (event: React.MouseEvent) => {
+      event.stopPropagation();
+      if (longPress.consumeClick()) return;
+      onOpen(entry.id);
+    },
+    [onOpen, entry.id, longPress],
+  );
 
   return (
     <ContextMenu>
@@ -151,18 +168,17 @@ export const VideoCard = memo(function VideoCard({
           {...longPress.touchHandlers}
           data-entry-card
           data-long-press-root
-          className="group flex flex-col overflow-hidden rounded-xl border border-border/50 bg-card shadow-sm transition-shadow hover:shadow-md"
+          className="group flex cursor-pointer flex-col overflow-hidden rounded-xl border border-border/50 bg-card shadow-sm transition-shadow hover:shadow-md"
+          onClick={handleOpen}
           onMouseEnter={handleEnter}
           onMouseLeave={handleLeave}
           data-testid="video-card"
         >
+          <R18Blur active={r18} className="flex flex-1 flex-col">
           <button
             type="button"
             data-long-press-root
-            onClick={() => {
-              if (longPress.consumeClick()) return;
-              onOpen(entry.id);
-            }}
+            onClick={handleButtonOpen}
             aria-label={displayTitle}
             className="relative block aspect-video w-full overflow-hidden bg-muted text-left"
           >
@@ -213,10 +229,7 @@ export const VideoCard = memo(function VideoCard({
             <button
               type="button"
               data-long-press-root
-              onClick={() => {
-                if (longPress.consumeClick()) return;
-                onOpen(entry.id);
-              }}
+              onClick={handleButtonOpen}
               className="line-clamp-2 text-left text-sm font-medium leading-snug text-foreground hover:text-primary"
             >
               {displayTitle}
@@ -257,6 +270,7 @@ export const VideoCard = memo(function VideoCard({
               )}
             </div>
           </div>
+          </R18Blur>
         </div>
       </ContextMenuTrigger>
       <EntryContextMenuContent

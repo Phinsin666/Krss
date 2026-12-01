@@ -54,10 +54,12 @@ const (
 )
 
 // 定时刷新的自适应降频（迁移 41）：RSS 源连续 no_change_streak 轮「抓到但内容无变化」，
-// 有效间隔按 2^streak 指数放大（streak 封顶 maxAdaptiveStreakShift=4），整体封顶 24h。
+// 有效间隔按 2^streak 指数放大（streak 封顶 maxAdaptiveStreakShift=2，即最多放大到 4 倍），
+// 默认全局 15min 时最长 60min；maxAdaptiveInterval=24h 仅在大全局间隔时兜底封顶。
+// 之所以收紧到 4 倍：原 16 倍（默认 4h）让安静源真发文后要等 1~4h 才被拉到，延迟明显。
 // MCP 源不参与降频，只按连接配置的刷新间隔。
 const (
-	maxAdaptiveStreakShift = 4
+	maxAdaptiveStreakShift = 2
 	maxAdaptiveInterval    = 24 * time.Hour
 )
 
@@ -777,7 +779,7 @@ func (s *refreshService) applyIntervalGate(ctx context.Context, feeds []model.Fe
 
 // effectiveRefreshInterval 该源当前的有效刷新间隔。
 //   - MCP：取连接配置的刷新间隔（未配置回落全局），且不低于全局间隔；不参与降频。
-//   - RSS：全局间隔 × 2^min(no_change_streak,4)，封顶 maxAdaptiveInterval。
+//   - RSS：全局间隔 × 2^min(no_change_streak,2)，封顶 maxAdaptiveInterval。
 func (s *refreshService) effectiveRefreshInterval(ctx context.Context, feed model.Feed, globalInterval time.Duration) time.Duration {
 	if feed.IsMCP() {
 		interval := globalInterval

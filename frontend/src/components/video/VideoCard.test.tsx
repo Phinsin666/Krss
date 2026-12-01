@@ -31,6 +31,12 @@ vi.mock("@/components/entry-list/entry-source-jump", () => ({
   useEntrySourceJump: () => ({ sourceProps: null }),
 }));
 
+// R18 判定被 mock：测试只看命中时是否套上模糊层，不关心 feeds 查询。
+const r18State = vi.hoisted(() => ({ value: false }));
+vi.mock("@/hooks/useIsR18", () => ({
+  useIsR18: () => r18State.value,
+}));
+
 // 卡片右键复用条目卡片的菜单；这里只测卡片本体，把数据/菜单依赖打桩，
 // 避免把 QueryClient、feed 查询等整套引入单测（右键菜单交互由浏览器实测覆盖）。
 vi.mock("@/hooks/useFeedMenuActions", () => ({
@@ -72,6 +78,7 @@ const feed = { id: "10", title: "频道名", iconPath: undefined } as unknown as
 describe("VideoCard", () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    r18State.value = false;
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -130,5 +137,48 @@ describe("VideoCard", () => {
     });
     expect(container.querySelector("iframe")).toBeNull();
     expect(container.querySelector("video")).toBeNull();
+  });
+
+  it("R18 订阅命中时套上模糊层（blur 20px）", () => {
+    r18State.value = true;
+    const { container } = render(
+      <VideoCard entry={makeEntry({})} feed={feed} onOpen={() => undefined} />,
+    );
+    expect(container.querySelector('[style*="blur(20px)"]')).not.toBeNull();
+  });
+
+  it("非 R18 订阅不渲染模糊层", () => {
+    r18State.value = false;
+    const { container } = render(
+      <VideoCard entry={makeEntry({})} feed={feed} onOpen={() => undefined} />,
+    );
+    expect(container.querySelector('[style*="blur(20px)"]')).toBeNull();
+  });
+
+  it("点击卡片或标题按钮都触发一次 onOpen", () => {
+    const onOpen = vi.fn();
+    render(<VideoCard entry={makeEntry({})} feed={feed} onOpen={onOpen} />);
+    fireEvent.click(screen.getByTestId("video-card"));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(onOpen).toHaveBeenCalledWith("1");
+    onOpen.mockClear();
+    fireEvent.click(screen.getByText("一个视频标题"));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it("点击缩略图按钮触发一次 onOpen（stopPropagation 不与外层重复）", () => {
+    const onOpen = vi.fn();
+    render(<VideoCard entry={makeEntry({})} feed={feed} onOpen={onOpen} />);
+    fireEvent.click(screen.getByLabelText("一个视频标题"));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it("R18 命中时点击卡片仍可打开（模糊层不拦截点击）", () => {
+    r18State.value = true;
+    const onOpen = vi.fn();
+    render(<VideoCard entry={makeEntry({})} feed={feed} onOpen={onOpen} />);
+    fireEvent.click(screen.getByTestId("video-card"));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(onOpen).toHaveBeenCalledWith("1");
   });
 });

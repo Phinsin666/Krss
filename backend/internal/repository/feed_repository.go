@@ -317,7 +317,7 @@ func (r *feedRepository) RecordFeedFetched(ctx context.Context, id int64, fetche
 	case success && changed:
 		set += `, no_change_streak = 0`
 	case success && !changed:
-		// 封顶到 6（effectiveRefreshInterval 里再 clamp 到 4 位移），避免长期稳定源该计数无限增长。
+		// 封顶到 6（effectiveRefreshInterval 里再 clamp 到 2 位移，即最多放大到 4 倍），避免长期稳定源该计数无限增长。
 		set += `, no_change_streak = MIN(no_change_streak + 1, 6)`
 	default:
 		// 失败：本次并非「抓到但无变化」，不计入降频，反而清零 streak，
