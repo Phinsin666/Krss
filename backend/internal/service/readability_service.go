@@ -17,15 +17,22 @@ import (
 	"golang.org/x/net/html"
 
 	"krss/backend/internal/config"
+	"krss/backend/internal/plugin"
 	"krss/backend/internal/repository"
 	"krss/backend/pkg/logger"
 	"krss/backend/pkg/network"
 )
 
-const readabilityTimeout = 30 * time.Second
+const (
+	readabilityTimeout = 30 * time.Second
+	// readabilityPluginTimeout 单个正文抽取插件的时限（插件不得拖住阅读）。
+	readabilityPluginTimeout = 5 * time.Second
+)
 
 type ReadabilityService interface {
 	FetchReadableContent(ctx context.Context, entryID int64) (string, error)
+	// WithPlugins 装上插件注册表：正文抽取前后先问插件（特化站点优化）。
+	WithPlugins(registry *plugin.Registry) ReadabilityService
 	Close()
 }
 
@@ -33,6 +40,14 @@ type readabilityService struct {
 	entries       repository.EntryRepository
 	clientFactory *network.ClientFactory
 	anubis        AnubisSolver
+	plugins       *plugin.Registry
+}
+
+// WithPlugins 装上插件注册表：正文抽取前先问插件（特化站点优化），未命中再回退 go-readability。
+// 用 builder 而不是加构造参数：既有测试调用点零改动，nil 就是老行为。
+func (s *readabilityService) WithPlugins(registry *plugin.Registry) ReadabilityService {
+	s.plugins = registry
+	return s
 }
 
 func NewReadabilityService(entries repository.EntryRepository, clientFactory *network.ClientFactory, anubisSolver AnubisSolver) ReadabilityService {
@@ -77,6 +92,11 @@ func (s *readabilityService) FetchReadableContent(ctx context.Context, entryID i
 		return "", fmt.Errorf("parse URL failed: %w", err)
 	}
 
+	// 插件优先：特化站点（如微信公众号）由插件抽取正文；未命中/返回空/报错就回退通用 readability。
+	if content, ok := s.extractWithPlugins(ctx, parsedURL, body, entryID); ok {
+		return s.cacheReadable(ctx, entryID, content)
+	}
+
 	// Parse with readability
 	// go-readability handles lazy images (unwrapNoscriptImages, fixLazyImages) and script removal internally
 	parser := readability.NewParser()
@@ -105,7 +125,45 @@ func (s *readabilityService) FetchReadableContent(ctx context.Context, entryID i
 		return "", ErrInvalid
 	}
 
-	// Save to database
+	return s.cacheReadable(ctx, entryID, content)
+}
+
+// extractWithPlugins 依次询问已启用的正文抽取插件。
+// 铁律：插件报错只记日志、继续下一家 —— 阅读体验不能被一个插件搞坏。
+func (s *readabilityService) extractWithPlugins(ctx context.Context, parsedURL *url.URL, body []byte, entryID int64) (string, bool) {
+	if s.plugins == nil {
+		return "", false
+	}
+	for _, named := range s.plugins.ReadabilityExtractors() {
+		extractor := named.Extractor
+		if !extractor.MatchReadability(parsedURL) {
+			continue
+		}
+		procCtx, cancel := context.WithTimeout(ctx, readabilityPluginTimeout)
+		content, err := extractor.ExtractReadable(procCtx, parsedURL, body)
+		cancel()
+		if err != nil {
+			logger.Warn("readability extractor failed",
+				"module", "service", "action", "extract", "resource", "entry", "result", "failed",
+				"plugin", named.PluginID, "extractor", extractor.ID(), "entry_id", entryID,
+				"host", parsedURL.Host, "error", err)
+			continue
+		}
+		content = strings.TrimSpace(content)
+		if content == "" {
+			continue
+		}
+		logger.Info("readability extractor hit",
+			"module", "service", "action", "extract", "resource", "entry", "result", "ok",
+			"plugin", named.PluginID, "extractor", extractor.ID(), "entry_id", entryID,
+			"host", parsedURL.Host, "bytes", len(content))
+		return content, true
+	}
+	return "", false
+}
+
+// cacheReadable 把抽好的正文写入条目并返回；缓存失败不影响本次阅读。
+func (s *readabilityService) cacheReadable(ctx context.Context, entryID int64, content string) (string, error) {
 	if err := s.entries.UpdateReadableContent(ctx, entryID, content); err != nil {
 		logger.Error("readability cache save failed", "module", "service", "action", "save", "resource", "entry", "result", "failed", "entry_id", entryID, "error", err)
 		return "", err

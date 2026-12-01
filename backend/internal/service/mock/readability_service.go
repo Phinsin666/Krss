@@ -13,6 +13,9 @@ import (
 	context "context"
 	reflect "reflect"
 
+	plugin "krss/backend/internal/plugin"
+	service "krss/backend/internal/service"
+
 	gomock "go.uber.org/mock/gomock"
 )
 
@@ -65,4 +68,18 @@ func (m *MockReadabilityService) FetchReadableContent(ctx context.Context, entry
 func (mr *MockReadabilityServiceMockRecorder) FetchReadableContent(ctx, entryID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FetchReadableContent", reflect.TypeOf((*MockReadabilityService)(nil).FetchReadableContent), ctx, entryID)
+}
+
+// WithPlugins mocks base method.
+func (m *MockReadabilityService) WithPlugins(registry *plugin.Registry) service.ReadabilityService {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "WithPlugins", registry)
+	ret0, _ := ret[0].(service.ReadabilityService)
+	return ret0
+}
+
+// WithPlugins indicates an expected call of WithPlugins.
+func (mr *MockReadabilityServiceMockRecorder) WithPlugins(registry any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "WithPlugins", reflect.TypeOf((*MockReadabilityService)(nil).WithPlugins), registry)
 }
