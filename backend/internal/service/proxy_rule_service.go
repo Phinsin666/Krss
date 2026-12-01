@@ -53,7 +53,11 @@ func (s *proxyRuleService) Create(ctx context.Context, input ProxyRuleInput) (mo
 	if err != nil {
 		return model.ProxyRule{}, err
 	}
-	return s.rules.Create(ctx, rule)
+	created, err := s.rules.Create(ctx, rule)
+	if errors.Is(err, repository.ErrRulePatternExists) {
+		return model.ProxyRule{}, ErrConflict
+	}
+	return created, err
 }
 
 func (s *proxyRuleService) Update(ctx context.Context, id int64, input ProxyRuleInput) (model.ProxyRule, error) {
@@ -68,7 +72,11 @@ func (s *proxyRuleService) Update(ctx context.Context, id int64, input ProxyRule
 	if err != nil {
 		return model.ProxyRule{}, err
 	}
-	return s.rules.Update(ctx, id, rule)
+	updated, err := s.rules.Update(ctx, id, rule)
+	if errors.Is(err, repository.ErrRulePatternExists) {
+		return model.ProxyRule{}, ErrConflict
+	}
+	return updated, err
 }
 
 func (s *proxyRuleService) Delete(ctx context.Context, id int64) error {
@@ -120,10 +128,11 @@ func (s *proxyRuleService) normalize(input ProxyRuleInput) (model.ProxyRule, err
 // 不接受协议、端口、路径 —— 规则只按主机名匹配。
 func NormalizeRulePattern(raw string) (string, error) {
 	pattern := strings.ToLower(strings.TrimSpace(raw))
+	pattern = strings.TrimSuffix(pattern, ".")
 	if pattern == "" {
 		return "", ErrInvalidRulePattern
 	}
-	if strings.ContainsAny(pattern, "/:@") && !strings.HasPrefix(pattern, "*.") {
+	if strings.ContainsAny(pattern, " \t\r\n") {
 		return "", ErrInvalidRulePattern
 	}
 	if strings.HasPrefix(pattern, ".") {
@@ -131,12 +140,15 @@ func NormalizeRulePattern(raw string) (string, error) {
 	}
 	if strings.HasPrefix(pattern, "*.") {
 		base := strings.TrimPrefix(pattern, "*.")
-		if base == "" || strings.ContainsAny(base, "/:@*") {
+		// 通配必须落在真实域名上：拒绝 `*.com` 这类 TLD 级规则（会误伤整个后缀），
+		// 也拒绝空、路径、端口、嵌套通配。
+		if base == "" || !strings.Contains(base, ".") || strings.ContainsAny(base, "/:@*") {
 			return "", ErrInvalidRulePattern
 		}
 		return "*." + base, nil
 	}
-	if strings.ContainsAny(pattern, "*") {
+	// 精确主机：不接受协议、端口、路径、通配。
+	if strings.ContainsAny(pattern, "/:@*") {
 		return "", ErrInvalidRulePattern
 	}
 	return pattern, nil

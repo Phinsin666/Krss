@@ -1,6 +1,7 @@
 # 代理作用域（不依赖订阅的出网规则）设计稿
 
-> 状态：待拍板 · 未实现 · 与「视频视图四项」批次无关，单独排期。
+> 状态：**A+B 已实现**（2026-12-01，分支 proxy-scope）；C（插件 manifest 声明）待定。
+> 实现与初稿的差异见文末「11. 实现注记」。
 
 ## 1. 要解决什么
 
@@ -19,8 +20,8 @@
 
 ```sql
 CREATE TABLE proxy_rules (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  pattern TEXT NOT NULL,        -- 精确主机或后缀，例如 api.example.com / .example.com
+  id INTEGER PRIMARY KEY,       -- snowflake（与全库一致，不用 AUTOINCREMENT）
+  pattern TEXT NOT NULL COLLATE NOCASE UNIQUE, -- 精确主机或 *.后缀，例如 api.example.com / *.example.com
   mode TEXT NOT NULL,           -- 'direct' | 'proxy' | 'smart'
   proxy_config TEXT,            -- 可选，指定节点；空 = 用全局节点
   enabled INTEGER NOT NULL DEFAULT 1,
@@ -28,17 +29,17 @@ CREATE TABLE proxy_rules (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
-CREATE UNIQUE INDEX idx_proxy_rules_pattern ON proxy_rules(pattern);
+CREATE INDEX idx_proxy_rules_enabled ON proxy_rules(enabled, sort_order);
 ```
 
-匹配规则：先精确主机，再按 pattern 长度降序做后缀匹配（`.example.com` 不含自身，`example.com` 含子域的设计需在实现时钉死并写测试）。
+匹配规则（已用测试钉死）：`api.example.com` 只匹配自身；`*.example.com` 匹配 `example.com` 本身和所有子域；大小写不敏感、忽略端口和尾点；精确规则永远优先于通配，通配之间按后缀长度降序。`*.com` 这类 TLD 级通配直接拒绝（会误伤整个后缀）。
 
 ## 4. 网络层
 
 - 新增 `pkg/network` 的「按请求路由」RoundTripper：`RouteTransport`，每次 `RoundTrip` 用 `req.URL.Hostname()` 调 `RouteResolver.Resolve(ctx, host, feedID)`，再按结果取/复用对应 transport（direct / proxy / smart）。
-- `ClientFactory` 新增 `NewHTTPClientForRoute(ctx, feedID, timeout)`；媒体档 `NewMediaHTTPClientForRoute`（长连接 + 首字节超时 + Range 透传保持不变）。
-- `ProxyService.FetchMedia*` 改用媒体路由客户端；`PluginNetService.clientFor` 改用路由客户端；`BilibiliPlayService` 可保持按订阅（或也改用路由，规则优先级更高）。
-- 现有 `NewHTTPClientForFeed` / `NewHTTPClientGlobal` 保留，作为无路由需求时的兼容入口。
+- 实际实现没有新增 `NewHTTPClientForRoute` 等并行入口，而是让 `NewHTTPClient` / `NewHTTPClientForFeed` / `NewHTTPClientGlobal` / `NewMediaHTTPClient` 在解析器实现 `RouteProvider` 时**自动套 `RouteTransport`** —— 这样媒体、插件代抓、playurl、主题仓库、webhook/bark、更新检查等所有 HTTP 出网路径一次性生效，不会漏接。`TestProxy` 主动绕过域名规则（测的是「配置的那条代理通不通」）。
+- `ProxyService.FetchMedia*` 的媒体档仍是长连接 + 首字节超时 + Range 透传；`PluginNetService.clientFor`、`BilibiliPlayService` 无需改调用点。
+- **已知覆盖缺口**：`azuretls` 会话（`NewAzureSession*`，用于部分正文/图片反爬抓取）是连接级绑定代理，做不到按请求域换腿，仍按订阅/全局；域名规则不作用于这条路径。
 
 ## 5. 插件声明
 
@@ -52,8 +53,8 @@ CREATE UNIQUE INDEX idx_proxy_rules_pattern ON proxy_rules(pattern);
 
 ## 6. 接口
 
-- `GET/POST/PUT/DELETE /api/settings/proxy-rules`（登录态，与设置同权限）
-- 规则变更后无需重启：解析器每请求现读（与现有代理解析一致），并清理 transport 缓存。
+- 实际路由：`GET/POST /api/proxy/rules`、`PUT/DELETE /api/proxy/rules/:id`（JWT 登录态，与 `/proxy/sources` 同权限）；响应 id 为字符串（snowflake 超出 JS Number 安全范围）。重复 pattern 返回 409，更新/删除不存在的 id 返回 404。
+- 规则变更后无需重启：解析器每请求现读（与现有代理解析一致）。媒体 transport 缓存 key 含最终代理 URL，换规则自然换 key；普通档是 one-shot transport，不复用旧连接。
 
 ## 7. 前端
 
@@ -71,8 +72,15 @@ CREATE UNIQUE INDEX idx_proxy_rules_pattern ON proxy_rules(pattern);
 - 域名匹配边界（是否含子域、端口、IPv6）必须先用测试钉死。
 - transport 缓存 key 需包含 mode + 代理地址，避免换规则后复用旧连接。
 
-## 10. 待拍板
+## 10. 已拍板（实现按此落地）
 
-- 域名规则与订阅设置冲突时，谁优先？（本稿：域名规则优先）
-- 是否允许规则指定独立代理节点（本稿：允许，复用现有 ProxyOverrideConfig）。
-- 规则数量上限与匹配复杂度（建议 ≤200 条、后缀匹配）。
+- 域名规则与订阅设置冲突：**域名规则优先**。
+- 允许规则指定独立代理节点（复用 `ProxyOverrideConfig`，密码掩码出接口）。
+- 匹配为后缀/精确匹配；规则数量目前不限（建议 ≤200 条；每请求 ListEnabled 一次，表小可接受，后续可加版本号缓存 + 写时失效）。
+
+## 11. 实现注记
+
+- 代码位置：`backend/internal/model/proxy_rule.go`、`backend/internal/repository/proxy_rule_repository.go`、`backend/internal/service/proxy_rule_service.go`、`backend/internal/handler/proxy_rule_handler.go`、`backend/pkg/network/route_transport.go`；迁移 45。
+- 前端：`frontend/src/components/settings/ProxyRulesSection.tsx`（设置 → 网络）。
+- 行为变更：`NewHTTPClient` 以前只取裸全局 URL（智能档会退化成强制代理），现在统一经 `ProxyURLForHost` → `GlobalProxyURL`，会保留 `smart:` 语义；即所有 HTTP 出网链路都受域名规则与全局智能档影响，属有意统一。
+- 未做：插件 manifest 的 `network.proxy` 声明（C 期）；规则导入导出；IPv6 字面量规则（匹配层已忽略端口，但规则语法暂不接受 `:`）。

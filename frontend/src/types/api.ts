@@ -118,7 +118,8 @@ export interface ProxyGlobalConfig {
 
 /** 域名级代理规则（代理作用域 · 迁移 45）：按请求目标域名生效，不依赖订阅 */
 export interface ProxyRule {
-  id: number;
+  /** snowflake id：后端按字符串返回，避免 JS Number 精度丢失 */
+  id: string;
   /** 精确主机名或 *.example.com（含本身与所有子域） */
   pattern: string;
   mode: "direct" | "proxy" | "smart";

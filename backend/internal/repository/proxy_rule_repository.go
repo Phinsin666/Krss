@@ -4,6 +4,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net"
 	"strings"
@@ -26,6 +27,9 @@ type ProxyRuleRepository interface {
 	Update(ctx context.Context, id int64, rule model.ProxyRule) (model.ProxyRule, error)
 	Delete(ctx context.Context, id int64) error
 }
+
+// ErrRulePatternExists 同一 pattern（大小写不敏感）已存在；service 把它翻成 409。
+var ErrRulePatternExists = errors.New("proxy rule pattern already exists")
 
 type proxyRuleRepository struct {
 	db dbtx
@@ -89,6 +93,9 @@ func (r *proxyRuleRepository) Create(ctx context.Context, rule model.ProxyRule) 
 		INSERT INTO proxy_rules (id, pattern, mode, proxy_config, enabled, sort_order, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 	`, id, rule.Pattern, rule.Mode, cfg, ruleBoolToInt(rule.Enabled), rule.SortOrder, formatTime(now), formatTime(now)); err != nil {
+		if isUniqueConstraintError(err) {
+			return model.ProxyRule{}, ErrRulePatternExists
+		}
 		return model.ProxyRule{}, fmt.Errorf("create proxy rule: %w", err)
 	}
 	return model.ProxyRule{
@@ -109,20 +116,36 @@ func (r *proxyRuleRepository) Update(ctx context.Context, id int64, rule model.P
 		return model.ProxyRule{}, fmt.Errorf("marshal proxy rule config: %w", err)
 	}
 	now := time.Now().UTC()
-	if _, err := r.db.ExecContext(ctx, `
+	res, err := r.db.ExecContext(ctx, `
 		UPDATE proxy_rules SET pattern = ?, mode = ?, proxy_config = ?, enabled = ?, sort_order = ?, updated_at = ?
 		WHERE id = ?
-	`, rule.Pattern, rule.Mode, cfg, ruleBoolToInt(rule.Enabled), rule.SortOrder, formatTime(now), id); err != nil {
+	`, rule.Pattern, rule.Mode, cfg, ruleBoolToInt(rule.Enabled), rule.SortOrder, formatTime(now), id)
+	if err != nil {
+		if isUniqueConstraintError(err) {
+			return model.ProxyRule{}, ErrRulePatternExists
+		}
 		return model.ProxyRule{}, fmt.Errorf("update proxy rule: %w", err)
+	}
+	if affected, err := res.RowsAffected(); err == nil && affected == 0 {
+		return model.ProxyRule{}, ErrNotFound
 	}
 	return r.GetByID(ctx, id)
 }
 
 func (r *proxyRuleRepository) Delete(ctx context.Context, id int64) error {
-	if _, err := r.db.ExecContext(ctx, `DELETE FROM proxy_rules WHERE id = ?`, id); err != nil {
+	res, err := r.db.ExecContext(ctx, `DELETE FROM proxy_rules WHERE id = ?`, id)
+	if err != nil {
 		return fmt.Errorf("delete proxy rule: %w", err)
 	}
+	if affected, err := res.RowsAffected(); err == nil && affected == 0 {
+		return ErrNotFound
+	}
 	return nil
+}
+
+// isUniqueConstraintError 识别 SQLite 唯一约束冲突（modernc 驱动错误文本稳定含该串）。
+func isUniqueConstraintError(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed")
 }
 
 type rowScanner interface {

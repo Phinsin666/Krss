@@ -1726,7 +1726,9 @@
     "rules_created": "规则已添加",
     "rules_updated": "规则已保存",
     "rules_deleted": "规则已删除",
-    "rules_save_failed": "保存失败"
+    "rules_save_failed": "保存失败",
+    "rules_load_failed": "规则加载失败",
+    "rules_retry": "重试"
   },
   "timeline": {
     "today": "今天",

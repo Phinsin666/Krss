@@ -83,16 +83,28 @@ function toInput(draft: RuleDraft, enabled: boolean, sortOrder: number): ProxyRu
 export function ProxyRulesSection() {
   const { t } = useTranslation();
   const [rules, setRules] = useState<ProxyRule[] | null>(null);
+  const [loadError, setLoadError] = useState(false);
   const [saving, setSaving] = useState(false);
   /** undefined = 弹窗关闭；null = 新增；ProxyRule = 编辑 */
   const [editing, setEditing] = useState<ProxyRule | null | undefined>(undefined);
   const [draft, setDraft] = useState<RuleDraft>(EMPTY_DRAFT);
 
   const load = useCallback(() => {
+    setLoadError(false);
     getProxyRules()
-      .then(setRules)
-      .catch(() => setRules([]));
+      .then((next) => {
+        setRules(next);
+        setLoadError(false);
+      })
+      .catch(() => {
+        setRules(null);
+        setLoadError(true);
+      });
   }, []);
+
+  /** 后端 4xx 的文案比「保存失败」有用（比如域名重复、端口非法）。 */
+  const errorText = (err: unknown, fallback: string) =>
+    err instanceof Error && err.message ? err.message : fallback;
 
   useEffect(() => {
     load();
@@ -114,8 +126,8 @@ export function ProxyRulesSection() {
     );
     try {
       await updateProxyRule(rule.id, toInput(draftFromRule(rule), enabled, rule.sortOrder));
-    } catch {
-      showToast(t("proxy.rules_save_failed"));
+    } catch (err) {
+      showToast(errorText(err, t("proxy.rules_save_failed")));
       load();
     }
   };
@@ -128,8 +140,8 @@ export function ProxyRulesSection() {
       await deleteProxyRule(rule.id);
       setRules((prev) => (prev ? prev.filter((r) => r.id !== rule.id) : prev));
       showToast(t("proxy.rules_deleted"));
-    } catch {
-      showToast(t("proxy.rules_save_failed"));
+    } catch (err) {
+      showToast(errorText(err, t("proxy.rules_save_failed")));
     }
   };
 
@@ -151,8 +163,8 @@ export function ProxyRulesSection() {
         showToast(t("proxy.rules_created"));
       }
       setEditing(undefined);
-    } catch {
-      showToast(t("proxy.rules_save_failed"));
+    } catch (err) {
+      showToast(errorText(err, t("proxy.rules_save_failed")));
     } finally {
       setSaving(false);
     }
@@ -186,10 +198,18 @@ export function ProxyRulesSection() {
           </Button>
         }
       >
-        {rules === null && (
+        {rules === null && !loadError && (
           <p className="px-1 py-3 text-sm text-muted-foreground">
             {t("entry.loading")}
           </p>
+        )}
+        {loadError && (
+          <div className="flex items-center justify-between gap-3 px-1 py-3 text-sm text-destructive">
+            <span>{t("proxy.rules_load_failed")}</span>
+            <Button size="sm" variant="ghost" onPress={load}>
+              {t("proxy.rules_retry")}
+            </Button>
+          </div>
         )}
         {rules !== null && rules.length === 0 && (
           <p className="px-1 py-3 text-xs text-muted-foreground">
@@ -239,13 +259,13 @@ export function ProxyRulesSection() {
                   <Switch
                     checked={rule.enabled}
                     onCheckedChange={(checked) => handleToggle(rule, checked)}
-                    aria-label={t("proxy.rules_enabled")}
+                    aria-label={`${t("proxy.rules_enabled")} ${rule.pattern}`}
                   />
                   <Button
                     isIconOnly
                     size="sm"
                     variant="ghost"
-                    aria-label={t("proxy.rules_delete")}
+                    aria-label={`${t("proxy.rules_delete")} ${rule.pattern}`}
                     onPress={() => handleDelete(rule)}
                   >
                     <Trash2 className="size-4" />

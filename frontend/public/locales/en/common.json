@@ -1729,7 +1729,9 @@
     "rules_created": "Rule added",
     "rules_updated": "Rule saved",
     "rules_deleted": "Rule deleted",
-    "rules_save_failed": "Failed to save"
+    "rules_save_failed": "Failed to save",
+    "rules_load_failed": "Failed to load rules",
+    "rules_retry": "Retry"
   },
   "timeline": {
     "today": "Today",

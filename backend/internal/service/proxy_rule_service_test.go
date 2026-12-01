@@ -18,13 +18,15 @@ func TestNormalizeRulePattern(t *testing.T) {
 		"*.example.com":   "*.example.com",
 		".example.com":    "*.example.com",
 		" localhost ":     "localhost",
+		"example.com.":    "example.com",
+		"*.Example.com.":  "*.example.com",
 	}
 	for in, want := range cases {
 		got, err := service.NormalizeRulePattern(in)
 		require.NoErrorf(t, err, "in=%s", in)
 		require.Equalf(t, want, got, "in=%s", in)
 	}
-	for _, bad := range []string{"", "http://example.com", "example.com/path", "*", "*.", "a*b.com"} {
+	for _, bad := range []string{"", "http://example.com", "example.com/path", "*", "*.", "*.com", "a*b.com", "exa mple.com", "*.com."} {
 		_, err := service.NormalizeRulePattern(bad)
 		require.Errorf(t, err, "bad=%s", bad)
 	}
@@ -38,9 +40,9 @@ func TestProxyURLForHostRulePriority(t *testing.T) {
 	settingsService := service.NewSettingsService(repository.NewSettingsRepository(db), nil)
 	sources := service.NewProxySourceService(nil, nil, settingsService).WithRules(ruleRepo)
 
-	// 没有规则、没有全局：直连（false 表示「解析不出来」，调用方回落全局）
+	// 没有规则、没有全局：也是「解析完成的直连」（true + 空 URL），不能报 false
 	url, ok := sources.ProxyURLForHost(ctx, "video.example.com", 0)
-	require.False(t, ok)
+	require.True(t, ok)
 	require.Empty(t, url)
 
 	// 精确直连规则
@@ -98,4 +100,22 @@ func TestProxyRuleServiceValidation(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "*.ok.example.com", rule.Pattern)
 	require.True(t, rule.Enabled)
+}
+
+func TestProxyRuleService_DuplicateAndMissing(t *testing.T) {
+	db := testutil.NewTestDB(t)
+	ctx := context.Background()
+	svc := service.NewProxyRuleService(repository.NewProxyRuleRepository(db))
+	enabled := true
+
+	_, err := svc.Create(ctx, service.ProxyRuleInput{Pattern: "Dup.Example.com", Mode: "direct", Enabled: &enabled})
+	require.NoError(t, err)
+
+	// 大小写不同也撞 NOCASE 唯一约束 → 409 语义
+	_, err = svc.Create(ctx, service.ProxyRuleInput{Pattern: "dup.example.com", Mode: "direct", Enabled: &enabled})
+	require.ErrorIs(t, err, service.ErrConflict)
+
+	// 更新不存在的 id → 404 语义
+	_, err = svc.Update(ctx, 999999999, service.ProxyRuleInput{Pattern: "x.example.com", Mode: "direct", Enabled: &enabled})
+	require.ErrorIs(t, err, repository.ErrNotFound)
 }

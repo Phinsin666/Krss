@@ -588,7 +588,7 @@ export async function createProxyRule(
 }
 
 export async function updateProxyRule(
-  id: number,
+  id: string,
   input: ProxyRuleInput,
 ): Promise<ProxyRule> {
   return request<ProxyRule>(`/api/proxy/rules/${id}`, {
@@ -597,7 +597,7 @@ export async function updateProxyRule(
   });
 }
 
-export async function deleteProxyRule(id: number): Promise<void> {
+export async function deleteProxyRule(id: string): Promise<void> {
   return request<void>(`/api/proxy/rules/${id}`, { method: "DELETE" });
 }
 

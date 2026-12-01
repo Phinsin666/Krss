@@ -138,7 +138,10 @@ func (s *proxySourceService) ProxyURLForHost(ctx context.Context, host string, f
 	if feedID > 0 {
 		return s.ProxyURLForFeed(ctx, feedID)
 	}
-	return s.GlobalProxyURL(ctx)
+	// 没有订阅可继承时，「全局也没有代理」也是**解析完成的直连**，不能报 false：
+	// false 在 pkg/network 表示「解析失败、回退旧逻辑」，这里的语义必须钉死。
+	url, _ := s.GlobalProxyURL(ctx)
+	return url, true
 }
 
 // effectiveForRule 把一条域名规则换算成生效代理；语义与订阅层 decide 一致。
@@ -148,7 +151,7 @@ func (s *proxySourceService) effectiveForRule(ctx context.Context, rule model.Pr
 	case model.ProxyRuleModeDirect:
 		effective.Mode = proxyEffectiveDirect
 	case model.ProxyRuleModeSmart:
-		return s.decideSmart(effective, rule.Config)
+		return s.decideSmart(ctx, effective, rule.Config)
 	default:
 		effective.Mode = proxyEffectiveProxy
 		if rule.Config.Usable() {
@@ -226,7 +229,7 @@ func (s *proxySourceService) decide(ctx context.Context, mode *model.ProxyMode, 
 		return effective, true
 	}
 	if *mode == model.ProxyModeSmart {
-		return s.decideSmart(effective, cfg), true
+		return s.decideSmart(ctx, effective, cfg), true
 	}
 	effective.Mode = proxyEffectiveProxy
 	if cfg.Usable() {
@@ -264,13 +267,13 @@ func (s *proxySourceService) globalEffective(ctx context.Context) ProxyEffective
 }
 
 // decideSmart 智能档的生效结果：URL 编码成 "smart:<cfg 或全局>"；哪套地址都没有 = 智能退化成直连+学习。
-func (s *proxySourceService) decideSmart(effective ProxyEffective, cfg *model.ProxyOverrideConfig) ProxyEffective {
+func (s *proxySourceService) decideSmart(ctx context.Context, effective ProxyEffective, cfg *model.ProxyOverrideConfig) ProxyEffective {
 	effective.Mode = proxyEffectiveSmart
 	if cfg.Usable() {
 		effective.URL = "smart:" + cfg.URL()
 		return effective
 	}
-	if globalURL := s.settings.GetProxyURL(context.Background()); globalURL != "" {
+	if globalURL := s.settings.GetProxyURL(ctx); globalURL != "" {
 		effective.URL = "smart:" + globalURL
 		return effective
 	}

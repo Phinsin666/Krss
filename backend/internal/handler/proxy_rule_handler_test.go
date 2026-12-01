@@ -45,6 +45,8 @@ func TestProxyRuleHandler_ListMasksPassword(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
 	require.Len(t, body, 1)
 	require.Equal(t, "*.example.com", body[0]["pattern"])
+	// snowflake id 必须按字符串返回，避免 JS Number 精度丢失
+	require.Equal(t, "1", body[0]["id"])
 }
 
 func TestProxyRuleHandler_CreateValidation(t *testing.T) {
