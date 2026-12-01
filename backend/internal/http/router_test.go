@@ -47,6 +47,7 @@ func TestNewRouter_RegistersRoutes(t *testing.T) {
 	filterService := mock.NewMockFilterService(ctrl)
 	filterHandler := handler.NewFilterHandler(filterService)
 	proxySourceHandler := handler.NewProxySourceHandler(mock.NewMockProxySourceService(ctrl))
+	proxyRuleHandler := handler.NewProxyRuleHandler(mock.NewMockProxyRuleService(ctrl))
 	mcpService := mock.NewMockMCPService(ctrl)
 	mcpOutboundService := mock.NewMockMCPOutboundService(ctrl)
 	mcpHandler := handler.NewMCPHandler(mcpService, mcpOutboundService)
@@ -68,6 +69,7 @@ func TestNewRouter_RegistersRoutes(t *testing.T) {
 		domainRateLimitHandler,
 		filterHandler,
 		proxySourceHandler,
+		proxyRuleHandler,
 		mcpHandler,
 		mcpEndpointHandler,
 		pluginHandler,
@@ -124,6 +126,7 @@ func TestNewRouter_SwaggerDisabled(t *testing.T) {
 	filterService := mock.NewMockFilterService(ctrl)
 	filterHandler := handler.NewFilterHandler(filterService)
 	proxySourceHandler := handler.NewProxySourceHandler(mock.NewMockProxySourceService(ctrl))
+	proxyRuleHandler := handler.NewProxyRuleHandler(mock.NewMockProxyRuleService(ctrl))
 	mcpService := mock.NewMockMCPService(ctrl)
 	mcpOutboundService := mock.NewMockMCPOutboundService(ctrl)
 	mcpHandler := handler.NewMCPHandler(mcpService, mcpOutboundService)
@@ -145,6 +148,7 @@ func TestNewRouter_SwaggerDisabled(t *testing.T) {
 		domainRateLimitHandler,
 		filterHandler,
 		proxySourceHandler,
+		proxyRuleHandler,
 		mcpHandler,
 		mcpEndpointHandler,
 		pluginHandler,
@@ -194,6 +198,7 @@ func TestNewRouter_LogoutRouteIsPublic(t *testing.T) {
 	filterService := mock.NewMockFilterService(ctrl)
 	filterHandler := handler.NewFilterHandler(filterService)
 	proxySourceHandler := handler.NewProxySourceHandler(mock.NewMockProxySourceService(ctrl))
+	proxyRuleHandler := handler.NewProxyRuleHandler(mock.NewMockProxyRuleService(ctrl))
 	mcpService := mock.NewMockMCPService(ctrl)
 	mcpOutboundService := mock.NewMockMCPOutboundService(ctrl)
 	mcpHandler := handler.NewMCPHandler(mcpService, mcpOutboundService)
@@ -215,6 +220,7 @@ func TestNewRouter_LogoutRouteIsPublic(t *testing.T) {
 		domainRateLimitHandler,
 		filterHandler,
 		proxySourceHandler,
+		proxyRuleHandler,
 		mcpHandler,
 		mcpEndpointHandler,
 		pluginHandler,
@@ -279,6 +285,7 @@ func TestNewRouter_UpdateCheckRequiresAuth(t *testing.T) {
 	domainRateLimitHandler := handler.NewDomainRateLimitHandler(domainRateLimitService)
 	filterHandler := handler.NewFilterHandler(mock.NewMockFilterService(ctrl))
 	proxySourceHandler := handler.NewProxySourceHandler(mock.NewMockProxySourceService(ctrl))
+	proxyRuleHandler := handler.NewProxyRuleHandler(mock.NewMockProxyRuleService(ctrl))
 	mcpOutboundService := mock.NewMockMCPOutboundService(ctrl)
 	mcpHandler := handler.NewMCPHandler(mock.NewMockMCPService(ctrl), mcpOutboundService)
 	mcpEndpointHandler := handler.NewMCPEndpointHandler(mcpOutboundService)
@@ -299,6 +306,7 @@ func TestNewRouter_UpdateCheckRequiresAuth(t *testing.T) {
 		domainRateLimitHandler,
 		filterHandler,
 		proxySourceHandler,
+		proxyRuleHandler,
 		mcpHandler,
 		mcpEndpointHandler,
 		pluginHandler,

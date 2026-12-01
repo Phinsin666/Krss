@@ -330,7 +330,7 @@ func (s *settingsService) SetClientFactory(factory *network.ClientFactory) {
 // ai.use_proxy 开着且有工厂时走代理（全局，feedID=0）；否则返回 nil 表示直连（用默认客户端）。
 func (s *settingsService) probeHTTPClient(ctx context.Context, timeout time.Duration) *http.Client {
 	if s.clientFactory != nil && s.getBoolDefault(ctx, keyAIUseProxy, false) {
-		return s.clientFactory.NewHTTPClientForFeed(ctx, 0, timeout)
+		return s.clientFactory.NewHTTPClientGlobal(ctx, timeout)
 	}
 	return nil
 }

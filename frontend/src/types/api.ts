@@ -116,6 +116,27 @@ export interface ProxyGlobalConfig {
   mode?: "proxy" | "smart";
 }
 
+/** 域名级代理规则（代理作用域 · 迁移 45）：按请求目标域名生效，不依赖订阅 */
+export interface ProxyRule {
+  id: number;
+  /** 精确主机名或 *.example.com（含本身与所有子域） */
+  pattern: string;
+  mode: "direct" | "proxy" | "smart";
+  config?: ProxyOverrideConfig | null;
+  enabled: boolean;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProxyRuleInput {
+  pattern: string;
+  mode: "direct" | "proxy" | "smart";
+  config?: ProxyOverrideConfig | null;
+  enabled?: boolean;
+  sortOrder?: number;
+}
+
 /** 智能代理按域学到的结论（50 批 2.2） */
 export interface ProxyDomainMemoryItem {
   host: string;

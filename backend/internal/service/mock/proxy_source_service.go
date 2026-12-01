@@ -103,6 +103,21 @@ func (mr *MockProxySourceServiceMockRecorder) ProxyURLForFeed(ctx, feedID any) *
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ProxyURLForFeed", reflect.TypeOf((*MockProxySourceService)(nil).ProxyURLForFeed), ctx, feedID)
 }
 
+// ProxyURLForHost mocks base method.
+func (m *MockProxySourceService) ProxyURLForHost(ctx context.Context, host string, feedID int64) (string, bool) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ProxyURLForHost", ctx, host, feedID)
+	ret0, _ := ret[0].(string)
+	ret1, _ := ret[1].(bool)
+	return ret0, ret1
+}
+
+// ProxyURLForHost indicates an expected call of ProxyURLForHost.
+func (mr *MockProxySourceServiceMockRecorder) ProxyURLForHost(ctx, host, feedID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ProxyURLForHost", reflect.TypeOf((*MockProxySourceService)(nil).ProxyURLForHost), ctx, host, feedID)
+}
+
 // ResolveForFeed mocks base method.
 func (m *MockProxySourceService) ResolveForFeed(ctx context.Context, feed model.Feed) service.ProxyEffective {
 	m.ctrl.T.Helper()
