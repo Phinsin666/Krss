@@ -889,7 +889,7 @@ function SidebarImpl({
   const navTargets = useMemo(() => {
     const targets: SidebarTarget[] = [];
     for (const { folder, feeds } of sortedFoldersWithFeeds) {
-      targets.push({ kind: "folder", id: folder.id, name: folder.name });
+      targets.push({ kind: "folder", id: folder.id, name: folder.name, type: folder.type });
       for (const feed of feeds) {
         targets.push({
           kind: "feed",

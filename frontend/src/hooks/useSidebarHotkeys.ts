@@ -2,9 +2,10 @@ import { useEffect } from "react";
 import { isCategoryOpen, toggleCategory } from "@/hooks/useCategoryState";
 import { isPlainKey, isTypingTarget } from "@/lib/keyboard";
 import type { SelectionType } from "@/hooks/useSelection";
+import type { ContentType } from "@/types/api";
 
 export type SidebarTarget =
-  | { kind: "folder"; id: string; name: string }
+  | { kind: "folder"; id: string; name: string; type: ContentType }
   | { kind: "feed"; id: string; name: string; folderId?: string | null };
 
 export interface SidebarHotkeysOptions {
@@ -12,7 +13,7 @@ export interface SidebarHotkeysOptions {
   targets: SidebarTarget[];
   selection: SelectionType;
   onSelectFeed: (feedId: string) => void;
-  onSelectFolder: (folderId: string) => void;
+  onSelectFolder: (folderId: string, contentType?: ContentType) => void;
   /** Shift+N：添加订阅 */
   onAddFeed?: () => void;
   enabled?: boolean;
@@ -56,7 +57,7 @@ export function useSidebarHotkeys({
 
     const selectTarget = (target: SidebarTarget) => {
       if (target.kind === "folder") {
-        onSelectFolder(target.id);
+        onSelectFolder(target.id, target.type);
       } else {
         onSelectFeed(target.id);
       }

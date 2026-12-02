@@ -61,8 +61,8 @@ var allowedPluginNetRequestHeaders = map[string]bool{
 	// localStorage，所以不存在「借宿主身份」的通道。
 	"cookie": true,
 	// 知乎评论接口签名头（x-zse-93 固定值、x-zse-96 由插件本地按 d_c0 计算）。
-	"x-zse-93":        true,
-	"x-zse-96":        true,
+	"x-zse-93":         true,
+	"x-zse-96":         true,
 	"x-requested-with": true,
 }
 
