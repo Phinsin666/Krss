@@ -126,6 +126,24 @@ export function EntryToc({
   const [activeId, setActiveId] = useState<string | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  // —— 移动端长按拖动：长按约 300ms 抓起竖轨，松手改左右侧与上下位置 ——
+  const [mobileDragging, setMobileDragging] = useState(false);
+  const [mobileDragPos, setMobileDragPos] = useState<{ x: number; y: number } | null>(
+    null,
+  );
+  const [mobileDragSide, setMobileDragSide] = useState<TocSide>(tocSide);
+  // 拖动结束后浏览器可能补发一个 click，用时间戳把它与「真正的短按」区分开，
+  // 避免用一个只置不清的布尔标记把下一次正常点击也吞掉。
+  const lastMobileDragAtRef = useRef(0);
+  const mobilePressRef = useRef<{
+    timer: number;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    longPressed: boolean;
+    detach: () => void;
+  } | null>(null);
+
   // —— 桌面悬浮目录的交互状态 ——
   const [expanded, setExpanded] = useState<boolean>(Boolean(tocDefaultExpanded || tocPinned));
   const [side, setSide] = useState<TocSide>(tocSide);
@@ -238,6 +256,18 @@ export function EntryToc({
       root.style.overflow = previousOverflow;
     };
   }, [isMobile, mobileOpen]);
+
+  // 移动端长按拖动：卸载时清掉计时器与全局监听，避免泄漏 / 卡在拖动态
+  useEffect(() => {
+    return () => {
+      const press = mobilePressRef.current;
+      if (press) {
+        window.clearTimeout(press.timer);
+        press.detach();
+        mobilePressRef.current = null;
+      }
+    };
+  }, []);
 
   const signatureRef = useRef("");
   // id → 标题元素：跳转/高亮直接查这张表，避免用 CSS.escape（jsdom 里没有这个 API）
@@ -580,23 +610,156 @@ export function EntryToc({
     onTocChange?.({ pinned: next });
   }
 
+  // —— 移动端：长按（约 300ms）抓起竖轨，拖动时跟随手指、松手吸附左右并写回上下比例；
+  // 短按（未到阈值或未移动）仍按「打开抽屉」处理。——
+  function beginMobilePress(event: ReactPointerEvent<HTMLButtonElement>) {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    const el = event.currentTarget;
+    const pointerId = event.pointerId;
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const press: {
+      timer: number;
+      pointerId: number;
+      startX: number;
+      startY: number;
+      longPressed: boolean;
+      detach: () => void;
+    } = {
+      timer: 0,
+      pointerId,
+      startX,
+      startY,
+      longPressed: false,
+      detach: () => {},
+    };
+
+    function detach() {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      try {
+        el.releasePointerCapture?.(pointerId);
+      } catch {
+        /* 浏览器可能已释放指针捕获 */
+      }
+    }
+
+    function onMove(e: PointerEvent) {
+      if (e.pointerId !== pointerId) return;
+      if (!press.longPressed) {
+        // 长按成立前手指就滑走了：当成滚动，放弃这次长按
+        if (Math.hypot(e.clientX - startX, e.clientY - startY) > 8) {
+          window.clearTimeout(press.timer);
+          detach();
+          mobilePressRef.current = null;
+        }
+        return;
+      }
+      setMobileDragPos({ x: e.clientX, y: e.clientY });
+      setMobileDragSide(e.clientX < window.innerWidth / 2 ? "left" : "right");
+    }
+
+    function onUp(e: PointerEvent) {
+      if (e.pointerId !== pointerId) return;
+      window.clearTimeout(press.timer);
+      detach();
+      mobilePressRef.current = null;
+      if (press.longPressed) {
+        const nextSide: TocSide = e.clientX < window.innerWidth / 2 ? "left" : "right";
+        const nextOffsetY = clamp(e.clientY / Math.max(1, window.innerHeight), 0.06, 0.94);
+        setSide(nextSide);
+        setOffsetY(nextOffsetY);
+        onTocChange?.({ side: nextSide, offsetY: nextOffsetY });
+        // 记录拖动结束时刻，用来吞掉随后补发的 click（见 onClick 判断）
+        lastMobileDragAtRef.current = Date.now();
+      }
+      setMobileDragging(false);
+      setMobileDragPos(null);
+    }
+
+    function onCancel(e: PointerEvent) {
+      if (e.pointerId !== pointerId) return;
+      window.clearTimeout(press.timer);
+      detach();
+      mobilePressRef.current = null;
+      setMobileDragging(false);
+      setMobileDragPos(null);
+    }
+
+    press.detach = detach;
+    mobilePressRef.current = press;
+
+    // 300ms 长按阈值（与草图 LONG_PRESS=300 一致）
+    press.timer = window.setTimeout(() => {
+      press.longPressed = true;
+      setMobileDragging(true);
+      setMobileDragSide(startX < window.innerWidth / 2 ? "left" : "right");
+      setMobileDragPos({ x: startX, y: startY });
+      try {
+        el.setPointerCapture?.(pointerId);
+      } catch {
+        /* 浏览器可能不支持指针捕获 */
+      }
+    }, 300);
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+  }
+
   if (items.length === 0) return null;
 
   if (isMobile) {
-    const drawerOnLeft = tocSide === "left";
+    const drawerOnLeft = side === "left";
+    // 竖轨位置：平时贴当前侧、按 offsetY 定纵向；长按拖动时改为跟随手指（fixed 视口坐标）
+    const railStyle: CSSProperties = mobileDragPos
+      ? {
+          left: mobileDragPos.x,
+          top: mobileDragPos.y,
+          transform: "translate(-50%, -50%)",
+        }
+      : {
+          ...(side === "left" ? { left: 0 } : { right: 0 }),
+          top: `${clamp(offsetY, 0.06, 0.94) * 100}%`,
+          transform: "translateY(-50%)",
+        };
     return (
       <>
-        {/* 右缘竖轨：视觉只有 6px，热区仍是 44px；不压正文可读宽度 */}
+        {/* 长按拖动时的落侧参考线 */}
+        {mobileDragging && (
+          <div
+            aria-hidden
+            className="pointer-events-none fixed inset-y-0 z-10 w-px bg-primary/60"
+            style={mobileDragSide === "left" ? { left: 2 } : { right: 2 }}
+          />
+        )}
+        {/* 边缘竖轨：视觉只有 6px，热区仍是 44px；短按开抽屉，长按抓起拖动改位置 */}
         <button
           type="button"
-          onClick={() => setMobileOpen(true)}
+          onPointerDown={beginMobilePress}
+          onContextMenu={(event) => event.preventDefault()}
+          onClick={() => {
+            if (mobileDragging) return;
+            // 拖动结束后 400ms 内的合成 click 视为误触，不放行打开抽屉
+            if (Date.now() - lastMobileDragAtRef.current < 400) return;
+            setMobileOpen(true);
+          }}
           aria-label={t("entry.toc")}
+          style={railStyle}
           className={cn(
-            "right-0 top-1/2 z-20 flex h-24 w-11 -translate-y-1/2 items-center justify-end pr-0.5 active:opacity-60",
-            fixedInline ? "fixed" : "absolute",
+            "z-20 flex h-24 w-11 touch-none select-none items-center transition-transform duration-200 active:opacity-60",
+            side === "left" ? "justify-start pl-0.5" : "justify-end pr-0.5",
+            fixedInline || mobileDragging ? "fixed" : "absolute",
+            mobileDragging && "scale-110 opacity-90",
           )}
         >
-          <span className="flex h-16 w-1.5 flex-col items-center justify-center gap-1 rounded-full bg-foreground/15">
+          <span
+            className={cn(
+              "flex h-16 w-1.5 flex-col items-center justify-center gap-1 rounded-full transition-all duration-200",
+              mobileDragging ? "bg-foreground/30 shadow-lg" : "bg-foreground/15",
+            )}
+          >
             <span className="size-0.5 rounded-full bg-foreground/40" />
             <span className="size-0.5 rounded-full bg-foreground/40" />
             <span className="size-0.5 rounded-full bg-foreground/40" />

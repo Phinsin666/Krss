@@ -767,6 +767,10 @@ function AuthenticatedApp() {
         contentType={contentType}
         isMobile
         tocSide={tocSide}
+        tocDefaultExpanded={tocDefaultExpanded}
+        tocOffsetY={tocOffsetY}
+        tocPinned={tocPinned}
+        onTocChange={handleTocChange}
         onBack={handleMobileBack}
       />
     </Suspense>

@@ -405,4 +405,66 @@ describe("EntryToc 正文悬浮目录", () => {
     const dialog = await screen.findByRole("dialog");
     expect(dialog.className).toContain("right-0");
   });
+
+  it("移动端长按约 300ms 抓起竖轨，拖动松手写回 onTocChange(side, offsetY)", async () => {
+    const container = makeViewport(articleHtml);
+    const onTocChange = vi.fn();
+    render(
+      <EntryToc scrollNode={container} entryId="e1" isMobile onTocChange={onTocChange} />,
+    );
+
+    const trigger = await screen.findByLabelText("entry.toc");
+    fireEvent.pointerDown(trigger, {
+      pointerId: 1,
+      pointerType: "touch",
+      clientX: 300,
+      clientY: 400,
+    });
+
+    // 到长按阈值前单击不应触发拖动
+    expect(onTocChange).not.toHaveBeenCalled();
+
+    await waitFor(
+      () => {
+        expect(trigger.className).toContain("scale-110");
+      },
+      { timeout: 1000 },
+    );
+
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 20, clientY: 300 });
+    fireEvent.pointerUp(window, { pointerId: 1, clientX: 20, clientY: 300 });
+
+    expect(onTocChange).toHaveBeenCalledTimes(1);
+    const payload = onTocChange.mock.calls[0]?.[0] as {
+      side: string;
+      offsetY: number;
+    };
+    expect(payload.side).toBe("left");
+    expect(payload.offsetY).toBeCloseTo(300 / window.innerHeight, 5);
+    // 松手后回到静态竖轨态
+    await waitFor(() => {
+      expect(trigger.className).not.toContain("scale-110");
+    });
+  });
+
+  it("移动端短按（未到长按阈值）不写回位置，仍打开抽屉", async () => {
+    const container = makeViewport(articleHtml);
+    const onTocChange = vi.fn();
+    render(
+      <EntryToc scrollNode={container} entryId="e1" isMobile onTocChange={onTocChange} />,
+    );
+
+    const trigger = await screen.findByLabelText("entry.toc");
+    fireEvent.pointerDown(trigger, {
+      pointerId: 2,
+      pointerType: "touch",
+      clientX: 300,
+      clientY: 400,
+    });
+    fireEvent.pointerUp(window, { pointerId: 2, clientX: 300, clientY: 400 });
+    fireEvent.click(trigger);
+
+    expect(onTocChange).not.toHaveBeenCalled();
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+  });
 });

@@ -405,13 +405,15 @@ export function EntryContent({
         // 正文外层常驻：固定/取消固定只改 padding，不重建节点（避免 iframe / 选区丢失）
         <div
           className="flex min-h-0 flex-1 flex-col"
-          style={
-            tocReservePx > 0
+          style={{
+            // 移植草图的「正文让位」动画：固定目录时正文平滑让出/收回一栏（220ms）
+            ...(tocReservePx > 0
               ? tocSide === "left"
                 ? { paddingLeft: tocReservePx }
                 : { paddingRight: tocReservePx }
-              : undefined
-          }
+              : {}),
+            transition: "padding 220ms cubic-bezier(0.2, 0.8, 0.2, 1)",
+          }}
         >
           {entryBody}
         </div>
