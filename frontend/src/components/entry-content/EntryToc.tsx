@@ -57,13 +57,17 @@ interface EntryTocProps {
 
 /** 标题离顶部留出的距离（正文顶部有留白，跳过去别贴边） */
 const SCROLL_MARGIN_TOP = 72;
-/** 长按多久进入拖动（毫秒） */
-const LONG_PRESS_MS = 300;
 /** 目录条宽 / 高（px），拖动吸附时按这个尺寸夹在正文区内 */
 const BAR_WIDTH = 30;
 const BAR_HEIGHT = 96;
+/** 悬浮面板宽度 */
+const PANEL_WIDTH = 280;
 /** 悬浮态离边缘的距离 */
 const EDGE_GAP = 8;
+/** 桌面：边缘 hover 感应带宽度（贯穿上下），也是目录显隐的触发区 */
+const HOVER_BAND = 24;
+/** 纵向吸附：指针中心距候选（上 / 中 / 下）多近时吸附 */
+const SNAP_Y = 24;
 
 function clamp(value: number, min: number, max: number): number {
   if (max < min) return min;
@@ -82,18 +86,19 @@ interface PressState {
   grabDY: number;
   elW: number;
   elH: number;
-  longPressTimer: ReturnType<typeof setTimeout> | null;
-  active: boolean;
-  moved: boolean;
   startX: number;
   startY: number;
+  moved: boolean;
 }
 
 /**
  * 正文旁的目录。
  *
- * 桌面第三栏（非 isMobile、非 fixedInline）：一条可长按拖动的细目录条，单击展开成
- * 悬浮面板；面板可拖动、可固定（固定后正文让位，让位在 EntryContent 层做）。
+ * 桌面第三栏（非 isMobile、非 fixedInline）：正文边缘一条贯穿上下的 hover 感应带，
+ * 鼠标移入即显示「细目录条 + 悬浮面板」，移出隐藏（常显 / 固定 / 拖动中保持显示）。
+ * 目录条与面板标题行按下即可直接拖动（无需长按），拖动时显示左右吸附线、纵向候选线
+ * 与 ghost 预览框，松手吸附左右并按 tocOffsetY 写回；未移动松手视为单击（转为常显）。
+ * 面板可固定（固定后正文让位，让位在 EntryContent 层做）。
  * 移动端：右缘热区 + 全屏抽屉（抽屉贴边方向跟随 tocSide）。
  * 内联合列 / 通知等 fixedInline：沿用旧的边缘悬停探头，避免影响通知视图。
  */
@@ -115,11 +120,18 @@ export function EntryToc({
   const [mobileOpen, setMobileOpen] = useState(false);
 
   // —— 桌面悬浮目录的交互状态 ——
-  const [expanded, setExpanded] = useState<boolean>(tocDefaultExpanded);
+  const [expanded, setExpanded] = useState<boolean>(Boolean(tocDefaultExpanded || tocPinned));
   const [side, setSide] = useState<TocSide>(tocSide);
   const [offsetY, setOffsetY] = useState<number>(clamp01(tocOffsetY));
   const [pinned, setPinned] = useState<boolean>(tocPinned);
+  // 鼠标是否停留在边缘感应带（临时显示；常显 / 固定 / 拖动时不依赖它）
+  const [hovering, setHovering] = useState(false);
   const [dragPos, setDragPos] = useState<{ x: number; y: number } | null>(null);
+  const [dragKind, setDragKind] = useState<"bar" | "panel" | null>(null);
+  const [dragSize, setDragSize] = useState<{ width: number; height: number }>({
+    width: BAR_WIDTH,
+    height: BAR_HEIGHT,
+  });
   const [dragging, setDragging] = useState(false);
   // 锚定位置用的实测尺寸：容器与当前元素高度，按实际高度夹取中心点，避免贴边溢出
   const [layout, setLayout] = useState<{ width: number; height: number }>({
@@ -145,10 +157,14 @@ export function EntryToc({
   useEffect(() => {
     setPinned(Boolean(tocPinned));
   }, [tocPinned]);
-  // 受控的默认展开变化时同步内部展开态（与 EntryContent 的让位状态保持一致）
+  // 受控的默认展开 / 固定变化时同步内部展开态（与 EntryContent 的让位状态保持一致）
   useEffect(() => {
-    setExpanded(Boolean(tocDefaultExpanded));
-  }, [tocDefaultExpanded]);
+    setExpanded(Boolean(tocDefaultExpanded || tocPinned));
+  }, [tocDefaultExpanded, tocPinned]);
+  // 恢复「已固定」偏好时，通知 EntryContent 让位（固定必然是展开态）
+  useEffect(() => {
+    if (tocPinned) onExpandedChange?.(true);
+  }, [tocPinned, onExpandedChange]);
 
   // 量容器与当前元素的高度，锚定时按实际高度夹取中心点；展开/收起、内容变化、尺寸变化都重算
   useEffect(() => {
@@ -161,14 +177,15 @@ export function EntryToc({
           ? prev
           : { width: rect.width, height: rect.height },
       );
-      const el = expanded ? panelRef.current : barRef.current;
-      if (!el) return;
-      const h = el.offsetHeight || el.getBoundingClientRect().height;
-      if (h <= 0) return;
-      if (expanded) {
-        setPanelHeight((prev) => (prev === h ? prev : h));
-      } else {
-        setBarHeight((prev) => (prev === h ? prev : h));
+      const barEl = barRef.current;
+      if (barEl) {
+        const h = barEl.offsetHeight || barEl.getBoundingClientRect().height;
+        if (h > 0) setBarHeight((prev) => (prev === h ? prev : h));
+      }
+      const panelEl = panelRef.current;
+      if (panelEl) {
+        const h = panelEl.offsetHeight || panelEl.getBoundingClientRect().height;
+        if (h > 0) setPanelHeight((prev) => (prev === h ? prev : h));
       }
     };
     measure();
@@ -177,8 +194,8 @@ export function EntryToc({
     if (typeof ResizeObserver !== "undefined") {
       observer = new ResizeObserver(measure);
       observer.observe(root);
-      const el = expanded ? panelRef.current : barRef.current;
-      if (el) observer.observe(el);
+      if (barRef.current) observer.observe(barRef.current);
+      if (panelRef.current) observer.observe(panelRef.current);
     }
     window.addEventListener("resize", measure);
     return () => {
@@ -186,7 +203,7 @@ export function EntryToc({
       if (observer) observer.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [expanded, items.length, pinned, dragging]);
+  }, [expanded, hovering, items.length, pinned, dragging]);
 
   // 移动端抽屉打开时锁背景滚动，和 MobileActionSheet 同一口径。
   useEffect(() => {
@@ -334,25 +351,27 @@ export function EntryToc({
     [items],
   );
 
-  // —— 拖动（长按 300ms 后进入，pointer events 跟随，松手吸附左右） ——
+  // —— 拖动（按下即可拖，无需长按；松手吸附左右 + 纵向候选上/中/下） ——
+
+  /** 纵向候选中心：上 / 中 / 下（返回的是元素中心 y，按元素高度与正文高度算） */
+  function verticalCandidates(height: number, elHeight: number): number[] {
+    if (height <= 0) return [];
+    const minY = elHeight / 2 + EDGE_GAP;
+    const maxY = height - elHeight / 2 - EDGE_GAP;
+    const midY = height / 2;
+    return [minY, midY, maxY];
+  }
+
   function handlePointerMove(event: PointerEvent) {
     const state = pressRef.current;
     if (!state) return;
-    if (!state.active) {
-      // 还没到长按时长就明显移动：当作滚动/误触，取消长按，且不当作单击
-      if (
-        Math.abs(event.clientX - state.startX) > 8 ||
-        Math.abs(event.clientY - state.startY) > 8
-      ) {
-        state.moved = true;
-        // 移动已超过阈值但还没到长按时长：不让它退化成单击（否则松手会误展开）
-        suppressClickRef.current = true;
-        if (state.longPressTimer) {
-          clearTimeout(state.longPressTimer);
-          state.longPressTimer = null;
-        }
-      }
-      return;
+    const dx = event.clientX - state.startX;
+    const dy = event.clientY - state.startY;
+    // 移动超过约 3px 才真正跟随（区分单击与拖动）
+    if (!state.moved) {
+      if (Math.hypot(dx, dy) <= 3) return;
+      state.moved = true;
+      suppressClickRef.current = true;
     }
     const { rect } = state;
     const minX = state.elW / 2 + 4;
@@ -361,7 +380,6 @@ export function EntryToc({
     const maxY = rect.height - state.elH / 2 - 4;
     const x = clamp(event.clientX - rect.left - state.grabDX, minX, maxX);
     const y = clamp(event.clientY - rect.top - state.grabDY, minY, maxY);
-    state.moved = true;
     setDragPos({ x, y });
   }
 
@@ -371,18 +389,20 @@ export function EntryToc({
     window.removeEventListener("pointermove", handlePointerMove);
     window.removeEventListener("pointerup", endPress);
     window.removeEventListener("pointercancel", cancelPress);
-    if (state.longPressTimer) {
-      clearTimeout(state.longPressTimer);
-      state.longPressTimer = null;
-    }
     pressRef.current = null;
-
-    if (!state.active) return;
-
-    // 拖动结束：吸附到最近的左/右边缘，垂直位置按比例写回
-    suppressClickRef.current = true;
     setDragging(false);
     setDragPos(null);
+    setDragKind(null);
+
+    if (!state.moved) {
+      // 没拖动 = 单击：转为常显（hover 只是临时显示）
+      suppressClickRef.current = true;
+      changeExpanded(true);
+      return;
+    }
+
+    // 拖动结束：吸附到最近的左/右边缘 + 纵向候选；写回比例
+    suppressClickRef.current = true;
     const { rect } = state;
     if (rect.width <= 0 || rect.height <= 0) return;
     const minX = state.elW / 2 + 4;
@@ -392,10 +412,25 @@ export function EntryToc({
     const x = clamp(event.clientX - rect.left - state.grabDX, minX, maxX);
     const y = clamp(event.clientY - rect.top - state.grabDY, minY, maxY);
     const nextSide: TocSide = x < rect.width / 2 ? "left" : "right";
-    const nextOffsetY = clamp01(y / rect.height);
+    let snappedY = y;
+    let bestD = SNAP_Y;
+    for (const candidate of verticalCandidates(rect.height, state.elH)) {
+      const d = Math.abs(y - candidate);
+      if (d <= bestD) {
+        bestD = d;
+        snappedY = candidate;
+      }
+    }
+    const nextOffsetY = clamp01(snappedY / rect.height);
     setSide(nextSide);
     setOffsetY(nextOffsetY);
     onTocChange?.({ side: nextSide, offsetY: nextOffsetY });
+    // 松手若停在边缘附近就保持可见，否则随 hover 消失
+    const nearEdge =
+      nextSide === "left"
+        ? event.clientX - rect.left <= HOVER_BAND + 8
+        : rect.right - event.clientX <= HOVER_BAND + 8;
+    setHovering(nearEdge);
   }
 
   function cancelPress() {
@@ -404,18 +439,15 @@ export function EntryToc({
     window.removeEventListener("pointermove", handlePointerMove);
     window.removeEventListener("pointerup", endPress);
     window.removeEventListener("pointercancel", cancelPress);
-    if (state.longPressTimer) {
-      clearTimeout(state.longPressTimer);
-      state.longPressTimer = null;
-    }
     pressRef.current = null;
-    // 取消不吸附、不写回：保持原来的 side / offsetY（内部状态没动）
     suppressClickRef.current = true;
     setDragging(false);
     setDragPos(null);
+    setDragKind(null);
   }
 
   function beginPress(event: ReactPointerEvent, kind: "bar" | "panel") {
+    if (pinned) return; // 固定模式不拖，先取消固定
     if (event.pointerType === "mouse" && event.button !== 0) return;
     // 新一次交互开始：清掉上一轮拖动留下的「吞掉 click」标记
     suppressClickRef.current = false;
@@ -428,26 +460,27 @@ export function EntryToc({
     const py = event.clientY - rect.top;
     const centerX = elRect.left - rect.left + elRect.width / 2;
     const centerY = elRect.top - rect.top + elRect.height / 2;
+    const elW = elRect.width || (kind === "bar" ? BAR_WIDTH : PANEL_WIDTH);
+    const elH = elRect.height || (kind === "bar" ? BAR_HEIGHT : 240);
     const state: PressState = {
       kind,
       pointerId: event.pointerId,
       rect,
       grabDX: px - centerX,
       grabDY: py - centerY,
-      elW: elRect.width || (kind === "bar" ? BAR_WIDTH : 280),
-      elH: elRect.height || (kind === "bar" ? BAR_HEIGHT : 240),
-      longPressTimer: null,
-      active: false,
-      moved: false,
+      elW,
+      elH,
       startX: event.clientX,
       startY: event.clientY,
+      moved: false,
     };
-    state.longPressTimer = setTimeout(() => {
-      state.active = true;
-      setDragging(true);
-      setDragPos({ x: centerX, y: centerY });
-    }, LONG_PRESS_MS);
     pressRef.current = state;
+    // 按下即进入拖动：立刻显示参考线，指针超过 3px 才开始更新位置
+    setDragSize({ width: elW, height: elH });
+    setDragKind(kind);
+    setDragging(true);
+    setDragPos({ x: centerX, y: centerY });
+    event.preventDefault();
     window.addEventListener("pointermove", handlePointerMove);
     window.addEventListener("pointerup", endPress);
     window.addEventListener("pointercancel", cancelPress);
@@ -456,6 +489,15 @@ export function EntryToc({
   function changeExpanded(next: boolean) {
     setExpanded(next);
     onExpandedChange?.(next);
+  }
+
+  /** 收起：退出常显；若正固定则一并取消固定，真正回到「仅 hover 出现」 */
+  function collapse() {
+    changeExpanded(false);
+    if (pinned) {
+      setPinned(false);
+      onTocChange?.({ pinned: false });
+    }
   }
 
   function handleBarClick() {
@@ -469,6 +511,8 @@ export function EntryToc({
   function togglePinned() {
     const next = !pinned;
     setPinned(next);
+    // 固定意味着常显并让正文让位：确保展开态回写，EntryContent 才会留白
+    if (next && !expanded) changeExpanded(true);
     onTocChange?.({ pinned: next });
   }
 
@@ -630,7 +674,9 @@ export function EntryToc({
     return createPortal(tocPanel, document.body);
   }
 
-  // —— 桌面第三栏：悬浮目录 ——
+  // —— 桌面第三栏：悬浮目录（hover 显示 + 按下即可拖） ——
+  const visible = expanded || pinned || hovering;
+
   const dragOverride: CSSProperties | null = dragPos
     ? { left: dragPos.x, top: dragPos.y, transform: "translate(-50%, -50%)" }
     : null;
@@ -650,22 +696,30 @@ export function EntryToc({
     return { top: `${ratio * 100}%`, transform: "translateY(-50%)" };
   };
 
-  const barStyle: CSSProperties = dragOverride ?? {
-    ...(side === "left" ? { left: EDGE_GAP } : { right: EDGE_GAP }),
+  // 面板位偏移：悬浮时紧接在目录条内侧；固定时贴边（正文让位 288px 恰好容纳 280 面板）
+  const pinnedPanelOffset: CSSProperties =
+    side === "left" ? { left: EDGE_GAP } : { right: EDGE_GAP };
+  const floatingPanelOffset: CSSProperties =
+    side === "left" ? { left: BAR_WIDTH } : { right: BAR_WIDTH };
+
+  // 边缘 hover 感应带：贴 side 贯穿上下，宽度 HOVER_BAND
+  const hoverBandStyle: CSSProperties =
+    side === "left"
+      ? { left: 0, top: 0, bottom: 0, width: HOVER_BAND }
+      : { right: 0, top: 0, bottom: 0, width: HOVER_BAND };
+
+  // 目录条：贴最外侧边缘（右 right:0 / 左 left:0），紧接面板内侧
+  const normalBarStyle: CSSProperties = {
+    ...(side === "left" ? { left: 0 } : { right: 0 }),
     ...anchoredTop(offsetY, barHeight),
   };
-
-  const panelStyle: CSSProperties = {
-    ...(dragOverride ?? {
-      ...(side === "left"
-        ? { left: pinned ? 0 : EDGE_GAP }
-        : { right: pinned ? 0 : EDGE_GAP }),
-      ...anchoredTop(offsetY, panelHeight),
-    }),
+  const normalPanelStyle: CSSProperties = {
+    ...(pinned ? pinnedPanelOffset : floatingPanelOffset),
+    ...anchoredTop(offsetY, panelHeight),
     maxHeight: "70%",
   };
 
-  const bar = (
+  const barNode = (style: CSSProperties) => (
     <button
       ref={barRef}
       type="button"
@@ -673,11 +727,11 @@ export function EntryToc({
       data-toc-bar="true"
       onPointerDown={(event) => beginPress(event, "bar")}
       onClick={handleBarClick}
-      style={barStyle}
+      style={style}
       className={cn(
         "pointer-events-auto absolute z-30 flex h-24 w-[30px] touch-none select-none items-center justify-center rounded-full border border-border/60 bg-card/90 shadow-nf backdrop-blur-xl",
-        "transition-[background-color,box-shadow] duration-150 hover:bg-card hover:shadow-lg active:cursor-grabbing",
-        dragging ? "cursor-grabbing" : "cursor-grab",
+        "transition-[background-color,box-shadow] duration-150 hover:bg-card hover:shadow-lg",
+        pinned ? "cursor-default" : dragging ? "cursor-grabbing" : "cursor-grab",
       )}
     >
       <span className="flex flex-col items-center gap-1.5">
@@ -688,13 +742,13 @@ export function EntryToc({
     </button>
   );
 
-  const panel = (
+  const panelNode = (style: CSSProperties) => (
     <div
       ref={panelRef}
       data-toc-panel="true"
       data-side={side}
       data-pinned={pinned ? "true" : "false"}
-      style={panelStyle}
+      style={style}
       className={cn(
         "pointer-events-auto absolute z-30 flex w-[280px] flex-col overflow-hidden rounded-xl border border-border/60 bg-card/95 shadow-nf backdrop-blur-xl",
         dragging && "select-none",
@@ -704,7 +758,7 @@ export function EntryToc({
         onPointerDown={(event) => beginPress(event, "panel")}
         className={cn(
           "flex touch-none items-center gap-2 border-b border-border/50 px-2.5 py-2",
-          dragging ? "cursor-grabbing" : "cursor-grab",
+          pinned ? "cursor-default" : dragging ? "cursor-grabbing" : "cursor-grab",
         )}
       >
         <span className="flex flex-col items-center gap-1 px-0.5">
@@ -740,7 +794,7 @@ export function EntryToc({
           <button
             type="button"
             aria-label={t("appearance_reading.toc_collapse")}
-            onClick={() => changeExpanded(false)}
+            onClick={collapse}
             className="flex size-7 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 hover:bg-item-hover hover:text-foreground"
           >
             <Minus className="size-4" />
@@ -775,6 +829,35 @@ export function EntryToc({
     </div>
   );
 
+  // 拖动中的参考线 / ghost 预览：左右吸附线、纵向候选线、面板大小的落点框
+  const dragSide: TocSide =
+    dragPos && layout.width > 0
+      ? dragPos.x < layout.width / 2
+        ? "left"
+        : "right"
+      : side;
+  let dragSnapY: number | null = null;
+  if (dragging && dragPos) {
+    let bestD = SNAP_Y;
+    for (const candidate of verticalCandidates(layout.height, dragSize.height)) {
+      const d = Math.abs(dragPos.y - candidate);
+      if (d <= bestD) {
+        bestD = d;
+        dragSnapY = candidate;
+      }
+    }
+  }
+  const ghostWidth = PANEL_WIDTH;
+  const ghostHeight = panelHeight > 0 ? panelHeight : 240;
+  // 松手后面板落在目录条内侧（BAR_WIDTH 距边），ghost 按这个落点画
+  const ghostCenterX =
+    layout.width > 0
+      ? dragSide === "left"
+        ? BAR_WIDTH + ghostWidth / 2
+        : layout.width - BAR_WIDTH - ghostWidth / 2
+      : 0;
+  const ghostCenterY = dragSnapY ?? dragPos?.y ?? 0;
+
   return (
     <div
       ref={rootRef}
@@ -782,9 +865,58 @@ export function EntryToc({
       data-side={side}
       data-expanded={expanded ? "true" : "false"}
       data-pinned={pinned ? "true" : "false"}
+      data-visible={visible ? "true" : "false"}
+      data-dragging={dragging ? "true" : "false"}
       className="pointer-events-none absolute inset-0 z-30"
     >
-      {expanded ? panel : bar}
+      {/* 边缘 hover 感应带：贯穿上下，负责目录显隐；目录本体是它的子元素（可溢出） */}
+      <div
+        data-toc-hover="true"
+        onMouseEnter={() => setHovering(true)}
+        onMouseLeave={() => setHovering(false)}
+        style={hoverBandStyle}
+        className="pointer-events-auto absolute z-30"
+      >
+        {visible && !dragging && (
+          <>
+            {!pinned && barNode(normalBarStyle)}
+            {panelNode(normalPanelStyle)}
+          </>
+        )}
+      </div>
+
+      {/* 拖动中：目录本体跟随指针，叠加吸附线与 ghost 预览 */}
+      {dragging && dragPos && (
+        <>
+          <div data-toc-guides="true" className="pointer-events-none absolute inset-0 z-20">
+            {dragSide === "left" ? (
+              <span className="absolute inset-y-0 left-2 w-px bg-primary/50" />
+            ) : (
+              <span className="absolute inset-y-0 right-2 w-px bg-primary/50" />
+            )}
+            {dragSnapY != null && (
+              <span
+                className="absolute inset-x-0 h-px bg-primary/50"
+                style={{ top: dragSnapY }}
+              />
+            )}
+            <span
+              className="absolute rounded-xl border border-dashed border-primary/50 bg-primary/5"
+              style={{
+                width: ghostWidth,
+                height: ghostHeight,
+                left: ghostCenterX - ghostWidth / 2,
+                top: ghostCenterY - ghostHeight / 2,
+              }}
+            />
+          </div>
+          <div className="pointer-events-none absolute inset-0 z-30">
+            {dragKind === "panel"
+              ? panelNode({ ...(dragOverride ?? {}), maxHeight: "70%" })
+              : barNode(dragOverride ?? {})}
+          </div>
+        </>
+      )}
     </div>
   );
 }

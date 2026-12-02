@@ -26,6 +26,12 @@ const articleHtml = `
   </article>
 `;
 
+function hoverZone(): HTMLElement {
+  const el = document.querySelector<HTMLElement>("[data-toc-hover]");
+  if (!el) throw new Error("hover zone not found");
+  return el;
+}
+
 describe("EntryToc 正文悬浮目录", () => {
   it("没标题时不渲染", async () => {
     const container = makeViewport(`<article class="entry-content"><div class="prose"><p>没有标题</p></div></article>`);
@@ -52,19 +58,43 @@ describe("EntryToc 正文悬浮目录", () => {
     expect(screen.queryByText("AI 摘要")).toBeNull();
   });
 
-  it("初始形态按 tocDefaultExpanded 决定：默认收起成目录条", async () => {
+  it("默认收起：只留一条 hover 感应带，目录默认不显示", async () => {
     const container = makeViewport(articleHtml);
     render(<EntryToc scrollNode={container} entryId="e1" />);
 
-    const bar = await screen.findByLabelText("entry.toc");
-    expect(bar.getAttribute("data-toc-bar")).toBe("true");
+    await waitFor(() => {
+      expect(document.querySelector("[data-toc-root]")).toBeTruthy();
+    });
+    expect(document.querySelector("[data-toc-hover]")).toBeTruthy();
+    expect(document.querySelector("[data-toc-bar]")).toBeNull();
     expect(document.querySelector("[data-toc-panel]")).toBeNull();
     expect(
       document.querySelector("[data-toc-root]")?.getAttribute("data-expanded"),
     ).toBe("false");
   });
 
-  it("tocDefaultExpanded 为真时初始展开为悬浮面板", async () => {
+  it("鼠标移入感应带显示目录（细长条 + 悬浮面板），移出隐藏", async () => {
+    const container = makeViewport(articleHtml);
+    render(<EntryToc scrollNode={container} entryId="e1" />);
+
+    await waitFor(() => {
+      expect(document.querySelector("[data-toc-hover]")).toBeTruthy();
+    });
+
+    fireEvent.mouseEnter(hoverZone());
+    await waitFor(() => {
+      expect(document.querySelector("[data-toc-bar]")).toBeTruthy();
+      expect(document.querySelector("[data-toc-panel]")).toBeTruthy();
+    });
+
+    fireEvent.mouseLeave(hoverZone());
+    await waitFor(() => {
+      expect(document.querySelector("[data-toc-panel]")).toBeNull();
+      expect(document.querySelector("[data-toc-bar]")).toBeNull();
+    });
+  });
+
+  it("hover 只是临时显示；常显（tocDefaultExpanded）时移出仍保持面板", async () => {
     const container = makeViewport(articleHtml);
     render(<EntryToc scrollNode={container} entryId="e1" tocDefaultExpanded />);
 
@@ -77,22 +107,33 @@ describe("EntryToc 正文悬浮目录", () => {
     expect(
       document.querySelector("[data-toc-root]")?.getAttribute("data-expanded"),
     ).toBe("true");
+
+    fireEvent.mouseLeave(hoverZone());
+    expect(document.querySelector("[data-toc-panel]")).toBeTruthy();
   });
 
-  it("单击目录条展开成面板", async () => {
+  it("单击目录条转为常显（不再依赖 hover 才显示）", async () => {
     const container = makeViewport(articleHtml);
     render(<EntryToc scrollNode={container} entryId="e1" />);
 
+    await waitFor(() => {
+      expect(document.querySelector("[data-toc-hover]")).toBeTruthy();
+    });
+    fireEvent.mouseEnter(hoverZone());
     const bar = await screen.findByLabelText("entry.toc");
     fireEvent.click(bar);
 
     await waitFor(() => {
-      expect(document.querySelector("[data-toc-panel]")).toBeTruthy();
+      expect(
+        document.querySelector("[data-toc-root]")?.getAttribute("data-expanded"),
+      ).toBe("true");
     });
-    expect(document.querySelector("[data-toc-bar]")).toBeNull();
+    // 移出后仍常显
+    fireEvent.mouseLeave(hoverZone());
+    expect(document.querySelector("[data-toc-panel]")).toBeTruthy();
   });
 
-  it("点收起按钮回到目录条", async () => {
+  it("点收起按钮退出常显，面板消失", async () => {
     const container = makeViewport(articleHtml);
     render(<EntryToc scrollNode={container} entryId="e1" tocDefaultExpanded />);
 
@@ -100,9 +141,11 @@ describe("EntryToc 正文悬浮目录", () => {
     fireEvent.click(collapse);
 
     await waitFor(() => {
-      expect(document.querySelector("[data-toc-bar]")).toBeTruthy();
+      expect(document.querySelector("[data-toc-panel]")).toBeNull();
     });
-    expect(document.querySelector("[data-toc-panel]")).toBeNull();
+    expect(
+      document.querySelector("[data-toc-root]")?.getAttribute("data-expanded"),
+    ).toBe("false");
   });
 
   it("展开/收起时通过 onExpandedChange 通知外部（供正文让位判断）", async () => {
@@ -116,6 +159,10 @@ describe("EntryToc 正文悬浮目录", () => {
       />,
     );
 
+    await waitFor(() => {
+      expect(document.querySelector("[data-toc-hover]")).toBeTruthy();
+    });
+    fireEvent.mouseEnter(hoverZone());
     const bar = await screen.findByLabelText("entry.toc");
     fireEvent.click(bar);
     expect(onExpandedChange).toHaveBeenLastCalledWith(true);
@@ -162,6 +209,53 @@ describe("EntryToc 正文悬浮目录", () => {
     expect(
       document.querySelector("[data-toc-root]")?.getAttribute("data-side"),
     ).toBe("left");
+  });
+
+  it("按住目录条即可拖动（无需长按）：按下即出现参考线，松手消失", async () => {
+    const container = makeViewport(articleHtml);
+    render(<EntryToc scrollNode={container} entryId="e1" />);
+
+    await waitFor(() => {
+      expect(document.querySelector("[data-toc-hover]")).toBeTruthy();
+    });
+    fireEvent.mouseEnter(hoverZone());
+    const bar = await screen.findByLabelText("entry.toc");
+
+    // 按下立即进入拖动并显示参考线（不推进任何计时器）
+    fireEvent.pointerDown(bar, { pointerType: "mouse", button: 0, clientX: 100, clientY: 100 });
+    await waitFor(() => {
+      expect(document.querySelector("[data-toc-guides]")).toBeTruthy();
+    });
+
+    // 移动超过 3px 继续拖动，参考线仍在
+    fireEvent.pointerMove(window, { clientX: 140, clientY: 120 });
+    expect(document.querySelector("[data-toc-guides]")).toBeTruthy();
+
+    // 松手：参考线消失
+    fireEvent.pointerUp(window, { clientX: 140, clientY: 120 });
+    await waitFor(() => {
+      expect(document.querySelector("[data-toc-guides]")).toBeNull();
+    });
+  });
+
+  it("拖动时给出左右吸附线 + ghost 预览框", async () => {
+    const container = makeViewport(articleHtml);
+    render(<EntryToc scrollNode={container} entryId="e1" tocSide="left" />);
+
+    await waitFor(() => {
+      expect(document.querySelector("[data-toc-hover]")).toBeTruthy();
+    });
+    fireEvent.mouseEnter(hoverZone());
+    const bar = await screen.findByLabelText("entry.toc");
+    fireEvent.pointerDown(bar, { pointerType: "mouse", button: 0, clientX: 20, clientY: 60 });
+
+    const guides = await waitFor(() => {
+      const el = document.querySelector("[data-toc-guides]");
+      expect(el).toBeTruthy();
+      return el as HTMLElement;
+    });
+    // 左侧吸附线 + 半透明 ghost 预览框
+    expect(guides.querySelectorAll("span").length).toBeGreaterThanOrEqual(2);
   });
 
   it("点标题会滚动正文容器到该标题", async () => {
