@@ -1233,7 +1233,7 @@
     "font_too_large": "Font files must be 30 MB or smaller",
     "font_close": "Close",
     "roles_title": "Article appearance",
-    "roles_description": "Adjust title, body, quote, code and other roles; the same editor used by Edit appearance inside articles.",
+    "roles_description": "Adjust title, body, quote, code and other roles; you can also edit from More in the article top toolbar.",
     "role_editor_title": "Edit article appearance",
     "role_editor_desc": "Each change applies to every article; you can reset to default anytime.",
     "role_editor_open": "Edit appearance",

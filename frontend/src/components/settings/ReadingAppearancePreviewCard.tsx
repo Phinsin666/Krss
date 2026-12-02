@@ -23,7 +23,7 @@ export function ReadingAppearancePreviewCard() {
 
   return (
     <>
-      <Button variant="secondary" onPress={() => setOpen(true)}>
+      <Button size="sm" variant="tertiary" onPress={() => setOpen(true)}>
         {t("appearance_reading.role_editor_open")}
       </Button>
 

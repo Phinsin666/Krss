@@ -324,24 +324,6 @@ export function EntryContentHeader({
                 <MoreHorizontal className="size-5" />
               </button>
 
-              {inlineEditVisible && onToggleInlineEdit ? (
-                <button
-                  type="button"
-                  onClick={onToggleInlineEdit}
-                  aria-pressed={inlineEditMode}
-                  aria-label={t(
-                    inlineEditMode
-                      ? "appearance_reading.inline_exit"
-                      : "appearance_reading.inline_enter",
-                  )}
-                  className={cn(
-                    "flex size-9 shrink-0 items-center justify-center rounded-full transition-colors active:bg-item-hover",
-                    inlineEditMode ? "bg-primary/15 text-primary" : "text-muted-foreground",
-                  )}
-                >
-                  <Baseline className="size-5" />
-                </button>
-              ) : null}
             </div>
           </div>
         </div>
@@ -453,6 +435,21 @@ export function EntryContentHeader({
               setReadingSettingsOpen(true);
             }}
           />
+          {inlineEditVisible && onToggleInlineEdit ? (
+            <MobileActionSheetItem
+              icon={<Baseline className="size-5" />}
+              label={t(
+                inlineEditMode
+                  ? "appearance_reading.inline_exit"
+                  : "appearance_reading.inline_enter",
+              )}
+              selected={inlineEditMode}
+              onClick={() => {
+                setMoreOpen(false);
+                onToggleInlineEdit();
+              }}
+            />
+          ) : null}
           {safeUrl ? (
             <MobileActionSheetItem
               icon={<ExternalLink className="size-5" />}
@@ -949,7 +946,7 @@ export function EntryContentHeader({
 
           {/* REQ1：「更多」（三点）——收进这里的不常驻工具栏，但仍在一步可达；
               永久隐藏（placement: "hidden"）的连这里也不进。为后续插件/新按钮扩容。 */}
-          {moreMenuItems.length > 0 && (
+          {(moreMenuItems.length > 0 || (inlineEditVisible && onToggleInlineEdit)) && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
@@ -962,6 +959,22 @@ export function EntryContentHeader({
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="min-w-44">
+                {inlineEditVisible && onToggleInlineEdit ? (
+                  <DropdownMenuItem
+                    className="gap-2"
+                    onSelect={() => {
+                      setMoreOpen(false);
+                      onToggleInlineEdit();
+                    }}
+                  >
+                    <Baseline className="size-5 text-muted-foreground" aria-hidden="true" />
+                    {t(
+                      inlineEditMode
+                        ? "appearance_reading.inline_exit"
+                        : "appearance_reading.inline_enter",
+                    )}
+                  </DropdownMenuItem>
+                ) : null}
                 {moreMenuItems}
               </DropdownMenuContent>
             </DropdownMenu>
@@ -975,31 +988,6 @@ export function EntryContentHeader({
             selection={{ entryIds: [entry.id] }}
           />
 
-          {inlineEditVisible && onToggleInlineEdit ? (
-            <button
-              type="button"
-              onClick={onToggleInlineEdit}
-              aria-pressed={inlineEditMode}
-              title={t(
-                inlineEditMode
-                  ? "appearance_reading.inline_exit"
-                  : "appearance_reading.inline_enter",
-              )}
-              aria-label={t(
-                inlineEditMode
-                  ? "appearance_reading.inline_exit"
-                  : "appearance_reading.inline_enter",
-              )}
-              className={cn(
-                "no-drag-region flex size-9 items-center justify-center rounded-full transition-colors duration-200 active:scale-95",
-                inlineEditMode
-                  ? "bg-primary/15 text-primary"
-                  : "text-muted-foreground hover:bg-item-hover hover:text-foreground",
-              )}
-            >
-              <Baseline className="size-5" />
-            </button>
-          ) : null}
         </div>
       </div>
     </div>
