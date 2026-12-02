@@ -573,6 +573,11 @@ const SILENT_SAVE_UI_KEYS = new Set<string>([
   // 正文视频：加/删域名 Chip 与开关状态当场可见，不必再弹「已保存」
   "iframeVideoHosts",
   "iframeUnknownClickToLoad",
+  // 悬浮目录：拖动/固定/吸附在阅读区当场可见，不必每次弹「已保存」
+  // （tocDefaultExpanded 仍在设置面板里点，保留提示）
+  "tocSide",
+  "tocOffsetY",
+  "tocPinned",
 ]);
 
 /** 存储/同步的整包形状（与 `types/settings.ts` 的 UISettingsPackage 同形） */

@@ -119,6 +119,12 @@ export function EntryContent({
   const { scrollRef, isAtTop, scrollNode } = useEntryContentScroll(entryId);
   // #13 在阅读栏里直接加载原站
   const [showOriginalSite, setShowOriginalSite] = useState(false);
+  // 桌面悬浮目录：目录当前是否真的展开（由 EntryToc 的展开/收起回写）。
+  // 固定态让位必须同时满足「已固定且当前确实展开」，否则收起成目录条时正文会白留一条。
+  const [tocOpen, setTocOpen] = useState<boolean>(Boolean(tocDefaultExpanded));
+  useEffect(() => {
+    setTocOpen(Boolean(tocDefaultExpanded));
+  }, [tocDefaultExpanded]);
   // 微信公众号拒绝被 iframe 内嵌，改由后端插件代理出可内嵌的 HTML。
   const originalSiteSrc =
     entry?.url && isWeChatArticleUrl(entry.url)
@@ -316,8 +322,9 @@ export function EntryContent({
     );
   }
 
-  // 桌面第三栏固定态：正文向对侧让出一栏给目录（约 288px）。移动端 / 嵌入模式不固定，不生效。
-  const tocReservePx = !isMobile && !embedded && tocPinned ? 288 : 0;
+  // 桌面第三栏固定态：正文向对侧让出一栏给目录（约 288px）。
+  // 只有「已固定 + 当前确实展开」才让位；收起成目录条 / 移动端 / 嵌入模式都不留白。
+  const tocReservePx = !isMobile && !embedded && tocPinned && tocOpen ? 288 : 0;
 
   const entryBody = (
     <EntryContentBody
@@ -394,20 +401,20 @@ export function EntryContent({
       )}
       {showOriginalSite && entry.url ? (
         <OriginalSiteView url={entry.url} frameSrc={originalSiteSrc} />
-      ) : tocReservePx > 0 ? (
-        // 固定态：目录占一栏，正文向内让位（左固定让左、右固定让右）
+      ) : (
+        // 正文外层常驻：固定/取消固定只改 padding，不重建节点（避免 iframe / 选区丢失）
         <div
           className="flex min-h-0 flex-1 flex-col"
           style={
-            tocSide === "left"
-              ? { paddingLeft: tocReservePx }
-              : { paddingRight: tocReservePx }
+            tocReservePx > 0
+              ? tocSide === "left"
+                ? { paddingLeft: tocReservePx }
+                : { paddingRight: tocReservePx }
+              : undefined
           }
         >
           {entryBody}
         </div>
-      ) : (
-        entryBody
       )}
       {/* 39-1：大纲是 `absolute inset-y-0`，内嵌时要对着宿主容器的可见区域，
           由宿主挂在自己的 `relative` 包装上并传 `containerRef` 过来 */}
@@ -422,6 +429,7 @@ export function EntryContent({
           tocOffsetY={tocOffsetY}
           tocPinned={tocPinned}
           onTocChange={onTocChange}
+          onExpandedChange={setTocOpen}
         />
       )}
       {isMobile && !embedded && !showOriginalSite && (

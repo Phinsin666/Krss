@@ -48,6 +48,11 @@ interface EntryTocProps {
     offsetY?: number;
     pinned?: boolean;
   }) => void;
+  /**
+   * 桌面：展开 / 收起状态变化回调（true=展开悬浮面板，false=收起成目录条）。
+   * 供 EntryContent 决定「固定态正文是否让位」——只有真正展开时才留白。
+   */
+  onExpandedChange?: (expanded: boolean) => void;
 }
 
 /** 标题离顶部留出的距离（正文顶部有留白，跳过去别贴边） */
@@ -102,6 +107,7 @@ export function EntryToc({
   tocOffsetY = 0.5,
   tocPinned = false,
   onTocChange,
+  onExpandedChange,
 }: EntryTocProps) {
   const { t } = useTranslation();
   const [items, setItems] = useState<TocItem[]>([]);
@@ -115,6 +121,13 @@ export function EntryToc({
   const [pinned, setPinned] = useState<boolean>(tocPinned);
   const [dragPos, setDragPos] = useState<{ x: number; y: number } | null>(null);
   const [dragging, setDragging] = useState(false);
+  // 锚定位置用的实测尺寸：容器与当前元素高度，按实际高度夹取中心点，避免贴边溢出
+  const [layout, setLayout] = useState<{ width: number; height: number }>({
+    width: 0,
+    height: 0,
+  });
+  const [barHeight, setBarHeight] = useState(BAR_HEIGHT);
+  const [panelHeight, setPanelHeight] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -132,6 +145,48 @@ export function EntryToc({
   useEffect(() => {
     setPinned(Boolean(tocPinned));
   }, [tocPinned]);
+  // 受控的默认展开变化时同步内部展开态（与 EntryContent 的让位状态保持一致）
+  useEffect(() => {
+    setExpanded(Boolean(tocDefaultExpanded));
+  }, [tocDefaultExpanded]);
+
+  // 量容器与当前元素的高度，锚定时按实际高度夹取中心点；展开/收起、内容变化、尺寸变化都重算
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return undefined;
+    const measure = () => {
+      const rect = root.getBoundingClientRect();
+      setLayout((prev) =>
+        prev.width === rect.width && prev.height === rect.height
+          ? prev
+          : { width: rect.width, height: rect.height },
+      );
+      const el = expanded ? panelRef.current : barRef.current;
+      if (!el) return;
+      const h = el.offsetHeight || el.getBoundingClientRect().height;
+      if (h <= 0) return;
+      if (expanded) {
+        setPanelHeight((prev) => (prev === h ? prev : h));
+      } else {
+        setBarHeight((prev) => (prev === h ? prev : h));
+      }
+    };
+    measure();
+    const raf = requestAnimationFrame(measure);
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(measure);
+      observer.observe(root);
+      const el = expanded ? panelRef.current : barRef.current;
+      if (el) observer.observe(el);
+    }
+    window.addEventListener("resize", measure);
+    return () => {
+      cancelAnimationFrame(raf);
+      if (observer) observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [expanded, items.length, pinned, dragging]);
 
   // 移动端抽屉打开时锁背景滚动，和 MobileActionSheet 同一口径。
   useEffect(() => {
@@ -290,6 +345,8 @@ export function EntryToc({
         Math.abs(event.clientY - state.startY) > 8
       ) {
         state.moved = true;
+        // 移动已超过阈值但还没到长按时长：不让它退化成单击（否则松手会误展开）
+        suppressClickRef.current = true;
         if (state.longPressTimer) {
           clearTimeout(state.longPressTimer);
           state.longPressTimer = null;
@@ -313,7 +370,7 @@ export function EntryToc({
     if (!state) return;
     window.removeEventListener("pointermove", handlePointerMove);
     window.removeEventListener("pointerup", endPress);
-    window.removeEventListener("pointercancel", endPress);
+    window.removeEventListener("pointercancel", cancelPress);
     if (state.longPressTimer) {
       clearTimeout(state.longPressTimer);
       state.longPressTimer = null;
@@ -339,6 +396,23 @@ export function EntryToc({
     setSide(nextSide);
     setOffsetY(nextOffsetY);
     onTocChange?.({ side: nextSide, offsetY: nextOffsetY });
+  }
+
+  function cancelPress() {
+    const state = pressRef.current;
+    if (!state) return;
+    window.removeEventListener("pointermove", handlePointerMove);
+    window.removeEventListener("pointerup", endPress);
+    window.removeEventListener("pointercancel", cancelPress);
+    if (state.longPressTimer) {
+      clearTimeout(state.longPressTimer);
+      state.longPressTimer = null;
+    }
+    pressRef.current = null;
+    // 取消不吸附、不写回：保持原来的 side / offsetY（内部状态没动）
+    suppressClickRef.current = true;
+    setDragging(false);
+    setDragPos(null);
   }
 
   function beginPress(event: ReactPointerEvent, kind: "bar" | "panel") {
@@ -376,7 +450,12 @@ export function EntryToc({
     pressRef.current = state;
     window.addEventListener("pointermove", handlePointerMove);
     window.addEventListener("pointerup", endPress);
-    window.addEventListener("pointercancel", endPress);
+    window.addEventListener("pointercancel", cancelPress);
+  }
+
+  function changeExpanded(next: boolean) {
+    setExpanded(next);
+    onExpandedChange?.(next);
   }
 
   function handleBarClick() {
@@ -384,7 +463,7 @@ export function EntryToc({
       suppressClickRef.current = false;
       return;
     }
-    setExpanded(true);
+    changeExpanded(true);
   }
 
   function togglePinned() {
@@ -433,7 +512,7 @@ export function EntryToc({
                 <motion.div
                   role="dialog"
                   aria-modal="true"
-                  aria-label={t("entry.toc")}
+                  aria-label={t("appearance_reading.toc_panel")}
                   initial={{ x: drawerOnLeft ? "-100%" : "100%" }}
                   animate={{ x: 0 }}
                   exit={{ x: drawerOnLeft ? "-100%" : "100%" }}
@@ -512,7 +591,7 @@ export function EntryToc({
         </div>
 
         <nav
-          aria-label={t("entry.toc")}
+          aria-label={t("appearance_reading.toc_panel")}
           className={cn(
             "pointer-events-none absolute right-1 top-1/2 w-56 max-h-[70%] -translate-y-1/2 translate-x-2 overflow-y-auto rounded-xl border border-border/60 bg-card/85 p-2 opacity-0 shadow-nf backdrop-blur-xl",
             "transition-[opacity,transform] duration-200 ease-out",
@@ -556,10 +635,24 @@ export function EntryToc({
     ? { left: dragPos.x, top: dragPos.y, transform: "translate(-50%, -50%)" }
     : null;
 
+  // 锚定：按 offsetY 求中心点，再用元素实际高度夹进正文区，避免 offsetY=0/1 或
+  // 目录条↔面板高度差导致溢出。容器尺寸未知时退回百分比 + translateY(-50%)。
+  const anchoredTop = (ratio: number, elHeight: number): CSSProperties => {
+    if (layout.height > 0 && elHeight > 0) {
+      const half = elHeight / 2;
+      const center = clamp(
+        ratio * layout.height,
+        half + 8,
+        Math.max(half + 8, layout.height - half - 8),
+      );
+      return { top: `${center - half}px` };
+    }
+    return { top: `${ratio * 100}%`, transform: "translateY(-50%)" };
+  };
+
   const barStyle: CSSProperties = dragOverride ?? {
     ...(side === "left" ? { left: EDGE_GAP } : { right: EDGE_GAP }),
-    top: `${offsetY * 100}%`,
-    transform: "translateY(-50%)",
+    ...anchoredTop(offsetY, barHeight),
   };
 
   const panelStyle: CSSProperties = {
@@ -567,8 +660,7 @@ export function EntryToc({
       ...(side === "left"
         ? { left: pinned ? 0 : EDGE_GAP }
         : { right: pinned ? 0 : EDGE_GAP }),
-      top: `${offsetY * 100}%`,
-      transform: "translateY(-50%)",
+      ...anchoredTop(offsetY, panelHeight),
     }),
     maxHeight: "70%",
   };
@@ -625,7 +717,10 @@ export function EntryToc({
         <span className="rounded-full bg-secondary px-1.5 text-[10px] font-medium leading-4 text-muted-foreground">
           {items.length}
         </span>
-        <div className="ml-auto flex items-center gap-0.5">
+        <div
+          className="ml-auto flex items-center gap-0.5"
+          onPointerDown={(event) => event.stopPropagation()}
+        >
           <button
             type="button"
             aria-label={
@@ -645,7 +740,7 @@ export function EntryToc({
           <button
             type="button"
             aria-label={t("appearance_reading.toc_collapse")}
-            onClick={() => setExpanded(false)}
+            onClick={() => changeExpanded(false)}
             className="flex size-7 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 hover:bg-item-hover hover:text-foreground"
           >
             <Minus className="size-4" />
@@ -653,7 +748,7 @@ export function EntryToc({
         </div>
       </div>
       <nav
-        aria-label={t("entry.toc")}
+        aria-label={t("appearance_reading.toc_panel")}
         className="min-h-0 flex-1 overflow-y-auto p-1.5"
       >
         <ul className="space-y-0.5">
