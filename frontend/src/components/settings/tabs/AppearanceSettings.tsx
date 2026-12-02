@@ -11,11 +11,11 @@ import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useTheme,
-  themes,
+  getThemeOptions,
+  setLightTheme,
+  setDarkTheme,
   type Theme,
   type ThemeOption,
-  type LightThemeId,
-  type DarkThemeId,
 } from "@/hooks/useTheme";
 import { useAppearanceSettings } from "@/hooks/useAppearanceSettings";
 import {
@@ -48,9 +48,17 @@ import type {
   TimelineGranularity,
   TimelineTimeBasis,
 } from "@/lib/timeline-model";
-import { updateAppearanceSettings } from "@/api";
+import { importThemeMarketplace, searchThemeMarketplace, updateAppearanceSettings } from "@/api";
+import { convertVscodeTheme, parseVscodeThemeJson, vscodeThemeSlug } from "@/themes/vscode-theme";
+import {
+  listImportedThemes,
+  removeImportedTheme,
+  upsertImportedTheme,
+} from "@/themes/imported-themes";
+import { showToast } from "@/stores/toast-store";
+import type { ThemeMarketplaceItem } from "@/types/theme-marketplace";
 import { cn } from "@/lib/utils";
-import { Button, Input, Label, NumberField } from "@heroui/react";
+import { Button, Input, Label, Modal, NumberField } from "@heroui/react";
 import { FeedAvatar } from "@/components/ui/feed-avatar";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { ArticlePaneFrame } from "@/lib/article-pane-style";
@@ -61,9 +69,12 @@ import {
   LayoutGrid,
   Palette,
   PanelTop,
+  Search,
   Shapes,
   Smartphone,
+  Store,
   Type,
+  X,
 } from "lucide-react";
 import {
   FileTextIcon,
@@ -106,11 +117,16 @@ function ThemeSwatchRow({
   options,
   value,
   onSelect,
+  deletableIds,
+  onDelete,
 }: {
   title: string;
   options: ThemeOption[];
   value: string;
   onSelect: (id: string) => void;
+  /** 这些 id 是「导入主题」，hover 时显示删除按钮 */
+  deletableIds?: Set<string>;
+  onDelete?: (id: string) => void;
 }) {
   const { t } = useTranslation();
 
@@ -121,50 +137,69 @@ function ThemeSwatchRow({
         {options.map((option) => {
           const isActive = option.id === value;
           const ink = swatchInk(option.color);
+          const deletable = deletableIds?.has(option.id) ?? false;
+          const label = t(`theme.themes.${option.id}`, { defaultValue: option.name });
           return (
-            <button
-              key={option.id}
-              type="button"
-              onClick={() => onSelect(option.id)}
-              aria-pressed={isActive}
-              title={t(`theme.themes.${option.id}`)}
-              className={cn(
-                "group relative overflow-hidden rounded-xl border p-1.5 text-left transition-all",
-                isActive
-                  ? "border-primary/60 bg-primary/5 shadow-nf-sm"
-                  : "border-border/60 bg-background/40 hover:border-border hover:bg-item-hover",
-              )}
-            >
-              <span
-                aria-hidden
-                className="flex h-14 w-full flex-col justify-end gap-1 rounded-lg p-2"
-                style={{ backgroundColor: option.color }}
+            <div key={option.id} className="group relative">
+              <button
+                type="button"
+                onClick={() => onSelect(option.id)}
+                aria-pressed={isActive}
+                title={label}
+                className={cn(
+                  "relative w-full overflow-hidden rounded-xl border p-1.5 text-left transition-all",
+                  isActive
+                    ? "border-primary/60 bg-primary/5 shadow-nf-sm"
+                    : "border-border/60 bg-background/40 hover:border-border hover:bg-item-hover",
+                )}
               >
                 <span
-                  className="h-1.5 w-2/3 rounded-full"
-                  style={{ backgroundColor: ink }}
-                />
-                <span
-                  className="h-1.5 w-1/2 rounded-full"
-                  style={{ backgroundColor: ink }}
-                />
-              </span>
-              <span className="mt-1.5 flex items-center gap-1.5 px-0.5">
-                <span
-                  className="size-2.5 shrink-0 rounded-full border border-border"
+                  aria-hidden
+                  className="flex h-14 w-full flex-col justify-end gap-1 rounded-lg p-2"
                   style={{ backgroundColor: option.color }}
-                />
-                <span className="truncate text-xs font-medium text-foreground">
-                  {t(`theme.themes.${option.id}`)}
-                </span>
-                {isActive && (
-                  <Check
-                    className="ml-auto size-3.5 shrink-0 text-primary"
-                    strokeWidth={2.5}
+                >
+                  <span
+                    className="h-1.5 w-2/3 rounded-full"
+                    style={{ backgroundColor: ink }}
                   />
-                )}
-              </span>
-            </button>
+                  <span
+                    className="h-1.5 w-1/2 rounded-full"
+                    style={{ backgroundColor: ink }}
+                  />
+                </span>
+                <span className="mt-1.5 flex items-center gap-1.5 px-0.5">
+                  <span
+                    className="size-2.5 shrink-0 rounded-full border border-border"
+                    style={{ backgroundColor: option.color }}
+                  />
+                  <span className="truncate text-xs font-medium text-foreground">
+                    {label}
+                  </span>
+                  {isActive && (
+                    <Check
+                      className="ml-auto size-3.5 shrink-0 text-primary"
+                      strokeWidth={2.5}
+                    />
+                  )}
+                </span>
+              </button>
+              {deletable && onDelete && (
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    if (window.confirm(t("theme.import.delete_confirm"))) {
+                      onDelete(option.id);
+                    }
+                  }}
+                  aria-label={t("theme.import.delete")}
+                  title={t("theme.import.delete")}
+                  className="absolute right-1 top-1 hidden size-5 items-center justify-center rounded-full bg-background/90 text-muted-foreground shadow-nf-sm hover:text-danger group-hover:flex"
+                >
+                  <X className="size-3" strokeWidth={2.5} />
+                </button>
+              )}
+            </div>
           );
         })}
       </div>
@@ -172,7 +207,201 @@ function ThemeSwatchRow({
   );
 }
 
-/** 分区卡片：图标 + 标题 + 描述 + 右侧操作，下面装设置行（纯展示，无状态） */
+/** 安装量可读化：1234 → 1.2K，1200000 → 1.2M。 */
+function formatInstallsCount(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) return "0";
+  if (value >= 1_000_000) {
+    const n = value / 1_000_000;
+    return `${value % 1_000_000 === 0 ? n.toFixed(0) : n.toFixed(1)}M`;
+  }
+  if (value >= 1_000) {
+    const n = value / 1_000;
+    return `${value % 1_000 === 0 ? n.toFixed(0) : n.toFixed(1)}K`;
+  }
+  return String(Math.round(value));
+}
+
+/**
+ * 从 VS Code Marketplace 搜索并导入主题配色。
+ * 只处理 colors → HeroUI token；hasInclude 的继承主题跳过。
+ */
+function VSCodeThemeImportModal({
+  isOpen,
+  onClose,
+  onImported,
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+  onImported: () => void;
+}) {
+  const { t } = useTranslation();
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<ThemeMarketplaceItem[]>([]);
+  const [searched, setSearched] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [importingId, setImportingId] = useState<string | null>(null);
+
+  const runSearch = useCallback(async () => {
+    setSearching(true);
+    try {
+      const items = await searchThemeMarketplace(query.trim());
+      setResults(items);
+      setSearched(true);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : String(error));
+    } finally {
+      setSearching(false);
+    }
+  }, [query]);
+
+  const handleImport = useCallback(
+    async (item: ThemeMarketplaceItem) => {
+      setImportingId(item.extensionId);
+      try {
+        const result = await importThemeMarketplace(item.extensionId);
+        let success = 0;
+        let skipped = 0;
+        let failed = 0;
+        for (const theme of result.themes) {
+          if (theme.hasInclude) {
+            skipped += 1;
+            continue;
+          }
+          try {
+            const raw = parseVscodeThemeJson(theme.contents);
+            const converted = convertVscodeTheme(raw);
+            const rawName = typeof raw.name === "string" ? raw.name : "";
+            const name = theme.label.trim() || rawName.trim() || item.displayName;
+            const id = vscodeThemeSlug(name);
+            upsertImportedTheme({
+              id,
+              name,
+              mode: converted.mode,
+              source: item.extensionId,
+              tokens: converted.tokens,
+              importedAt: Date.now(),
+            });
+            // 选进对应亮/暗槽位；若当前正处在该 mode，applyTheme 会立即生效。
+            if (converted.mode === "light") setLightTheme(id);
+            else setDarkTheme(id);
+            success += 1;
+          } catch {
+            failed += 1;
+          }
+        }
+        if (success > 0) showToast(t("theme.import.success", { n: success }));
+        if (skipped > 0) showToast(t("theme.import.skipped_include", { n: skipped }));
+        if (failed > 0) showToast(t("theme.import.failed", { n: failed }));
+        if (success === 0 && skipped === 0 && failed === 0) {
+          showToast(t("theme.import.empty"));
+        }
+        onImported();
+      } catch (error) {
+        showToast(error instanceof Error ? error.message : String(error));
+      } finally {
+        setImportingId(null);
+      }
+    },
+    [onImported, t],
+  );
+
+  return (
+    <Modal>
+      <Modal.Backdrop
+        isOpen={isOpen}
+        onOpenChange={(open) => {
+          if (!open) onClose();
+        }}
+      >
+        <Modal.Container>
+          <Modal.Dialog className="max-w-lg">
+            <Modal.Header>
+              <Modal.Heading>{t("theme.import.title")}</Modal.Heading>
+            </Modal.Header>
+            <Modal.Body className="space-y-3">
+              <p className="text-xs text-muted-foreground">{t("theme.import.desc")}</p>
+              <div className="flex items-center gap-2">
+                <Input
+                  aria-label={t("theme.import.search_placeholder")}
+                  placeholder={t("theme.import.search_placeholder")}
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      void runSearch();
+                    }
+                  }}
+                  autoFocus
+                />
+                <Button
+                  variant="secondary"
+                  isDisabled={searching}
+                  onPress={() => void runSearch()}
+                  className="shrink-0"
+                >
+                  <Search className="size-4" />
+                  {t("theme.import.search")}
+                </Button>
+              </div>
+              <div className="max-h-[22rem] space-y-2 overflow-y-auto">
+                {results.map((item) => (
+                  <div
+                    key={item.extensionId}
+                    className="flex items-start gap-3 rounded-lg border border-border/60 bg-background/40 p-2.5"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate text-sm font-medium text-foreground">
+                          {item.displayName}
+                        </span>
+                        {item.installs > 0 && (
+                          <span className="shrink-0 text-[11px] text-muted-foreground">
+                            {t("theme.import.installs", { n: formatInstallsCount(item.installs) })}
+                          </span>
+                        )}
+                      </div>
+                      <div className="truncate text-xs text-muted-foreground">{item.publisher}</div>
+                      {item.description && (
+                        <div className="mt-1 line-clamp-2 text-xs text-muted-foreground">
+                          {item.description}
+                        </div>
+                      )}
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      isDisabled={importingId !== null}
+                      onPress={() => void handleImport(item)}
+                      className="shrink-0"
+                    >
+                      {importingId === item.extensionId
+                        ? t("theme.import.importing")
+                        : t("theme.import.import")}
+                    </Button>
+                  </div>
+                ))}
+                {searched && results.length === 0 && !searching && (
+                  <div className="py-6 text-center text-xs text-muted-foreground">
+                    {t("theme.import.no_results")}
+                  </div>
+                )}
+              </div>
+            </Modal.Body>
+            <Modal.Footer>
+              <Button variant="ghost" onPress={onClose}>
+                {t("theme.import.close")}
+              </Button>
+            </Modal.Footer>
+            <Modal.CloseTrigger />
+          </Modal.Dialog>
+        </Modal.Container>
+      </Modal.Backdrop>
+    </Modal>
+  );
+}
+
+
 function SectionCard({
   icon,
   title,
@@ -290,6 +519,31 @@ export function AppearanceSettings() {
     darkTheme,
     setDarkTheme,
   } = useTheme();
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  // 导入/删除主题后自增，触发下面 options 重新读取 localStorage。
+  const [importedThemesVersion, setImportedThemesVersion] = useState(0);
+  const lightThemeOptions = useMemo(
+    () => getThemeOptions("light"),
+    [importedThemesVersion],
+  );
+  const darkThemeOptions = useMemo(
+    () => getThemeOptions("dark"),
+    [importedThemesVersion],
+  );
+  const importedThemeIds = useMemo(
+    () => new Set(listImportedThemes().map((item) => item.id)),
+    [importedThemesVersion],
+  );
+  const handleDeleteImportedTheme = useCallback(
+    (id: string) => {
+      // 删的是当前选中项 → 回退到内置默认，避免 data-theme 指向已删主题。
+      if (lightTheme === id) setLightTheme("light");
+      if (darkTheme === id) setDarkTheme("dark");
+      removeImportedTheme(id);
+      setImportedThemesVersion((version) => version + 1);
+    },
+    [darkTheme, lightTheme, setDarkTheme, setLightTheme],
+  );
   const queryClient = useQueryClient();
   const cardImageSize = useUISettingKey("cardImageSize");
   const cardPreviewLines = useUISettingKey("cardPreviewLines");
@@ -637,16 +891,30 @@ export function AppearanceSettings() {
           <div className="space-y-2.5">
             <ThemeSwatchRow
               title={t("theme.light_palette")}
-              options={themes.light}
+              options={lightThemeOptions}
               value={lightTheme}
-              onSelect={(id) => setLightTheme(id as LightThemeId)}
+              onSelect={(id) => setLightTheme(id)}
+              deletableIds={importedThemeIds}
+              onDelete={handleDeleteImportedTheme}
             />
             <ThemeSwatchRow
               title={t("theme.dark_palette")}
-              options={themes.dark}
+              options={darkThemeOptions}
               value={darkTheme}
-              onSelect={(id) => setDarkTheme(id as DarkThemeId)}
+              onSelect={(id) => setDarkTheme(id)}
+              deletableIds={importedThemeIds}
+              onDelete={handleDeleteImportedTheme}
             />
+            <div>
+              <Button
+                size="sm"
+                variant="secondary"
+                onPress={() => setImportModalOpen(true)}
+              >
+                <Store className="size-4" />
+                {t("theme.import.button")}
+              </Button>
+            </div>
           </div>
         </div>
         <div className="mt-3 border-t border-border/60 pt-3">
@@ -655,6 +923,11 @@ export function AppearanceSettings() {
           </SettingRow>
         </div>
       </SectionCard>
+      <VSCodeThemeImportModal
+        isOpen={importModalOpen}
+        onClose={() => setImportModalOpen(false)}
+        onImported={() => setImportedThemesVersion((version) => version + 1)}
+      />
 
       {/* 阅读与列表（对齐 Nextflux 的 Appearance / Readability）
           21 批之后这一节不再只是本机偏好：全部随服务端同步（只有「界面字号」按设备各存一套），

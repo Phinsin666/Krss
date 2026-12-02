@@ -21,6 +21,8 @@ vi.mock("@tanstack/react-query", () => ({
 
 vi.mock("@/api", () => ({
   updateAppearanceSettings: vi.fn(),
+  searchThemeMarketplace: vi.fn(),
+  importThemeMarketplace: vi.fn(),
 }));
 
 vi.mock("@/hooks/useTheme", () => ({
@@ -34,6 +36,12 @@ vi.mock("@/hooks/useTheme", () => ({
     fontSize: "medium",
     setFontSize: vi.fn(),
   }),
+  getThemeOptions: (mode: "light" | "dark") =>
+    mode === "light"
+      ? [{ id: "light", name: "Light", color: "#ffffff" }]
+      : [{ id: "dark", name: "Dark", color: "#1e1e1e" }],
+  setLightTheme: vi.fn(),
+  setDarkTheme: vi.fn(),
   themes: {
     light: [{ id: "light", label: "Light" }],
     dark: [{ id: "dark", label: "Dark" }],
