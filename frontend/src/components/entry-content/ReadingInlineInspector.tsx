@@ -10,11 +10,10 @@ import type { ReadingRole } from "@/lib/reading-style";
 /**
  * 正文就地编辑的外壳（与设置页共用同一个 `ReadingAppearanceEditor`）。
  *
- * 桌面：贴右侧的抽屉（不挡正文，仍可继续点文中别的元素切换角色）；
+ * 桌面：贴着被点元素浮出的小面板（不遮挡太多内容，改完随手点别处即可切换角色）；
  * 窄屏（<640px）：底部 Sheet。
  *
- * 这里只负责外壳；角色栏、控件、恢复默认都在编辑器里。`anchor` 参数仅为兼容旧调用
- * 保留，抽屉不再贴着被点元素定位（那是「浮层」形态，已按「按入口自动选壳」统一掉）。
+ * 这里只负责外壳；角色栏、控件、恢复默认都在编辑器里。
  */
 export interface InlineAnchor {
   left: number;
@@ -24,6 +23,10 @@ export interface InlineAnchor {
   width: number;
   height: number;
 }
+
+const PANEL_WIDTH = 360;
+const GAP = 8;
+const MAX_PANEL_HEIGHT = 480;
 
 function useIsNarrow(): boolean {
   const [narrow, setNarrow] = useState(() =>
@@ -37,8 +40,23 @@ function useIsNarrow(): boolean {
   return narrow;
 }
 
+function useViewport(): { vw: number; vh: number } {
+  const [size, setSize] = useState(() =>
+    typeof window !== "undefined"
+      ? { vw: window.innerWidth, vh: window.innerHeight }
+      : { vw: 1024, vh: 768 },
+  );
+  useEffect(() => {
+    const onResize = () => setSize({ vw: window.innerWidth, vh: window.innerHeight });
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  return size;
+}
+
 export function ReadingInlineInspector({
   role,
+  anchor,
   onClose,
 }: {
   role: ReadingRole;
@@ -47,6 +65,7 @@ export function ReadingInlineInspector({
 }) {
   const { t } = useTranslation();
   const narrow = useIsNarrow();
+  const { vw, vh } = useViewport();
   const titleId = "reading-inline-title";
 
   useEffect(() => {
@@ -75,6 +94,45 @@ export function ReadingInlineInspector({
     </div>
   );
 
+  const renderDesktop = () => {
+    let left: number;
+    let top: number;
+    let maxHeight: number;
+
+    if (anchor) {
+      left = Math.min(Math.max(GAP, anchor.left), Math.max(GAP, vw - PANEL_WIDTH - GAP));
+      const belowTop = anchor.bottom + GAP;
+      const spaceBelow = vh - belowTop - GAP;
+      const spaceAbove = anchor.top - GAP * 2;
+      if (spaceBelow >= 280 || spaceBelow >= spaceAbove) {
+        top = belowTop;
+        maxHeight = Math.min(MAX_PANEL_HEIGHT, Math.max(200, spaceBelow));
+      } else {
+        maxHeight = Math.min(MAX_PANEL_HEIGHT, Math.max(200, spaceAbove));
+        top = Math.max(GAP, anchor.top - GAP - maxHeight);
+      }
+    } else {
+      left = Math.max(GAP, (vw - PANEL_WIDTH) / 2);
+      top = Math.max(GAP, Math.min(120, vh * 0.12));
+      maxHeight = Math.min(MAX_PANEL_HEIGHT, vh - GAP * 2);
+    }
+
+    return (
+      <div
+        role="dialog"
+        aria-modal="false"
+        aria-labelledby={titleId}
+        className="fixed z-[61] flex flex-col overflow-hidden rounded-xl border border-border/60 bg-popover shadow-2xl"
+        style={{ left, top, width: PANEL_WIDTH, maxHeight }}
+      >
+        {header}
+        <div className="min-h-0 flex-1 overflow-y-auto p-3">
+          <ReadingAppearanceEditor initialRole={role} />
+        </div>
+      </div>
+    );
+  };
+
   return createPortal(
     <>
       {narrow && (
@@ -98,17 +156,7 @@ export function ReadingInlineInspector({
           </div>
         </div>
       ) : (
-        <aside
-          role="dialog"
-          aria-modal="false"
-          aria-labelledby={titleId}
-          className="fixed right-0 top-0 z-[61] flex h-full w-full max-w-[380px] flex-col border-l border-border/60 bg-background shadow-2xl"
-        >
-          {header}
-          <div className="min-h-0 flex-1 overflow-hidden p-3">
-            <ReadingAppearanceEditor initialRole={role} />
-          </div>
-        </aside>
+        renderDesktop()
       )}
     </>,
     document.body,

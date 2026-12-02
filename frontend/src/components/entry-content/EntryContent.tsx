@@ -100,6 +100,15 @@ export function EntryContent({
   const { scrollRef, isAtTop, scrollNode } = useEntryContentScroll(entryId);
   // #13 在阅读栏里直接加载原站
   const [showOriginalSite, setShowOriginalSite] = useState(false);
+  /** 编辑外观（阶段⑥）：开关在工具栏，状态提到父级，Header 与 Body 共享 */
+  const [inlineEditMode, setInlineEditMode] = useState(false);
+  const canInlineEdit = !embedded && contentType !== "social";
+  useEffect(() => {
+    if (!canInlineEdit) setInlineEditMode(false);
+  }, [canInlineEdit]);
+  useEffect(() => {
+    setInlineEditMode(false);
+  }, [entryId]);
   // 微信公众号拒绝被 iframe 内嵌，改由后端插件代理出可内嵌的 HTML。
   const originalSiteSrc =
     entry?.url && isWeChatArticleUrl(entry.url)
@@ -327,6 +336,9 @@ export function EntryContent({
         translationError={translationError}
         translationUsage={translationUsage}
         isMobile={isMobile}
+        inlineEditVisible={canInlineEdit}
+        inlineEditMode={inlineEditMode}
+        onToggleInlineEdit={() => setInlineEditMode((value) => !value)}
         onBack={onBack}
         onClose={onClose}
         isOriginalSiteActive={showOriginalSite}
@@ -362,6 +374,7 @@ export function EntryContent({
         scrollRef={embedded ? noopRef : scrollRef}
         scrollNode={embedded ? null : scrollNode}
         embedded={embedded}
+        editMode={inlineEditMode}
         displayContent={displayContent}
         displayBlocks={translatedContentBlocks}
         highlightContent={highlightContent}

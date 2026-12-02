@@ -44,9 +44,7 @@ export function ReadingAppearancePreviewCard() {
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
       <div className="pointer-events-none min-w-0 flex-1 overflow-hidden rounded-lg border border-border/60 bg-background/40">
-        <div className="max-h-52 overflow-hidden">
-          <ReadingStylePreview style={readingStyle} legacy={legacy} />
-        </div>
+        <ReadingStylePreview style={readingStyle} legacy={legacy} />
       </div>
       <Button
         variant="secondary"

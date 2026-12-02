@@ -5,7 +5,6 @@ import { useFeeds } from "@/hooks/useFeeds";
 import { apiUrl } from "@/lib/server-url";
 import { isSafeUrl } from "@/lib/url";
 import type { ArticleContentBlock } from "@/components/ui/article-content";
-import { SlidersHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { findInlineRole, roleElements } from "@/lib/inline-role";
 import type { ReadingRole } from "@/lib/reading-style";
@@ -43,6 +42,8 @@ interface EntryContentBodyProps {
   summaryError?: string | null;
   /** 降级提示（如正文来自列表缓存、可能被截断） */
   notice?: string;
+  /** 编辑外观模式：由父级工具栏统一开关 */
+  editMode?: boolean;
 }
 
 export function EntryContentBody({
@@ -59,6 +60,7 @@ export function EntryContentBody({
   isLoadingSummary,
   summaryError,
   notice,
+  editMode: editModeProp,
 }: EntryContentBodyProps) {
   const { t } = useTranslation();
   const { publishedLong, readingTime } = useEntryMeta(entry, displayContent);
@@ -74,7 +76,7 @@ export function EntryContentBody({
   // 只在完整文章视图开放（内嵌时间线/社交视图不显示开关），避免抢走宿主交互。
   const canInlineEdit = !embedded && !isSocial;
   const articleRef = useRef<HTMLElement | null>(null);
-  const [editMode, setEditMode] = useState(false);
+  const editMode = editModeProp ?? false;
   const [inlineTarget, setInlineTarget] = useState<
     { role: ReadingRole; anchor: InlineAnchor } | null
   >(null);
@@ -118,12 +120,13 @@ export function EntryContentBody({
     };
   }, []);
 
-  // 编辑态开关：退出时同时清掉描边/浮层（不放在 effect 里，避免级联渲染）。
-  const exitEdit = () => {
-    clearHover();
-    setInlineTarget(null);
-    setEditMode(false);
-  };
+  // 退出编辑态（工具栏关掉开关）时清掉描边/浮层。
+  useEffect(() => {
+    if (!editMode) {
+      clearHover();
+      setInlineTarget(null);
+    }
+  }, [editMode, clearHover]);
 
   // 只负责给 <html> 打标记（CSS 兜底用），卸载时移除。
   useEffect(() => {
@@ -354,31 +357,6 @@ export function EntryContentBody({
           bodyRef={setBodyNode}
         />
       </article>
-
-      {canInlineEdit && (
-        <button
-          type="button"
-          onClick={() => (editMode ? exitEdit() : setEditMode(true))}
-          aria-pressed={editMode}
-          aria-label={t(
-            editMode
-              ? "appearance_reading.inline_exit"
-              : "appearance_reading.inline_enter",
-          )}
-          className={cn(
-            "fixed right-4 z-30 flex items-center gap-1.5 rounded-full border px-3 py-2 text-sm shadow-lg transition-colors md:right-6",
-            "bottom-[max(6.25rem,calc(env(safe-area-inset-bottom)+4.5rem))] md:bottom-20",
-            editMode
-              ? "border-primary/60 bg-primary text-primary-foreground"
-              : "border-border bg-background/85 text-muted-foreground backdrop-blur hover:text-foreground",
-          )}
-        >
-          <SlidersHorizontal className="size-4" />
-          <span className="hidden sm:inline">
-            {t("appearance_reading.inline_toggle")}
-          </span>
-        </button>
-      )}
 
       {inlineTarget && (
         <ReadingInlineInspector

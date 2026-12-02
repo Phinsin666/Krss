@@ -8,6 +8,7 @@ import {
   Languages,
   Lightbulb,
   MoreHorizontal,
+  SlidersHorizontal,
   Sparkles,
   Star,
   Type,
@@ -79,6 +80,10 @@ interface EntryContentHeaderProps {
   /** 问题③：翻译实际使用的服务/提供商/模型，用于顶栏 Tooltip（与列表徽章同口径）。 */
   translationUsage?: { service?: string; provider?: string; model?: string } | null;
   isMobile?: boolean;
+  /** 编辑外观（阶段④/⑥）：开关放在工具栏，由父级统一控制正文的就地编辑态 */
+  inlineEditVisible?: boolean;
+  inlineEditMode?: boolean;
+  onToggleInlineEdit?: () => void;
   onBack?: () => void;
   /**
    * 28-5：桌面第三栏（正文区）左上角的关闭按钮。
@@ -169,6 +174,9 @@ export function EntryContentHeader({
   summaryUsage,
   translationUsage,
   isMobile,
+  inlineEditVisible = false,
+  inlineEditMode = false,
+  onToggleInlineEdit,
   onBack,
   onClose,
   isOriginalSiteActive = false,
@@ -252,6 +260,25 @@ export function EntryContentHeader({
                   {title}
                 </div>
               </div>
+
+              {inlineEditVisible && onToggleInlineEdit ? (
+                <button
+                  type="button"
+                  onClick={onToggleInlineEdit}
+                  aria-pressed={inlineEditMode}
+                  aria-label={t(
+                    inlineEditMode
+                      ? "appearance_reading.inline_exit"
+                      : "appearance_reading.inline_enter",
+                  )}
+                  className={cn(
+                    "flex size-9 shrink-0 items-center justify-center rounded-full transition-colors active:bg-item-hover",
+                    inlineEditMode ? "bg-primary/15 text-primary" : "text-muted-foreground",
+                  )}
+                >
+                  <SlidersHorizontal className="size-5" />
+                </button>
+              ) : null}
 
               {starReplacement ? (
                 <PluginItem
@@ -914,6 +941,32 @@ export function EntryContentHeader({
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
+          {inlineEditVisible && onToggleInlineEdit ? (
+            <button
+              type="button"
+              onClick={onToggleInlineEdit}
+              aria-pressed={inlineEditMode}
+              title={t(
+                inlineEditMode
+                  ? "appearance_reading.inline_exit"
+                  : "appearance_reading.inline_enter",
+              )}
+              aria-label={t(
+                inlineEditMode
+                  ? "appearance_reading.inline_exit"
+                  : "appearance_reading.inline_enter",
+              )}
+              className={cn(
+                "no-drag-region flex size-9 items-center justify-center rounded-full transition-colors duration-200 active:scale-95",
+                inlineEditMode
+                  ? "bg-primary/15 text-primary"
+                  : "text-muted-foreground hover:bg-item-hover hover:text-foreground",
+              )}
+            >
+              <SlidersHorizontal className="size-5" />
+            </button>
+          ) : null}
+
           {toolbarItems.map((item) =>
             item.placement === "toolbar" ? (
               <Fragment key={item.id}>{renderToolbarItem(item.id)}</Fragment>

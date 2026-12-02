@@ -145,7 +145,13 @@ export function RoleStyleControls({
         <Label className="sr-only">{propLabel}</Label>
         <NumberField.Group>
           <NumberField.DecrementButton>-</NumberField.DecrementButton>
-          <NumberField.Input placeholder={t("appearance_reading.role_unset")} />
+          <NumberField.Input
+            placeholder={
+              typeof defaults[prop] === "number"
+                ? String(defaults[prop])
+                : t("appearance_reading.role_unset")
+            }
+          />
           <NumberField.IncrementButton>+</NumberField.IncrementButton>
         </NumberField.Group>
       </NumberField>
@@ -157,17 +163,11 @@ export function RoleStyleControls({
       {props.map((prop) => {
         const current = (value as Record<string, unknown>)[prop];
         const isSet = current !== undefined && current !== null && current !== "";
-        const def = defs[prop];
-        const defaultVal = defaults[prop];
         return (
           <RolePropRow
             key={prop}
             label={t(`appearance_reading.role_prop_${prop}`)}
-            hint={
-              def.type === "number" && defaultVal !== undefined
-                ? t("appearance_reading.role_prop_default", { value: defaultVal })
-                : undefined
-            }
+
           >
             <div className="flex items-center gap-1">
               {renderControl(prop)}
