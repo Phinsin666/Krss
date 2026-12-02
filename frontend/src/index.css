@@ -1072,6 +1072,28 @@ body.mobile-document-scroll-locked {
   background-image: none;
 }
 
+/* 正文内小标题（h2 / h3）。默认值 = prose 插件当前实际渲染值（用 em 使其随正文字号缩放），
+   未分层规则赢过 @layer utilities 里的 prose-* 工具类。颜色暂不在此处设置（保持继承，
+   与原状逐像素一致），留到阶段③「按角色样式表」时再令牌化 --reading-hN-color。
+   h4–h6 因当前语料无样本，待补 fixture 实测后再加，避免凭肉眼估。 */
+.reading-prose :where(h2) {
+  font-size: var(--reading-h2-font-size, 1.5em);
+  font-weight: var(--reading-h2-font-weight, 700);
+  line-height: var(--reading-h2-line-height, 1.3333333);
+  letter-spacing: var(--reading-h2-letter-spacing, normal);
+  margin-top: var(--reading-h2-margin-top, 2em);
+  margin-bottom: var(--reading-h2-margin-bottom, 1em);
+}
+
+.reading-prose :where(h3) {
+  font-size: var(--reading-h3-font-size, 1.25em);
+  font-weight: var(--reading-h3-font-weight, 600);
+  line-height: var(--reading-h3-line-height, 1.6);
+  letter-spacing: var(--reading-h3-letter-spacing, normal);
+  margin-top: var(--reading-h3-margin-top, 1.6em);
+  margin-bottom: var(--reading-h3-margin-bottom, 0.6em);
+}
+
 html[data-quote-style="block"] .reading-prose blockquote {
   font-style: italic;
 }
