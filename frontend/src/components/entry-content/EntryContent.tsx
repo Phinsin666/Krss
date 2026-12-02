@@ -322,9 +322,9 @@ export function EntryContent({
     );
   }
 
-  // 桌面第三栏固定态：正文向对侧让出一栏给目录（约 288px）。
+  // 桌面第三栏固定态：正文向对侧让出一栏给目录（约 240px，容纳 224px 面板）。
   // 只有「已固定 + 当前确实展开」才让位；收起成目录条 / 移动端 / 嵌入模式都不留白。
-  const tocReservePx = !isMobile && !embedded && tocPinned && tocOpen ? 288 : 0;
+  const tocReservePx = !isMobile && !embedded && tocPinned && tocOpen ? 240 : 0;
 
   const entryBody = (
     <EntryContentBody
