@@ -193,7 +193,7 @@ function ThemeSwatchRow({
                   }}
                   aria-label={t("theme.import.delete")}
                   title={t("theme.import.delete")}
-                  className="absolute right-1 top-1 hidden size-5 items-center justify-center rounded-full bg-background/90 text-muted-foreground shadow-nf-sm hover:text-danger group-hover:flex"
+                  className="absolute right-1 top-1 hidden size-5 items-center justify-center rounded-full bg-background/90 text-muted-foreground shadow-nf-sm hover:text-danger group-hover:flex [@media(hover:none)]:flex [@media(hover:none)]:size-7"
                 >
                   <X className="size-3" strokeWidth={2.5} />
                 </button>
