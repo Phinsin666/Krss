@@ -7620,6 +7620,12 @@ const docTemplate = `{
                 "theme": {
                     "$ref": "#/definitions/internal_handler.uiThemePayload"
                 },
+                "themeLibrary": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
                 "ui": {
                     "type": "array",
                     "items": {
@@ -7646,6 +7652,12 @@ const docTemplate = `{
                 },
                 "theme": {
                     "$ref": "#/definitions/internal_handler.uiThemePayload"
+                },
+                "themeLibrary": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
                 },
                 "ui": {
                     "type": "array",

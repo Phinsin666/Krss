@@ -58,12 +58,13 @@ import {
 import { showToast } from "@/stores/toast-store";
 import type { ThemeMarketplaceItem } from "@/types/theme-marketplace";
 import { cn } from "@/lib/utils";
-import { Button, Input, Label, Modal, NumberField } from "@heroui/react";
+import { AlertDialog, Button, Chip, Input, Label, Modal, NumberField, Skeleton, Spinner } from "@heroui/react";
 import { FeedAvatar } from "@/components/ui/feed-avatar";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { ArticlePaneFrame } from "@/lib/article-pane-style";
 import { Select } from "@/components/ui/select";
 import {
+  ArrowRight,
   ArrowUpDown,
   Check,
   LayoutGrid,
@@ -188,9 +189,7 @@ function ThemeSwatchRow({
                   type="button"
                   onClick={(event) => {
                     event.stopPropagation();
-                    if (window.confirm(t("theme.import.delete_confirm"))) {
-                      onDelete(option.id);
-                    }
+                    onDelete(option.id);
                   }}
                   aria-label={t("theme.import.delete")}
                   title={t("theme.import.delete")}
@@ -240,6 +239,7 @@ function VSCodeThemeImportModal({
   const [searched, setSearched] = useState(false);
   const [searching, setSearching] = useState(false);
   const [importingId, setImportingId] = useState<string | null>(null);
+  const [importedIds, setImportedIds] = useState<Set<string>>(new Set());
 
   const runSearch = useCallback(async () => {
     setSearching(true);
@@ -299,7 +299,10 @@ function VSCodeThemeImportModal({
         }
         if (firstLightId) setLightTheme(firstLightId);
         if (firstDarkId) setDarkTheme(firstDarkId);
-        if (success > 0) showToast(t("theme.import.success", { n: success }));
+        if (success > 0) {
+          setImportedIds((prev) => new Set(prev).add(item.extensionId));
+          showToast(t("theme.import.success", { n: success }));
+        }
         if (skipped > 0) showToast(t("theme.import.skipped_include", { n: skipped }));
         if (failed > 0) showToast(t("theme.import.failed", { n: failed }));
         if (success === 0 && skipped === 0 && failed === 0) {
@@ -324,12 +327,19 @@ function VSCodeThemeImportModal({
         }}
       >
         <Modal.Container>
-          <Modal.Dialog className="max-w-lg">
-            <Modal.Header>
-              <Modal.Heading>{t("theme.import.title")}</Modal.Heading>
+          <Modal.Dialog className="max-w-2xl">
+            <Modal.Header className="flex items-start gap-3">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <Store className="size-5" strokeWidth={1.75} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <Modal.Heading>{t("theme.import.title")}</Modal.Heading>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                  {t("theme.import.desc")}
+                </p>
+              </div>
             </Modal.Header>
-            <Modal.Body className="space-y-3">
-              <p className="text-xs text-muted-foreground">{t("theme.import.desc")}</p>
+            <Modal.Body className="space-y-4">
               <div className="flex items-center gap-2">
                 <Input
                   aria-label={t("theme.import.search_placeholder")}
@@ -343,62 +353,122 @@ function VSCodeThemeImportModal({
                     }
                   }}
                   autoFocus
+                  className="flex-1"
                 />
                 <Button
-                  variant="secondary"
+                  variant="primary"
                   isDisabled={searching}
                   onPress={() => void runSearch()}
                   className="shrink-0"
                 >
-                  <Search className="size-4" />
+                  {searching ? <Spinner size="sm" /> : <Search className="size-4" />}
                   {t("theme.import.search")}
                 </Button>
               </div>
-              <div className="max-h-[22rem] space-y-2 overflow-y-auto">
-                {results.map((item) => (
-                  <div
-                    key={item.extensionId}
-                    className="flex items-start gap-3 rounded-lg border border-border/60 bg-background/40 p-2.5"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="truncate text-sm font-medium text-foreground">
-                          {item.displayName}
-                        </span>
-                        {item.installs > 0 && (
-                          <span className="shrink-0 text-[11px] text-muted-foreground">
-                            {t("theme.import.installs", { n: formatInstallsCount(item.installs) })}
+
+              <div className="max-h-[24rem] space-y-2 overflow-y-auto pr-0.5">
+                {searching && results.length === 0 && (
+                  <div className="space-y-2">
+                    {[0, 1, 2].map((index) => (
+                      <div
+                        key={index}
+                        className="flex items-center gap-3 rounded-xl border border-border/60 p-3"
+                      >
+                        <Skeleton className="size-9 rounded-lg" />
+                        <div className="flex-1 space-y-1.5">
+                          <Skeleton className="h-3.5 w-1/3 rounded" />
+                          <Skeleton className="h-3 w-2/3 rounded" />
+                        </div>
+                        <Skeleton className="h-8 w-16 rounded-lg" />
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {!searching && !searched && results.length === 0 && (
+                  <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border/70 py-10 text-center">
+                    <Search className="size-6 text-muted-foreground/60" />
+                    <p className="text-xs text-muted-foreground">
+                      {t("theme.import.search_placeholder")}
+                    </p>
+                  </div>
+                )}
+
+                {results.map((item) => {
+                  const imported = importedIds.has(item.extensionId);
+                  const importing = importingId === item.extensionId;
+                  return (
+                    <div
+                      key={item.extensionId}
+                      className="flex items-start gap-3 rounded-xl border border-border/60 bg-card/40 p-3 transition-colors hover:border-primary/40"
+                    >
+                      <span
+                        aria-hidden
+                        className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-sm font-semibold uppercase text-primary"
+                      >
+                        {(item.publisher || item.displayName || "?").slice(0, 1)}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="truncate text-sm font-medium text-foreground">
+                            {item.displayName}
                           </span>
+                          {item.installs > 0 && (
+                            <Chip size="sm">
+                              {t("theme.import.installs", {
+                                n: formatInstallsCount(item.installs),
+                              })}
+                            </Chip>
+                          )}
+                        </div>
+                        <div className="truncate text-xs text-muted-foreground">
+                          {item.publisher}
+                        </div>
+                        {item.description && (
+                          <div className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+                            {item.description}
+                          </div>
                         )}
                       </div>
-                      <div className="truncate text-xs text-muted-foreground">{item.publisher}</div>
-                      {item.description && (
-                        <div className="mt-1 line-clamp-2 text-xs text-muted-foreground">
-                          {item.description}
-                        </div>
-                      )}
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        isDisabled={importingId !== null}
+                        onPress={() => void handleImport(item)}
+                        className="shrink-0"
+                      >
+                        {importing ? (
+                          <>
+                            <Spinner size="sm" />
+                            {t("theme.import.importing")}
+                          </>
+                        ) : imported ? (
+                          <>
+                            <Check className="size-4" />
+                            {t("theme.import.imported")}
+                          </>
+                        ) : (
+                          t("theme.import.import")
+                        )}
+                      </Button>
                     </div>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      isDisabled={importingId !== null}
-                      onPress={() => void handleImport(item)}
-                      className="shrink-0"
-                    >
-                      {importingId === item.extensionId
-                        ? t("theme.import.importing")
-                        : t("theme.import.import")}
-                    </Button>
-                  </div>
-                ))}
+                  );
+                })}
+
                 {searched && results.length === 0 && !searching && (
-                  <div className="py-6 text-center text-xs text-muted-foreground">
-                    {t("theme.import.no_results")}
+                  <div className="flex flex-col items-center gap-2 py-10 text-center">
+                    <Store className="size-6 text-muted-foreground/60" />
+                    <p className="text-xs text-muted-foreground">
+                      {t("theme.import.no_results")}
+                    </p>
                   </div>
                 )}
               </div>
             </Modal.Body>
-            <Modal.Footer>
+            <Modal.Footer className="flex items-center justify-between gap-2">
+              <span className="hidden text-[11px] text-muted-foreground sm:block">
+                {t("theme.import.sync_note")}
+              </span>
               <Button variant="ghost" onPress={onClose}>
                 {t("theme.import.close")}
               </Button>
@@ -530,6 +600,8 @@ export function AppearanceSettings() {
     setDarkTheme,
   } = useTheme();
   const [importModalOpen, setImportModalOpen] = useState(false);
+  // 待删除的导入主题 id（null = 未弹出确认框）；用受控 AlertDialog 代替 window.confirm。
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   // 导入/删除主题后自增，触发下面 options 重新读取 localStorage。
   const [importedThemesVersion, setImportedThemesVersion] = useState(0);
   const lightThemeOptions = useMemo(
@@ -905,7 +977,7 @@ export function AppearanceSettings() {
               value={lightTheme}
               onSelect={(id) => setLightTheme(id)}
               deletableIds={importedThemeIds}
-              onDelete={handleDeleteImportedTheme}
+              onDelete={(id) => setPendingDeleteId(id)}
             />
             <ThemeSwatchRow
               title={t("theme.dark_palette")}
@@ -913,18 +985,26 @@ export function AppearanceSettings() {
               value={darkTheme}
               onSelect={(id) => setDarkTheme(id)}
               deletableIds={importedThemeIds}
-              onDelete={handleDeleteImportedTheme}
+              onDelete={(id) => setPendingDeleteId(id)}
             />
-            <div>
-              <Button
-                size="sm"
-                variant="secondary"
-                onPress={() => setImportModalOpen(true)}
-              >
-                <Store className="size-4" />
-                {t("theme.import.button")}
-              </Button>
-            </div>
+            <Button
+              variant="outline"
+              onPress={() => setImportModalOpen(true)}
+              className="h-auto w-full justify-start gap-3 rounded-xl border-dashed border-border/70 px-3 py-2.5 text-left"
+            >
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <Store className="size-5" strokeWidth={1.75} />
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="text-sm font-medium text-foreground">
+                  {t("theme.import.button")}
+                </span>
+                <span className="truncate text-xs text-muted-foreground">
+                  {t("theme.import.button_hint")}
+                </span>
+              </span>
+              <ArrowRight className="size-4 shrink-0 text-muted-foreground" />
+            </Button>
           </div>
         </div>
         <div className="mt-3 border-t border-border/60 pt-3">
@@ -938,6 +1018,39 @@ export function AppearanceSettings() {
         onClose={() => setImportModalOpen(false)}
         onImported={() => setImportedThemesVersion((version) => version + 1)}
       />
+      <AlertDialog>
+        <AlertDialog.Backdrop
+          isOpen={pendingDeleteId !== null}
+          onOpenChange={(open) => {
+            if (!open) setPendingDeleteId(null);
+          }}
+        >
+          <AlertDialog.Container>
+            <AlertDialog.Dialog>
+              <AlertDialog.Header>
+                <AlertDialog.Icon status="danger" />
+                <AlertDialog.Heading>{t("theme.import.delete_title")}</AlertDialog.Heading>
+              </AlertDialog.Header>
+              <AlertDialog.Body>{t("theme.import.delete_confirm")}</AlertDialog.Body>
+              <AlertDialog.Footer>
+                <Button variant="ghost" onPress={() => setPendingDeleteId(null)}>
+                  {t("theme.import.cancel")}
+                </Button>
+                <Button
+                  variant="danger"
+                  onPress={() => {
+                    if (pendingDeleteId) handleDeleteImportedTheme(pendingDeleteId);
+                    setPendingDeleteId(null);
+                  }}
+                >
+                  {t("theme.import.delete")}
+                </Button>
+              </AlertDialog.Footer>
+              <AlertDialog.CloseTrigger />
+            </AlertDialog.Dialog>
+          </AlertDialog.Container>
+        </AlertDialog.Backdrop>
+      </AlertDialog>
 
       {/* 阅读与列表（对齐 Nextflux 的 Appearance / Readability）
           21 批之后这一节不再只是本机偏好：全部随服务端同步（只有「界面字号」按设备各存一套），

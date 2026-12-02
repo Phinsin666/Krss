@@ -1458,6 +1458,10 @@ definitions:
         type: array
       theme:
         $ref: '#/definitions/internal_handler.uiThemePayload'
+      themeLibrary:
+        items:
+          type: integer
+        type: array
       ui:
         items:
           type: integer
@@ -1476,6 +1480,10 @@ definitions:
         type: array
       theme:
         $ref: '#/definitions/internal_handler.uiThemePayload'
+      themeLibrary:
+        items:
+          type: integer
+        type: array
       ui:
         items:
           type: integer

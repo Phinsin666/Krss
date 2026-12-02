@@ -311,6 +311,7 @@
     "accent_shuffle": "随机配色",
     "import": {
       "button": "从 VS Code 商店导入主题",
+      "button_hint": "搜索 VS Code Marketplace 的配色，一键导入",
       "title": "导入 VS Code 主题",
       "desc": "搜索 VS Code Marketplace 的配色主题，只导入配色（不含语法高亮）",
       "search_placeholder": "搜索主题名称，如 One Dark Pro",
@@ -324,7 +325,11 @@
       "empty": "没有找到可导入的颜色主题",
       "no_results": "未找到匹配的主题",
       "delete": "删除导入的主题",
-      "delete_confirm": "确定删除这个导入的主题吗？",
+      "delete_title": "删除导入的主题",
+      "delete_confirm": "确定删除这个导入的主题吗？删除后该配色将从所有设备移除。",
+      "imported": "已导入",
+      "sync_note": "导入的配色会同步到你的所有设备",
+      "cancel": "取消",
       "close": "关闭"
     }
   },

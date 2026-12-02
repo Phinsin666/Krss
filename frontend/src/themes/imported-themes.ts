@@ -1,14 +1,16 @@
 /**
  * 从 VS Code 商店导入的主题（只含配色 token）。
  *
- * 设计取舍：token 本身只存本地 localStorage，不随设置同步（体积大、且不同
- * 平台的商店主题可随时再导入）；设置同步只同步「选中了哪个主题 id」，换设备
- * 后若该 id 尚未导入，useTheme 会回退到内置默认主题。这是有意为之。
+ * 同步：token 库随设置同步（独立设置键 `ui.theme_library`），跨端/换浏览器一致 ——
+ * 这是产品明确要求的（移动端与 Web 频繁切换，只同步「选中了哪个 id」会导致另一台
+ * 设备没有这套配色而回退默认）。localStorage 仍作为首屏本地缓存。
  *
  * 模块导入时会读取已存主题并向 document.head 注入一段 `[data-theme]` 样式，
  * 保证首屏 applyTheme 之前这些主题就可用。
  */
 import { LS_KEYS, readLocalValue, writeLocalValue } from "@/lib/settings-storage";
+import { registerSettingsGroup, scheduleSettingsFlush } from "@/lib/settings-sync";
+import type { UISettingsThemeLibrary } from "@/types/settings";
 
 export type ImportedThemeMode = "light" | "dark";
 
@@ -87,6 +89,34 @@ export function getImportedTheme(id: string): ImportedTheme | undefined {
   return listImportedThemes().find((theme) => theme.id === id);
 }
 
+/** 主题库序列化后的体积上限：后端 `ui.theme_library` 上限 512KB，这里留余量。 */
+const MAX_LIBRARY_BYTES = 400 * 1024;
+
+/** 把超出体积上限的旧主题淘汰（按 importedAt 从旧到新，至少保留最新一条）。 */
+function enforceLibraryCap(themes: ImportedTheme[]): void {
+  while (themes.length > 1 && JSON.stringify(themes).length > MAX_LIBRARY_BYTES) {
+    let oldestIndex = 0;
+    for (let i = 1; i < themes.length; i += 1) {
+      const current = themes[i]!;
+      const oldest = themes[oldestIndex]!;
+      if (current.importedAt < oldest.importedAt) oldestIndex = i;
+    }
+    themes.splice(oldestIndex, 1);
+  }
+}
+
+/** 统一落盘（含体积淘汰）。不触发同步，供内部/远端覆盖使用。 */
+function writeThemes(themes: ImportedTheme[]): void {
+  enforceLibraryCap(themes);
+  writeLocalValue(LS_KEYS.importedThemes, JSON.stringify(themes));
+}
+
+function notifyImportedThemesChanged(): void {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("krss:imported-themes-changed"));
+  }
+}
+
 export function upsertImportedTheme(theme: ImportedTheme): void {
   const themes = listImportedThemes();
   const index = themes.findIndex((item) => item.id === theme.id);
@@ -95,14 +125,35 @@ export function upsertImportedTheme(theme: ImportedTheme): void {
   } else {
     themes.push(theme);
   }
-  writeLocalValue(LS_KEYS.importedThemes, JSON.stringify(themes));
+  writeThemes(themes);
   syncImportedThemeStyles();
+  notifyImportedThemesChanged();
+  scheduleSettingsFlush("ui.theme_library");
 }
 
 export function removeImportedTheme(id: string): void {
   const themes = listImportedThemes().filter((theme) => theme.id !== id);
-  writeLocalValue(LS_KEYS.importedThemes, JSON.stringify(themes));
+  writeThemes(themes);
   syncImportedThemeStyles();
+  notifyImportedThemesChanged();
+  scheduleSettingsFlush("ui.theme_library");
+}
+
+/** 当前主题库的同步载荷（`.themes` 为全部已导入主题的深拷贝）。 */
+export function getImportedThemeLibrary(): UISettingsThemeLibrary {
+  return { themes: listImportedThemes().map((theme) => ({ ...theme, tokens: { ...theme.tokens } })) };
+}
+
+/** 用服务端拉回的主题库覆盖本地（只落本地，不再反向触发同步）。 */
+function applyImportedThemeLibrary(value: UISettingsThemeLibrary): void {
+  const themes: ImportedTheme[] = [];
+  for (const item of value.themes) {
+    const theme = parseTheme(item);
+    if (theme) themes.push(theme);
+  }
+  writeThemes(themes);
+  syncImportedThemeStyles();
+  notifyImportedThemesChanged();
 }
 
 function escapeIdent(value: string): string {
@@ -154,3 +205,10 @@ export function themeOptionsFromImported(mode: ImportedThemeMode): { id: string;
 
 // 首屏就绪：模块加载即同步样式。
 syncImportedThemeStyles();
+
+// 注册到设置同步：导入/删除即推服务端；启动拉取时用服务端库覆盖本地。
+registerSettingsGroup({
+  key: "ui.theme_library",
+  read: getImportedThemeLibrary,
+  apply: applyImportedThemeLibrary,
+});
