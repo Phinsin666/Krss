@@ -422,6 +422,12 @@ body {
   color: var(--zh-muted);
 }
 
+.zh-qr-link {
+  color: var(--zh-primary);
+  text-decoration: underline;
+  word-break: break-all;
+}
+
 .zh-qr-close {
   font: inherit;
   font-size: 12px;

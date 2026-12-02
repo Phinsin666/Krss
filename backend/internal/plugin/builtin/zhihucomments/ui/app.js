@@ -1013,6 +1013,24 @@
             statusText.textContent = "二维码已过期，请关闭后重试。";
             return;
           }
+          if (status === "risk_control" || status === "error") {
+            statusText.textContent =
+              res.message ||
+              (status === "risk_control"
+                ? "知乎风控拦截：当前网络环境需要安全验证，请改用「粘贴 Cookie」登录。"
+                : "扫码登录失败，请重试。");
+            if (res.redirect) {
+              var secLink = document.createElement("a");
+              secLink.href = String(res.redirect);
+              secLink.target = "_blank";
+              secLink.rel = "noopener noreferrer";
+              secLink.textContent = "打开安全验证";
+              secLink.className = "zh-qr-link";
+              statusText.appendChild(document.createTextNode(" "));
+              statusText.appendChild(secLink);
+            }
+            return;
+          }
           if (status === "scanned") {
             statusText.textContent = "已扫码，请在手机上确认…";
           } else {

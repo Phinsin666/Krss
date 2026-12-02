@@ -328,9 +328,10 @@ type zhihuLoginQRCodeResponse struct {
 }
 
 type zhihuLoginStatusResponse struct {
-	Status  string `json:"status"` // not_scanned | scanned | success | expired
-	Cookie  string `json:"cookie,omitempty"`
-	Message string `json:"message,omitempty"`
+	Status   string `json:"status"` // not_scanned | scanned | success | expired | risk_control | error
+	Cookie   string `json:"cookie,omitempty"`
+	Message  string `json:"message,omitempty"`
+	Redirect string `json:"redirect,omitempty"`
 }
 
 // ZhihuLoginQRCode godoc
@@ -367,10 +368,10 @@ func (h *ProxyHandler) ZhihuLoginPoll(c echo.Context) error {
 	if strings.TrimSpace(key) == "" {
 		return Error(c, http.StatusBadRequest, "key is required")
 	}
-	status, cookie, message, err := h.zhihuLogin.PollQRCode(c.Request().Context(), key)
+	status, cookie, message, redirect, err := h.zhihuLogin.PollQRCode(c.Request().Context(), key)
 	if err != nil {
 		logger.Warn("zhihu qrcode poll failed", "module", "handler", "action", "request", "resource", "zhihu", "result", "failed", "error", err)
 		return Error(c, http.StatusBadGateway, "failed to poll zhihu qrcode")
 	}
-	return c.JSON(http.StatusOK, zhihuLoginStatusResponse{Status: status, Cookie: cookie, Message: message})
+	return c.JSON(http.StatusOK, zhihuLoginStatusResponse{Status: status, Cookie: cookie, Message: message, Redirect: redirect})
 }

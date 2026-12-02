@@ -87,3 +87,11 @@ func TestZhihuParseCookieString(t *testing.T) {
 	require.Contains(t, joined, "z_c0=abc")
 	require.Contains(t, joined, "d_c0=def")
 }
+
+// TestZhihuParseRiskControl 校验 403 风控响应能抽出 message 与安全验证跳转地址。
+func TestZhihuParseRiskControl(t *testing.T) {
+	body := `{"error":{"need_login":true,"redirect":"https://www.zhihu.com/account/unhuman?type=S6E3V1","code":40352,"message":"系统监测到您的网络环境存在异常"}}`
+	msg, redirect := parseZhihuRiskControl([]byte(body))
+	require.Contains(t, msg, "网络环境存在异常")
+	require.Contains(t, redirect, "/account/unhuman")
+}

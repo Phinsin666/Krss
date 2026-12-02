@@ -1396,6 +1396,25 @@
       "qr_success": "Login successful, cookie saved",
       "qr_failed": "Failed to create QR code, please retry",
       "qr_refresh": "Refresh QR code"
+    },
+    "zhihu_comments": {
+      "label": "Zhihu cookie (login required for comments)",
+      "description": "Zhihu's comment API needs a logged-in session. Paste your Zhihu cookie (must include z_c0, ideally d_c0 too); it is stored only in local settings and sent only to zhihu.com.",
+      "saved": "Saved",
+      "save_failed": "Failed to save",
+      "dirty_label": "Zhihu cookie",
+      "qr_login": "Scan to log in",
+      "qr_title": "Log in with Zhihu App",
+      "qr_hint": "Open Zhihu App → Me → Scan, then scan the QR code below and confirm on your phone. The cookie is saved automatically after login.",
+      "qr_mobile_hint": "On a phone you cannot scan your own screen: use another device, save the QR to Photos and pick it in Zhihu App, or paste the cookie directly.",
+      "qr_not_scanned": "Waiting for scan…",
+      "qr_scanned": "Scanned, please confirm on your phone",
+      "qr_expired": "QR code expired, please refresh",
+      "qr_success": "Login successful, cookie saved",
+      "qr_failed": "Failed to create QR code, please retry",
+      "qr_refresh": "Refresh QR code",
+      "qr_risk_control": "Zhihu's anti-crawl flagged the current network (server IP looks abnormal), so QR login cannot complete. Use 'Paste cookie' instead, or set a clean proxy for Zhihu and retry.",
+      "open_verify": "Open verification"
     }
   },
   "automation": {

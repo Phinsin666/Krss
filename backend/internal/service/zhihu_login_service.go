@@ -95,6 +95,11 @@ func setZhihuHeaders(req *http.Request, xsrf string) {
 	req.Header.Set("x-requested-with", "fetch")
 	req.Header.Set("content-type", "application/json;charset=UTF-8")
 	req.Header.Set("Accept", "application/json, text/plain, */*")
+	req.Header.Set("Accept-Language", "en-US,en;q=0.9")
+	// sec-ch-ua 客户端提示：缺了更容易被知乎反爬判成脚本（对齐参考实现的桌面头）。
+	req.Header.Set("sec-ch-ua", `"Not:A-Brand";v="99", "Google Chrome";v="145", "Chromium";v="145"`)
+	req.Header.Set("sec-ch-ua-mobile", "?0")
+	req.Header.Set("sec-ch-ua-platform", `"Windows"`)
 	if xsrf != "" {
 		req.Header.Set("x-xsrftoken", xsrf)
 	}
@@ -194,19 +199,22 @@ func (s *ZhihuLoginService) CreateQRCode(ctx context.Context) (url string, key s
 	return link, token, "data:image/png;base64," + base64.StdEncoding.EncodeToString(png), nil
 }
 
-// PollQRCode 轮询扫码状态，返回 (status, cookie, message)。
+// PollQRCode 轮询扫码状态，返回 (status, cookie, message, redirect)。
 //
-// status ∈ not_scanned | scanned | success | expired。成功时 cookie 是拼好的请求头格式
-// （须含 z_c0，尽量含 d_c0 与 _xsrf）。
-func (s *ZhihuLoginService) PollQRCode(ctx context.Context, key string) (status string, cookie string, message string, err error) {
+// status ∈ not_scanned | scanned | success | expired | risk_control | error。
+// 成功时 cookie 是拼好的请求头格式（须含 z_c0，尽量含 d_c0 与 _xsrf）。
+// 知乎反爬/风控（HTTP 403，常见 code=40352「网络环境存在异常」）单独回 risk_control，
+// 并带回 redirect（安全验证跳转地址），前端据此提示改用「粘贴 Cookie」或配置干净代理，
+// 绝不能把它误报成「二维码已过期」。
+func (s *ZhihuLoginService) PollQRCode(ctx context.Context, key string) (string, string, string, string, error) {
 	key = strings.TrimSpace(key)
 	if key == "" {
-		return "", "", "", fmt.Errorf("%w: empty qrcode key", ErrZhihuLoginFailed)
+		return "", "", "", "", fmt.Errorf("%w: empty qrcode key", ErrZhihuLoginFailed)
 	}
 	session := s.getSession(key)
 	if session == nil {
 		// 会话不存在或已过期：当作二维码过期处理，前端就会重新拉二维码。
-		return "expired", "", "qrcode session not found or expired", nil
+		return "expired", "", "qrcode session not found or expired", "", nil
 	}
 	client := session.client
 
@@ -214,24 +222,54 @@ func (s *ZhihuLoginService) PollQRCode(ctx context.Context, key string) (status 
 	resp, data, err := s.do(ctx, client, http.MethodGet, endpoint, "", map[string]string{
 		"x-zse-93":         "101_3_3.0",
 		"x-requested-with": "fetch",
+		"Accept":           "*/*",
+		"sec-fetch-dest":   "empty",
+		"sec-fetch-mode":   "cors",
+		"sec-fetch-site":   "same-origin",
 	})
 	if err != nil {
-		return "", "", "", fmt.Errorf("%w: %v", ErrZhihuLoginFailed, err)
+		return "", "", "", "", fmt.Errorf("%w: %v", ErrZhihuLoginFailed, err)
+	}
+	if resp.StatusCode == http.StatusForbidden {
+		msg, redirectURL := parseZhihuRiskControl(data)
+		if msg == "" {
+			msg = "知乎风控：当前网络环境需要安全验证，请改用「粘贴 Cookie」登录，或给知乎配置干净的代理后重试。"
+		}
+		return "risk_control", "", msg, redirectURL, nil
+	}
+	if resp.StatusCode == http.StatusNotFound {
+		return "expired", "", "scan_info http status 404", "", nil
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		// 404 等非 2xx 视作过期更友好（不 502，避免前端重试风暴）
-		return "expired", "", fmt.Sprintf("scan_info http status %d", resp.StatusCode), nil
+		return "error", "", fmt.Sprintf("scan_info http status %d", resp.StatusCode), "", nil
 	}
 
 	status, jsonCookie, message := parseZhihuScanInfo(data)
 	if status != "success" {
-		return status, "", message, nil
+		return status, "", message, "", nil
 	}
 
 	// 成功：补齐 d_c0 / _xsrf（后续 x-zse-96 签名必须 d_c0），再把所有 cookie 合成一条头
 	finalCookie := s.finalizeZhihuCookie(ctx, client, jsonCookie)
 	s.deleteSession(key)
-	return "success", finalCookie, "", nil
+	return "success", finalCookie, "", "", nil
+}
+
+// parseZhihuRiskControl 从 403 风控响应里抽 message 与安全验证跳转地址。
+func parseZhihuRiskControl(body []byte) (message, redirect string) {
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(body, &m); err != nil {
+		return "", ""
+	}
+	em, ok := m["error"]
+	if !ok {
+		return "", ""
+	}
+	var e map[string]json.RawMessage
+	if json.Unmarshal(em, &e) != nil {
+		return "", ""
+	}
+	return rawString(e, "message", "msg"), rawString(e, "redirect", "redirect_url", "redirectUrl")
 }
 
 // finalizeZhihuCookie 成功后再补一次首页与 /api/v4/me，拿到 d_c0 / _xsrf 并合并所有 cookie。

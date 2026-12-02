@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 import { BarkNotifySection } from "./bark/BarkNotifySection";
 import { BiliCommentsSettingsSection } from "./bilicomments/BiliCommentsSettingsSection";
 import { RssHubSettingsSection } from "./rsshub/RssHubSettingsSection";
+import { ZhihuCommentsSettingsSection } from "./zhihucomments/ZhihuCommentsSettingsSection";
 
 /**
  * 插件 id → 设置段组件。
@@ -19,4 +20,6 @@ export const PLUGIN_SETTINGS_SECTIONS: Record<string, ComponentType> = {
   rsshub: RssHubSettingsSection,
   // 视频评论插件：B 站 Cookie（与评论面板内设置共用 plugin.bilicomments.bili_cookie）
   bilicomments: BiliCommentsSettingsSection,
+  // 知乎评论插件：知乎 Cookie（与文章详情里知乎评论面板共用 plugin.zhihucomments.zhihu_cookie）
+  zhihucomments: ZhihuCommentsSettingsSection,
 };

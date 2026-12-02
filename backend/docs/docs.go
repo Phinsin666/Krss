@@ -7879,8 +7879,11 @@ const docTemplate = `{
                 "message": {
                     "type": "string"
                 },
+                "redirect": {
+                    "type": "string"
+                },
                 "status": {
-                    "description": "not_scanned | scanned | success | expired",
+                    "description": "not_scanned | scanned | success | expired | risk_control | error",
                     "type": "string"
                 }
             }

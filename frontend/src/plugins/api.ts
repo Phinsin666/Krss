@@ -335,9 +335,16 @@ export interface ZhihuLoginQRCode {
 }
 
 export interface ZhihuLoginStatus {
-  status: string;
+  status:
+    | "not_scanned"
+    | "scanned"
+    | "success"
+    | "expired"
+    | "risk_control"
+    | "error";
   cookie?: string;
   message?: string;
+  redirect?: string;
 }
 
 /** 生成知乎网页扫码登录二维码（图片为 data URL）。 */

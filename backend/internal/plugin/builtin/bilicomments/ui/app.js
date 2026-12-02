@@ -43,7 +43,7 @@
 
   // 分页状态：pn 当前页、total 总条数、loaded 已渲染条数；loading 防重复请求。
   // mode：2=最新、3=最热（两者匿名都能翻完，实测 2026-11）。
-  var state = { aid: "", pn: 0, total: 0, loaded: 0, loading: false, end: false, next: 0, offset: "", cookie: "", userCookie: "", url: "", mode: 2, buvidRetried: false };
+  var state = { aid: "", pn: 0, total: 0, loaded: 0, loading: false, end: false, next: 0, offset: "", cookie: "", userCookie: "", url: "", mode: 3, buvidRetried: false };
   /** 设置折叠框里的 textarea；加载已存 Cookie 后要回填它（state 有值 ≠ 界面有值） */
   var cookieInput = null;
   var observer = null;
@@ -135,8 +135,8 @@
     var host = document.getElementById("sort");
     if (!host || host.childElementCount) return;
     var options = [
-      { mode: 2, label: "最新" },
       { mode: 3, label: "最热" },
+      { mode: 2, label: "最新" },
     ];
     sortButtons = {};
     options.forEach(function (opt) {
@@ -477,7 +477,7 @@
       "&ps=20&pn=" +
       encodeURIComponent(String(pn)) +
       "&mode=" +
-      encodeURIComponent(String(state.mode || 2));
+      encodeURIComponent(String(state.mode || 3));
     getJSON(url, { headers: biliHeaders() })
       .then(function (rep) {
         if (!rep || rep.code !== 0 || !rep.data) throw new Error("reply page failed");
@@ -712,7 +712,7 @@
       "https://api.bilibili.com/x/v2/reply/main?type=1&oid=" +
       encodeURIComponent(state.aid) +
       "&mode=" +
-      encodeURIComponent(String(state.mode || 2)) +
+      encodeURIComponent(String(state.mode || 3)) +
       "&ps=20&next=" +
       encodeURIComponent(String(state.next || 0));
     if (state.offset) {
@@ -776,7 +776,7 @@
   }
 
   function load(url, mode) {
-    var wantMode = mode === 3 ? 3 : 2;
+    var wantMode = mode === 2 ? 2 : 3;
     loadEpoch += 1;
     state = { aid: "", pn: 0, total: 0, loaded: 0, loading: false, end: false, next: 0, offset: "", cookie: "", userCookie: state.userCookie, url: url || "", mode: wantMode, buvidRetried: false };
     updateSortBar();

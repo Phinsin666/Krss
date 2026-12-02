@@ -1393,6 +1393,25 @@
       "qr_success": "扫码登录成功，Cookie 已保存",
       "qr_failed": "二维码生成失败，请重试",
       "qr_refresh": "刷新二维码"
+    },
+    "zhihu_comments": {
+      "label": "知乎 Cookie（评论需要登录）",
+      "description": "知乎评论接口需要登录态。可粘贴浏览器里的知乎 Cookie（需包含 z_c0，最好一并含 d_c0），只保存在本机设置，仅随请求发往 zhihu.com。",
+      "saved": "已保存",
+      "save_failed": "保存失败",
+      "dirty_label": "知乎 Cookie",
+      "qr_login": "扫码登录",
+      "qr_title": "用知乎 App 扫码登录",
+      "qr_hint": "打开手机知乎 App → 我的 → 扫一扫，扫描下方二维码；扫码后在手机上确认。登录成功后会自动保存 Cookie。",
+      "qr_mobile_hint": "手机端无法自己扫自己：可用另一台设备扫码，或先截图保存二维码再用知乎 App 从相册识别；也可以直接粘贴 Cookie。",
+      "qr_not_scanned": "等待扫码…",
+      "qr_scanned": "已扫码，请在手机上确认登录",
+      "qr_expired": "二维码已过期，请刷新",
+      "qr_success": "扫码登录成功，Cookie 已保存",
+      "qr_failed": "二维码生成失败，请重试",
+      "qr_refresh": "刷新二维码",
+      "qr_risk_control": "知乎风控拦截了当前网络（服务器 IP 被判定异常），扫码登录无法完成。请改用「粘贴 Cookie」，或给知乎配置干净的代理后重试。",
+      "open_verify": "打开安全验证"
     }
   },
   "automation": {

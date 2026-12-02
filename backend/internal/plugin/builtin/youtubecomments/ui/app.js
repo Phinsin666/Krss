@@ -211,8 +211,8 @@
       return;
     }
     var options = [
-      { key: "newest", label: "最新" },
       { key: "top", label: "最热" },
+      { key: "newest", label: "最新" },
     ];
     sortButtons = {};
     options.forEach(function (opt) {
