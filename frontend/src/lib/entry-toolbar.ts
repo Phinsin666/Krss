@@ -6,7 +6,7 @@
  *   2. 逐项决定去向：显示在工具栏 / 收进「更多」（三点菜单） / 永久隐藏（连更多都不进）
  *
  * 存进 UI 设置（`entryToolbar`，见 `hooks/useUISettings.ts`），形状是
- * `{ id, placement }[]`（只保留用户能认得的七项，顺序即渲染顺序，
+ * `{ id, placement }[]`（只保留用户能认得的八项，顺序即渲染顺序，
  * 工具栏与「更多」各自保持这个相对顺序）。
  *
  * 读：`EntryContentHeader` 用 `normalizeEntryToolbar` 把存储值归一后再按顺序渲染。
@@ -21,7 +21,8 @@ export type EntryToolbarItemId =
   | "translate"
   | "originalsite"
   | "readable"
-  | "openexternal";
+  | "openexternal"
+  | "appearance";
 
 /**
  * 每个按钮的去向：
@@ -36,7 +37,10 @@ export interface EntryToolbarItem {
   placement: EntryToolbarPlacement;
 }
 
-/** 默认顺序 = 现有按钮的渲染顺序，全部显示在工具栏。 */
+/**
+ * 默认顺序 = 现有按钮的渲染顺序。
+ * 「正文外观」默认收进「更多」（与既有交互一致：默认不占工具栏图标位）。
+ */
 export const ENTRY_TOOLBAR_ITEM_IDS: readonly EntryToolbarItemId[] = [
   "star",
   "read",
@@ -45,7 +49,23 @@ export const ENTRY_TOOLBAR_ITEM_IDS: readonly EntryToolbarItemId[] = [
   "originalsite",
   "readable",
   "openexternal",
+  "appearance",
 ] as const;
+
+/**
+ * 每一项的**默认去向**：只有「正文外观」默认进「更多」，其余默认都在工具栏。
+ * 新增条目如果默认不该占工具栏，就在这里登记，别改默认值语义。
+ */
+const DEFAULT_PLACEMENTS: Record<EntryToolbarItemId, EntryToolbarPlacement> = {
+  star: "toolbar",
+  read: "toolbar",
+  summary: "toolbar",
+  translate: "toolbar",
+  originalsite: "toolbar",
+  readable: "toolbar",
+  openexternal: "toolbar",
+  appearance: "more",
+};
 
 const KNOWN_IDS = new Set<string>(ENTRY_TOOLBAR_ITEM_IDS);
 
@@ -70,7 +90,10 @@ export function isEntryToolbarPlacement(
 }
 
 export function defaultEntryToolbar(): EntryToolbarItem[] {
-  return ENTRY_TOOLBAR_ITEM_IDS.map((id) => ({ id, placement: "toolbar" }));
+  return ENTRY_TOOLBAR_ITEM_IDS.map((id) => ({
+    id,
+    placement: DEFAULT_PLACEMENTS[id],
+  }));
 }
 
 /** 默认值（每次新建数组，避免被外部改动污染模块级常量）。 */
@@ -105,10 +128,11 @@ export function normalizeEntryToolbar(value: unknown): EntryToolbarItem[] {
     result.push({ id, placement: normalizePlacement(item) });
   }
 
-  // 存储里没出现过的默认项 → 按默认顺序补到末尾（默认显示在工具栏）。
+  // 存储里没出现过的默认项 → 按默认顺序补到末尾，去向取该项默认去向
+  // （正文外观默认进「更多」，其余默认在工具栏）。
   for (const id of ENTRY_TOOLBAR_ITEM_IDS) {
     if (!seen.has(id)) {
-      result.push({ id, placement: "toolbar" });
+      result.push({ id, placement: DEFAULT_PLACEMENTS[id] });
     }
   }
 

@@ -608,6 +608,28 @@ export function EntryContentHeader({
             <span>{t("entry.open_original")}</span>
           </DropdownMenuItem>
         );
+      case "appearance":
+        // 正文外观（切标题/正文/引用/代码的内联编辑）只在正文场景可用；
+        // 移动端走独立操作表，不经过这里。
+        if (!inlineEditVisible || !onToggleInlineEdit) return null;
+        return (
+          <DropdownMenuItem
+            className={itemClass}
+            onSelect={() => {
+              setMoreOpen(false);
+              onToggleInlineEdit();
+            }}
+          >
+            <Baseline className="size-4 shrink-0" aria-hidden="true" />
+            <span>
+              {t(
+                inlineEditMode
+                  ? "appearance_reading.inline_exit"
+                  : "appearance_reading.inline_enter",
+              )}
+            </span>
+          </DropdownMenuItem>
+        );
       default:
         return null;
     }
@@ -870,6 +892,33 @@ export function EntryContentHeader({
           </a>
         );
 
+      case "appearance":
+        if (!inlineEditVisible || !onToggleInlineEdit) return null;
+        return (
+          <button
+            type="button"
+            onClick={onToggleInlineEdit}
+            title={t(
+              inlineEditMode
+                ? "appearance_reading.inline_exit"
+                : "appearance_reading.inline_enter",
+            )}
+            aria-label={t(
+              inlineEditMode
+                ? "appearance_reading.inline_exit"
+                : "appearance_reading.inline_enter",
+            )}
+            className={cn(
+              "no-drag-region flex size-9 items-center justify-center rounded-full transition-colors duration-200 active:scale-95",
+              inlineEditMode
+                ? "bg-item-active text-foreground"
+                : "text-muted-foreground hover:bg-item-hover hover:text-foreground",
+            )}
+          >
+            <Baseline className="size-5" />
+          </button>
+        );
+
       default:
         return null;
     }
@@ -946,7 +995,7 @@ export function EntryContentHeader({
 
           {/* REQ1：「更多」（三点）——收进这里的不常驻工具栏，但仍在一步可达；
               永久隐藏（placement: "hidden"）的连这里也不进。为后续插件/新按钮扩容。 */}
-          {(moreMenuItems.length > 0 || (inlineEditVisible && onToggleInlineEdit)) && (
+          {(moreMenuItems.length > 0) && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
@@ -959,22 +1008,6 @@ export function EntryContentHeader({
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="min-w-44">
-                {inlineEditVisible && onToggleInlineEdit ? (
-                  <DropdownMenuItem
-                    className="gap-2"
-                    onSelect={() => {
-                      setMoreOpen(false);
-                      onToggleInlineEdit();
-                    }}
-                  >
-                    <Baseline className="size-5 text-muted-foreground" aria-hidden="true" />
-                    {t(
-                      inlineEditMode
-                        ? "appearance_reading.inline_exit"
-                        : "appearance_reading.inline_enter",
-                    )}
-                  </DropdownMenuItem>
-                ) : null}
                 {moreMenuItems}
               </DropdownMenuContent>
             </DropdownMenu>
