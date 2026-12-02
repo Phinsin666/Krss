@@ -421,12 +421,11 @@ function AuthenticatedApp() {
   }, [selection, jumpBackFromFeedId]);
 
   const handleSelectFolder = useCallback(
-    (folderId: string) => {
-      jumpToTopOnWeb(
-        selectionScrollKey({ type: "folder", folderId }, contentType),
-      );
+    (folderId: string, folderType?: ContentType) => {
+      const type = folderType ?? contentType;
+      jumpToTopOnWeb(selectionScrollKey({ type: "folder", folderId }, type));
       closeSidebar();
-      selectFolder(folderId, { replace: true });
+      selectFolder(folderId, { replace: true }, type);
     },
     [selectFolder, closeSidebar, jumpToTopOnWeb, contentType],
   );
