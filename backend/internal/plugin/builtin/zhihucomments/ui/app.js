@@ -153,7 +153,9 @@
     return s.trim();
   }
 
-  // 从 Cookie 串里取某个键的值；d_c0 可能带引号，去掉两侧引号。
+  // 从 Cookie 串里取某个键的原始值（不剥引号）。
+  // 关键：x-zse-96 签名所用的 d_c0 必须与 Cookie 头里实际发送的字节完全一致，
+  // 否则服务端按收到的 cookie 复算签名对不上会被 403。所以这里保留原样。
   function extractCookie(cookie, name) {
     var parts = String(cookie || "").split(";");
     var lower = name.toLowerCase();
@@ -164,15 +166,7 @@
       if (eq < 0) continue;
       var key = p.substring(0, eq).trim();
       if (key.toLowerCase() !== lower) continue;
-      var v = p.substring(eq + 1).trim();
-      if (
-        v.length >= 2 &&
-        v.charAt(0) === '"' &&
-        v.charAt(v.length - 1) === '"'
-      ) {
-        v = v.substring(1, v.length - 1);
-      }
-      return v;
+      return p.substring(eq + 1).trim();
     }
     return "";
   }
