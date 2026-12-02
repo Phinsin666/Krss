@@ -2,7 +2,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 /**
- * P1 回归：固定态正文让位（288px）必须同时满足「已固定 + 当前确实展开」。
+ * P1 回归：固定态正文让位（240px）必须同时满足「已固定 + 当前确实展开」。
  * 只固定但目录收起成条时不能再白留一栏。
  *
  * 只测接线：把 EntryToc 换成探针，抓 `onExpandedChange` 手动驱动展开/收起；
@@ -115,39 +115,39 @@ async function renderContent(props: {
 }
 
 describe("EntryContent 固定态正文让位", () => {
-  it("已固定但目录未展开时不保留 288px 空白", async () => {
+  it("已固定但目录未展开时不保留 240px 空白", async () => {
     const wrapper = await renderContent({ tocPinned: true, tocDefaultExpanded: false });
     expect(wrapper.style.paddingLeft).toBe("");
     expect(wrapper.style.paddingRight).toBe("");
   });
 
-  it("已固定且默认展开（右侧）→ 右侧留 288px", async () => {
+  it("已固定且默认展开（右侧）→ 右侧留 240px", async () => {
     const wrapper = await renderContent({
       tocPinned: true,
       tocDefaultExpanded: true,
       tocSide: "right",
     });
-    expect(wrapper.style.paddingRight).toBe("288px");
+    expect(wrapper.style.paddingRight).toBe("240px");
     expect(wrapper.style.paddingLeft).toBe("");
   });
 
-  it("已固定且默认展开（左侧）→ 左侧留 288px", async () => {
+  it("已固定且默认展开（左侧）→ 左侧留 240px", async () => {
     const wrapper = await renderContent({
       tocPinned: true,
       tocDefaultExpanded: true,
       tocSide: "left",
     });
-    expect(wrapper.style.paddingLeft).toBe("288px");
+    expect(wrapper.style.paddingLeft).toBe("240px");
     expect(wrapper.style.paddingRight).toBe("");
   });
 
-  it("固定后点收起（onExpandedChange(false)）→ 撤掉 288px", async () => {
+  it("固定后点收起（onExpandedChange(false)）→ 撤掉 240px", async () => {
     const wrapper = await renderContent({
       tocPinned: true,
       tocDefaultExpanded: true,
       tocSide: "right",
     });
-    expect(wrapper.style.paddingRight).toBe("288px");
+    expect(wrapper.style.paddingRight).toBe("240px");
 
     act(() => {
       tocProps[tocProps.length - 1]?.onExpandedChange?.(false);
@@ -155,7 +155,7 @@ describe("EntryContent 固定态正文让位", () => {
     expect(wrapper.style.paddingRight).toBe("");
   });
 
-  it("固定但收起后重新展开（onExpandedChange(true)）→ 恢复 288px", async () => {
+  it("固定但收起后重新展开（onExpandedChange(true)）→ 恢复 240px", async () => {
     const wrapper = await renderContent({
       tocPinned: true,
       tocDefaultExpanded: false,
@@ -166,6 +166,6 @@ describe("EntryContent 固定态正文让位", () => {
     act(() => {
       tocProps[tocProps.length - 1]?.onExpandedChange?.(true);
     });
-    expect(wrapper.style.paddingRight).toBe("288px");
+    expect(wrapper.style.paddingRight).toBe("240px");
   });
 });

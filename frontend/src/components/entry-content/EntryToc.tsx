@@ -57,17 +57,21 @@ interface EntryTocProps {
 
 /** 标题离顶部留出的距离（正文顶部有留白，跳过去别贴边） */
 const SCROLL_MARGIN_TOP = 72;
-/** 目录条宽 / 高（px），拖动吸附时按这个尺寸夹在正文区内 */
-const BAR_WIDTH = 30;
-const BAR_HEIGHT = 96;
-/** 悬浮面板宽度 */
-const PANEL_WIDTH = 280;
-/** 悬浮态离边缘的距离 */
-const EDGE_GAP = 8;
+/** 目录条可见竖条宽（对齐 5174 的 w-1.5=6px） */
+const BAR_PILL_WIDTH = 6;
+/** 目录条可抓取热区宽 / 高（px）；透明加宽便于按住拖动，拖动吸附按热区尺寸夹在正文区内 */
+const BAR_WIDTH = 14;
+const BAR_HEIGHT = 112;
+/** 悬浮面板宽度（对齐 5174 的 w-56=224px） */
+const PANEL_WIDTH = 224;
+/** 落点离边缘的距离（对齐草图 MARGIN=10） */
+const EDGE_GAP = 10;
+/** 拖动吸附参考线离边缘的距离（对齐草图 MARGIN/2=5） */
+const GUIDE_INSET = 5;
 /** 桌面：边缘 hover 感应带宽度（贯穿上下），也是目录显隐的触发区 */
 const HOVER_BAND = 24;
-/** 纵向吸附：指针中心距候选（上 / 中 / 下）多近时吸附 */
-const SNAP_Y = 24;
+/** 纵向吸附：指针中心距候选（上 / 中 / 下）多近时吸附（对齐草图 SNAP_Y=56） */
+const SNAP_Y = 56;
 
 function clamp(value: number, min: number, max: number): number {
   if (max < min) return min;
@@ -696,11 +700,11 @@ export function EntryToc({
     return { top: `${ratio * 100}%`, transform: "translateY(-50%)" };
   };
 
-  // 面板位偏移：悬浮时紧接在目录条内侧；固定时贴边（正文让位 288px 恰好容纳 280 面板）
+  // 面板位偏移：悬浮与固定都贴边 EDGE_GAP（5174 面板 right-1 覆在细竖条上；固定时正文让位 240px 容纳 224 面板）
   const pinnedPanelOffset: CSSProperties =
     side === "left" ? { left: EDGE_GAP } : { right: EDGE_GAP };
   const floatingPanelOffset: CSSProperties =
-    side === "left" ? { left: BAR_WIDTH } : { right: BAR_WIDTH };
+    side === "left" ? { left: EDGE_GAP } : { right: EDGE_GAP };
 
   // 边缘 hover 感应带：贴 side 贯穿上下，宽度 HOVER_BAND
   const hoverBandStyle: CSSProperties =
@@ -719,6 +723,8 @@ export function EntryToc({
     maxHeight: "70%",
   };
 
+  // 目录条：沿用 5174 的极简样式——透明加宽热区（方便按住拖动）+ 居中一根细竖条，
+  // 悬浮时竖条变亮变长（h-28 → h-36，底色调深）。
   const barNode = (style: CSSProperties) => (
     <button
       ref={barRef}
@@ -729,19 +735,26 @@ export function EntryToc({
       onClick={handleBarClick}
       style={style}
       className={cn(
-        "pointer-events-auto absolute z-30 flex h-24 w-[30px] touch-none select-none items-center justify-center rounded-full border border-border/60 bg-card/90 shadow-nf backdrop-blur-xl",
-        "transition-[background-color,box-shadow] duration-150 hover:bg-card hover:shadow-lg",
+        "group/bar pointer-events-auto absolute z-30 flex h-28 w-[14px] touch-none select-none items-center justify-center bg-transparent",
         pinned ? "cursor-default" : dragging ? "cursor-grabbing" : "cursor-grab",
       )}
     >
-      <span className="flex flex-col items-center gap-1.5">
-        <span className="size-1 rounded-full bg-muted-foreground/70" />
-        <span className="size-1 rounded-full bg-muted-foreground/70" />
-        <span className="size-1 rounded-full bg-muted-foreground/70" />
+      <span
+        className={cn(
+          "flex h-28 w-1.5 flex-col items-center justify-center gap-1 rounded-full bg-foreground/[0.06] opacity-90 transition-all duration-200",
+          "group-hover/bar:h-36 group-hover/bar:bg-foreground/10",
+        )}
+        style={{ width: BAR_PILL_WIDTH }}
+      >
+        <span className="size-0.5 rounded-full bg-foreground/30" />
+        <span className="size-0.5 rounded-full bg-foreground/30" />
+        <span className="size-0.5 rounded-full bg-foreground/30" />
       </span>
     </button>
   );
 
+  // 悬浮面板：沿用 5174 的极简样式——w-56、淡卡片、小标题 + 极简列表；标题行可按住拖动，
+  // 右侧保留固定 / 收起两个小图标（固定后正文让位）。
   const panelNode = (style: CSSProperties) => (
     <div
       ref={panelRef}
@@ -750,26 +763,19 @@ export function EntryToc({
       data-pinned={pinned ? "true" : "false"}
       style={style}
       className={cn(
-        "pointer-events-auto absolute z-30 flex w-[280px] flex-col overflow-hidden rounded-xl border border-border/60 bg-card/95 shadow-nf backdrop-blur-xl",
+        "pointer-events-auto absolute z-30 flex w-56 flex-col overflow-hidden rounded-xl border border-border/60 bg-card/85 shadow-nf backdrop-blur-xl",
         dragging && "select-none",
       )}
     >
       <div
         onPointerDown={(event) => beginPress(event, "panel")}
         className={cn(
-          "flex touch-none items-center gap-2 border-b border-border/50 px-2.5 py-2",
+          "flex touch-none items-center gap-2 px-2.5 pb-1 pt-2",
           pinned ? "cursor-default" : dragging ? "cursor-grabbing" : "cursor-grab",
         )}
       >
-        <span className="flex flex-col items-center gap-1 px-0.5">
-          <span className="size-1 rounded-full bg-muted-foreground/60" />
-          <span className="size-1 rounded-full bg-muted-foreground/60" />
-          <span className="size-1 rounded-full bg-muted-foreground/60" />
-        </span>
-        <ListTree className="size-3.5 shrink-0 text-muted-foreground" />
-        <span className="text-xs font-semibold text-foreground">{t("entry.toc")}</span>
-        <span className="rounded-full bg-secondary px-1.5 text-[10px] font-medium leading-4 text-muted-foreground">
-          {items.length}
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70">
+          {t("entry.toc")}
         </span>
         <div
           className="ml-auto flex items-center gap-0.5"
@@ -785,7 +791,7 @@ export function EntryToc({
             aria-pressed={pinned}
             onClick={togglePinned}
             className={cn(
-              "flex size-7 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 hover:bg-item-hover hover:text-foreground",
+              "flex size-6 items-center justify-center rounded-md text-muted-foreground/70 transition-colors duration-150 hover:bg-item-hover hover:text-foreground",
               pinned && "bg-primary/15 text-primary hover:bg-primary/20 hover:text-primary",
             )}
           >
@@ -795,15 +801,15 @@ export function EntryToc({
             type="button"
             aria-label={t("appearance_reading.toc_collapse")}
             onClick={collapse}
-            className="flex size-7 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 hover:bg-item-hover hover:text-foreground"
+            className="flex size-6 items-center justify-center rounded-md text-muted-foreground/70 transition-colors duration-150 hover:bg-item-hover hover:text-foreground"
           >
-            <Minus className="size-4" />
+            <Minus className="size-3.5" />
           </button>
         </div>
       </div>
       <nav
         aria-label={t("appearance_reading.toc_panel")}
-        className="min-h-0 flex-1 overflow-y-auto p-1.5"
+        className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5"
       >
         <ul className="space-y-0.5">
           {items.map((item) => (
@@ -847,16 +853,17 @@ export function EntryToc({
       }
     }
   }
-  const ghostWidth = PANEL_WIDTH;
-  const ghostHeight = panelHeight > 0 ? panelHeight : 240;
-  // 松手后面板落在目录条内侧（BAR_WIDTH 距边），ghost 按这个落点画
-  const ghostCenterX =
+  // ghost 预览框按「被拖元素的真实尺寸」画（草图同款）：拖细条就是细长框，拖面板就是面板框
+  const ghostWidth = dragSize.width || PANEL_WIDTH;
+  const ghostHeight = dragSize.height || BAR_HEIGHT;
+  // 落点贴边 EDGE_GAP（草图 MARGIN），纵向取吸附候选或指针位置
+  const ghostLeft =
     layout.width > 0
       ? dragSide === "left"
-        ? BAR_WIDTH + ghostWidth / 2
-        : layout.width - BAR_WIDTH - ghostWidth / 2
+        ? EDGE_GAP
+        : layout.width - EDGE_GAP - ghostWidth
       : 0;
-  const ghostCenterY = dragSnapY ?? dragPos?.y ?? 0;
+  const ghostTop = (dragSnapY ?? dragPos?.y ?? 0) - ghostHeight / 2;
 
   return (
     <div
@@ -890,9 +897,15 @@ export function EntryToc({
         <>
           <div data-toc-guides="true" className="pointer-events-none absolute inset-0 z-20">
             {dragSide === "left" ? (
-              <span className="absolute inset-y-0 left-2 w-px bg-primary/50" />
+              <span
+                className="absolute inset-y-0 w-px bg-primary/50"
+                style={{ left: GUIDE_INSET }}
+              />
             ) : (
-              <span className="absolute inset-y-0 right-2 w-px bg-primary/50" />
+              <span
+                className="absolute inset-y-0 w-px bg-primary/50"
+                style={{ right: GUIDE_INSET }}
+              />
             )}
             {dragSnapY != null && (
               <span
@@ -905,8 +918,8 @@ export function EntryToc({
               style={{
                 width: ghostWidth,
                 height: ghostHeight,
-                left: ghostCenterX - ghostWidth / 2,
-                top: ghostCenterY - ghostHeight / 2,
+                left: ghostLeft,
+                top: ghostTop,
               }}
             />
           </div>
