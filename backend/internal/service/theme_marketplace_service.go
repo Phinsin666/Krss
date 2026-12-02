@@ -37,6 +37,10 @@ const (
 	themeMaxEntryBytes = 16 << 20
 	// themeMaxThemes 单次导入的主题数上限，防止 manifest 列出成千上万条重复条目。
 	themeMaxThemes = 64
+	// themeMaxTotalExtractBytes 单次导入所有条目解压后的总字节上限：
+	// 单个条目已有 16MB 上限，但恶意扩展可在 manifest 里列 64 条各膨胀到 16MB，
+	// 峰值可达 ~1GB 常驻内存；这里再加一道总量闸，防解压炸弹被重复列举膨胀。
+	themeMaxTotalExtractBytes = 64 << 20
 	// themeMarketplaceTimeout 出网超时。
 	themeMarketplaceTimeout = 20 * time.Second
 	// themeMarketplaceUserAgent 正常 UA，避免被网关拒。
@@ -423,15 +427,18 @@ func extractThemesFromVSIX(data []byte) ([]ImportedTheme, error) {
 		files[f.Name] = f
 	}
 
+	remaining := int64(themeMaxTotalExtractBytes)
+
 	pkgFile, ok := files["extension/package.json"]
 	if !ok {
 		return nil, fmt.Errorf("%w: package manifest missing from the extension", ErrThemeMarketplaceUpstream)
 	}
 
-	pkgBytes, err := readZipEntry(pkgFile, themeMaxEntryBytes)
+	pkgBytes, err := readZipEntry(pkgFile, min(themeMaxEntryBytes, remaining))
 	if err != nil {
 		return nil, fmt.Errorf("%w: read package.json: %v", ErrThemeMarketplaceUpstream, err)
 	}
+	remaining -= int64(len(pkgBytes))
 
 	var manifest themePackageManifest
 	if err := json.Unmarshal(pkgBytes, &manifest); err != nil {
@@ -458,16 +465,23 @@ func extractThemesFromVSIX(data []byte) ([]ImportedTheme, error) {
 			continue
 		}
 
+		if remaining <= 0 {
+			// 总解压预算用尽：不再解压后续条目，防止 zip 炸弹被重复列举膨胀。
+			break
+		}
 		entryName := "extension/" + strings.TrimPrefix(strings.TrimPrefix(contrib.Path, "./"), "/")
 		entryFile, ok := files[entryName]
 		if !ok {
 			continue
 		}
-		contents, err := readZipEntry(entryFile, themeMaxEntryBytes)
+		limit := min(themeMaxEntryBytes, remaining)
+		contents, err := readZipEntry(entryFile, limit)
 		if err != nil {
-			// 单个条目坏掉跳过，不因此让整次导入失败。
+			// 单个条目坏掉跳过，不因此让整次导入失败；失败也按上限扣预算，防重复列举。
+			remaining -= limit
 			continue
 		}
+		remaining -= int64(len(contents))
 
 		themes = append(themes, ImportedTheme{
 			Label:      themeLabel(contrib),

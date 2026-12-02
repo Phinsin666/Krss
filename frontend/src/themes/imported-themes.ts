@@ -109,11 +109,15 @@ function escapeIdent(value: string): string {
   return value.replace(/["\\]/g, "\\$&");
 }
 
+/** 允许出现在注入样式里的值字符集：十六进制色、rgb/rgba/hsl 函数、数字与常用分隔符。
+ *  值来源是 localStorage（可被篡改），这里只放行这些安全字符，防 CSS 注入。 */
+const SAFE_CSS_VALUE = /^[#0-9a-zA-Z(),.%\s-]+$/;
+
 function buildStylesheet(themes: ImportedTheme[]): string {
   return themes
     .map((theme) => {
       const declarations = Object.entries(theme.tokens)
-        .filter(([name]) => name.startsWith("--"))
+        .filter(([name, value]) => name.startsWith("--") && SAFE_CSS_VALUE.test(value))
         .map(([name, value]) => `  ${name}: ${value};`)
         .join("\n");
       const selector = `[data-theme="${escapeIdent(theme.id)}"]`;

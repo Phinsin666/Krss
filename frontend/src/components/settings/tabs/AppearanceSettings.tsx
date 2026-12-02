@@ -262,6 +262,8 @@ function VSCodeThemeImportModal({
         let success = 0;
         let skipped = 0;
         let failed = 0;
+        let firstLightId: string | null = null;
+        let firstDarkId: string | null = null;
         for (const theme of result.themes) {
           if (theme.hasInclude) {
             skipped += 1;
@@ -272,7 +274,9 @@ function VSCodeThemeImportModal({
             const converted = convertVscodeTheme(raw);
             const rawName = typeof raw.name === "string" ? raw.name : "";
             const name = theme.label.trim() || rawName.trim() || item.displayName;
-            const id = vscodeThemeSlug(name);
+            // id 纳入扩展标识：不同扩展可能有同名主题（如多个 "One Dark Pro"），
+            // 只用 name 生成会在 upsert 时静默覆盖、丢掉配色。
+            const id = vscodeThemeSlug(`${item.extensionId}-${name}`);
             upsertImportedTheme({
               id,
               name,
@@ -281,14 +285,20 @@ function VSCodeThemeImportModal({
               tokens: converted.tokens,
               importedAt: Date.now(),
             });
-            // 选进对应亮/暗槽位；若当前正处在该 mode，applyTheme 会立即生效。
-            if (converted.mode === "light") setLightTheme(id);
-            else setDarkTheme(id);
+            // 同一 mode 只自动选「第一个」变体（通常是最主推那套），
+            // 避免多个变体按循环顺序把选中项改成最后一个。
+            if (converted.mode === "light") {
+              if (!firstLightId) firstLightId = id;
+            } else if (!firstDarkId) {
+              firstDarkId = id;
+            }
             success += 1;
           } catch {
             failed += 1;
           }
         }
+        if (firstLightId) setLightTheme(firstLightId);
+        if (firstDarkId) setDarkTheme(firstDarkId);
         if (success > 0) showToast(t("theme.import.success", { n: success }));
         if (skipped > 0) showToast(t("theme.import.skipped_include", { n: skipped }));
         if (failed > 0) showToast(t("theme.import.failed", { n: failed }));
