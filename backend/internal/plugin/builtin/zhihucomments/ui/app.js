@@ -29,7 +29,6 @@
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 " +
     "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
   var ZSE93 = "101_3_3.0";
-  var PAGE_LIMIT = 20;
   var POLL_INTERVAL = 1500;
   var MAX_POLL_FAIL = 5;
 
@@ -427,26 +426,24 @@
   /* ------------------------------------------------------------------ */
 
   function rootUrl() {
+    // 注意：v5 root_comment 若显式带 limit/offset 会返回空 data（接口按 paging.next 自行分页），
+    // 只传 order_by 才能拿到首屏列表；翻页一律走响应里的 paging.next。
     return (
       "https://www.zhihu.com/api/v4/comment_v5/" +
       state.kind +
       "/" +
       encodeURIComponent(state.id) +
       "/root_comment?order_by=" +
-      encodeURIComponent(state.order) +
-      "&limit=" +
-      PAGE_LIMIT +
-      "&offset=0"
+      encodeURIComponent(state.order)
     );
   }
 
   function childUrl(commentId) {
+    // 同上：child_comment 也不显式带 limit/offset，靠 paging.next 翻页。
     return (
       "https://www.zhihu.com/api/v4/comment_v5/comment/" +
       encodeURIComponent(commentId) +
-      "/child_comment?order_by=ts&limit=" +
-      PAGE_LIMIT +
-      "&offset=0"
+      "/child_comment"
     );
   }
 
