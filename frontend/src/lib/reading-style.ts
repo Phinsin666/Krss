@@ -595,7 +595,9 @@ export function readingStyleToCss(
     }
     add(".entry-content .prose pre code", dCode);
     const dPre: string[] = [];
-    if (c.backgroundColor) dPre.push(`background-color: ${c.backgroundColor}`);
+    // shiki 在 <pre> 上写了内联 background-color: var(--shiki-background)，
+    // 用 !important 才能让「代码块底色」设置真正生效（仅在用户显式设置时才输出）。
+    if (c.backgroundColor) dPre.push(`background-color: ${c.backgroundColor} !important`);
     if (c.borderRadius !== undefined) dPre.push(`border-radius: ${c.borderRadius}px`);
     // 用 `.prose pre`（元素选择器，特异度 (0,2,1)）而非 :where(pre)，才赢过
     // 既有 `.entry-content .prose pre` 的边框/圆角规则（(0,2,1) 平手、靠注入顺序）。
@@ -630,7 +632,6 @@ export function readingStyleToCss(
     const im = s.image;
     const d: string[] = [];
     if (im.borderRadius !== undefined) d.push(`border-radius: ${im.borderRadius}px`);
-    if (im.maxWidth !== undefined) d.push(`max-width: ${im.maxWidth}%`);
     if (im.marginTop !== undefined) d.push(`margin-top: ${im.marginTop}px`);
     if (im.marginBottom !== undefined) d.push(`margin-bottom: ${im.marginBottom}px`);
     if (im.shadow !== undefined) {
@@ -639,6 +640,14 @@ export function readingStyleToCss(
       );
     }
     add(".reading-prose.reading-prose :where(img)", d);
+    // 图片宽度：ArticleProse 的 className 里有 `prose-img:!max-w-full`（utilities 层的
+    // important），而未分层的 important 在层叠里反而输给「层内 important」。所以这条
+    // 必须写进 @layer utilities，用更高的特异度 (0,2,0) 压过 `.prose :where(img)`(0,1,0)。
+    if (im.maxWidth !== undefined) {
+      rules.push(
+        `@layer utilities {\n  .reading-prose.reading-prose :where(img) {\n    max-width: ${im.maxWidth}% !important;\n  }\n}`,
+      );
+    }
   }
 
   // 链接

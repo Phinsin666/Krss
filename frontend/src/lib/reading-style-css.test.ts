@@ -70,4 +70,16 @@ describe("readingStyleToCss · 生成按角色 CSS", () => {
     const css = readingStyleToCss({ title: { fontSize: 999 } });
     expect(css).toContain("font-size: 40px"); // title.fontSize 上限 40
   });
+
+
+  it("图片 maxWidth 写进 @layer utilities 且带 !important（压过 prose-img:!max-w-full）", () => {
+    const css = readingStyleToCss({ image: { maxWidth: 60 } });
+    expect(css).toContain("@layer utilities");
+    expect(css).toContain("max-width: 60% !important");
+  });
+
+  it("代码块底色带 !important（压过 shiki 的内联 background-color）", () => {
+    const css = readingStyleToCss({ code: { backgroundColor: "#222222" } });
+    expect(css).toContain("background-color: #222222 !important");
+  });
 });
