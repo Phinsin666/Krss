@@ -5324,6 +5324,98 @@ const docTemplate = `{
                 }
             }
         },
+        "/theme/marketplace/import": {
+            "post": {
+                "description": "下载指定扩展（publisher.extension）的最新 vsix，解析 package.json 的 contributes.themes，返回每个主题的 label / uiTheme / 是否 include / 主题 JSON 原文。只取配色，不执行任何主题代码。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "theme"
+                ],
+                "summary": "Import a VS Code Marketplace theme",
+                "parameters": [
+                    {
+                        "description": "扩展 id，形如 publisher.extension",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.themeImportRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/krss_backend_internal_service.ThemeImportResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.errorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.errorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.errorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/theme/marketplace/search": {
+            "get": {
+                "description": "在 Marketplace 的 Themes 类目下搜索配色主题（自动过滤文件/产品图标类主题）。q 为空返回最热门的一批；limit 默认 20，夹在 1..40。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "theme"
+                ],
+                "summary": "Search VS Code Marketplace themes",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "搜索关键字",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "返回条数（默认 20，最大 40）",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.themeSearchResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.errorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/unread-counts": {
             "get": {
                 "description": "Get a map of feed IDs to their respective unread entry counts",
@@ -7523,6 +7615,25 @@ const docTemplate = `{
                 }
             }
         },
+        "internal_handler.themeImportRequest": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_handler.themeSearchResponse": {
+            "type": "object",
+            "properties": {
+                "themes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/krss_backend_internal_service.ThemeSearchItem"
+                    }
+                }
+            }
+        },
         "internal_handler.translateRequest": {
             "type": "object",
             "properties": {
@@ -7566,6 +7677,12 @@ const docTemplate = `{
                 "theme": {
                     "$ref": "#/definitions/internal_handler.uiThemePayload"
                 },
+                "themeLibrary": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
                 "ui": {
                     "type": "array",
                     "items": {
@@ -7592,6 +7709,12 @@ const docTemplate = `{
                 },
                 "theme": {
                     "$ref": "#/definitions/internal_handler.uiThemePayload"
+                },
+                "themeLibrary": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
                 },
                 "ui": {
                     "type": "array",
@@ -8601,6 +8724,23 @@ const docTemplate = `{
                 }
             }
         },
+        "krss_backend_internal_service.ImportedTheme": {
+            "type": "object",
+            "properties": {
+                "contents": {
+                    "type": "string"
+                },
+                "hasInclude": {
+                    "type": "boolean"
+                },
+                "label": {
+                    "type": "string"
+                },
+                "uiTheme": {
+                    "type": "string"
+                }
+            }
+        },
         "krss_backend_internal_service.MCPInspectResult": {
             "type": "object",
             "properties": {
@@ -9119,6 +9259,40 @@ const docTemplate = `{
                 },
                 "version": {
                     "type": "integer"
+                }
+            }
+        },
+        "krss_backend_internal_service.ThemeImportResult": {
+            "type": "object",
+            "properties": {
+                "extensionId": {
+                    "type": "string"
+                },
+                "themes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/krss_backend_internal_service.ImportedTheme"
+                    }
+                }
+            }
+        },
+        "krss_backend_internal_service.ThemeSearchItem": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "displayName": {
+                    "type": "string"
+                },
+                "extensionId": {
+                    "type": "string"
+                },
+                "installs": {
+                    "type": "integer"
+                },
+                "publisher": {
+                    "type": "string"
                 }
             }
         },

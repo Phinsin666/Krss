@@ -123,6 +123,59 @@ func TestSettingsService_SetUISettings_RejectsOversizedPayload(t *testing.T) {
 	require.Contains(t, err.Error(), "too large")
 }
 
+func TestSettingsService_SetUISettings_AcceptsLongImportedThemeID(t *testing.T) {
+	// 回归：VS Code 导入主题 id 可达 40~60 字符，曾被 maxUIShortFieldLen=32 误杀，
+	// 导致 PUT /settings/ui 400，并把失败的主题组带进之后每次推送（拖分栏也失败）。
+	repo, svc := newUISettingsService()
+	longID := "vsc-dracula-theme-theme-dracula-dracula-theme-soft"
+	require.Greater(t, len(longID), 32)
+	require.NoError(t, svc.SetUISettings(context.Background(), &service.UISettings{
+		Theme: service.UIThemeSettings{Mode: "dark", DarkTheme: longID},
+	}))
+	require.Contains(t, repo.data[service.KeyUITheme], longID)
+}
+
+func TestSettingsService_SetUISettings_AcceptsThemeIDOver64(t *testing.T) {
+	_, svc := newUISettingsService()
+	overlong := "vsc-" + strings.Repeat("a", 64)
+	err := svc.SetUISettings(context.Background(), &service.UISettings{
+		Theme: service.UIThemeSettings{Mode: "dark", DarkTheme: overlong},
+	})
+	require.ErrorIs(t, err, service.ErrInvalid)
+}
+
+func TestSettingsService_ThemeLibrary_RoundTrip(t *testing.T) {
+	repo, svc := newUISettingsService()
+	ctx := context.Background()
+
+	library := `{"themes":[{"id":"vsc-dracula","name":"Dracula","mode":"dark","source":"dracula-theme.theme-dracula","tokens":{"--background":"#282a36","--foreground":"#f8f8f2"},"importedAt":1700000000000}]}`
+	require.NoError(t, svc.SetUISettings(ctx, &service.UISettings{ThemeLibrary: json.RawMessage(library)}))
+	require.JSONEq(t, library, repo.data[service.KeyUIThemeLibrary])
+
+	got, err := svc.GetUISettings(ctx)
+	require.NoError(t, err)
+	require.False(t, got.Empty)
+	require.JSONEq(t, library, string(got.ThemeLibrary))
+}
+
+func TestSettingsService_ThemeLibrary_RejectsBadPayloads(t *testing.T) {
+	_, svc := newUISettingsService()
+	ctx := context.Background()
+
+	for _, tc := range []struct {
+		name string
+		body *service.UISettings
+	}{
+		{"不是对象（数组）", &service.UISettings{ThemeLibrary: json.RawMessage(`[1,2,3]`)}},
+		{"不是合法 json", &service.UISettings{ThemeLibrary: json.RawMessage(`{oops`)}},
+		{"超限", &service.UISettings{ThemeLibrary: json.RawMessage(`{"themes":[{"x":"` + strings.Repeat("x", 512*1024) + `"}]}`)}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			require.ErrorIs(t, svc.SetUISettings(ctx, tc.body), service.ErrInvalid)
+		})
+	}
+}
+
 func TestSettingsService_ExportSettings_ExcludesCredentials(t *testing.T) {
 	repo, svc := newUISettingsService()
 	ctx := context.Background()

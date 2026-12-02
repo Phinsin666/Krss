@@ -128,6 +128,10 @@ type UISettings struct {
 	Theme        UIThemeSettings `json:"theme"`
 	Lang         string          `json:"lang"`
 	SidebarState json.RawMessage `json:"sidebarState"`
+	// ThemeLibrary 导入主题库（VS Code 商店导入的配色 token）。形状 `{ "themes": [...] }`，
+	// 同样原样透传、只校验「是 JSON 对象 + 不超限」。独立成键而非塞进 ui.shared，
+	// 是因为前端 useUISettings 的 sanitizeBag 会丢弃未知键，塞进去会被清洗掉。
+	ThemeLibrary json.RawMessage `json:"themeLibrary"`
 	UpdatedAt    time.Time       `json:"updatedAt,omitempty"`
 	// Empty = 服务端一条界面设置都没存过。前端据此判断「首次迁移：以本地为准推上去」。
 	Empty bool `json:"empty"`
@@ -154,12 +158,21 @@ const (
 	keyUILang = "ui.lang"
 	// keyUISidebarState 侧栏分类展开态
 	keyUISidebarState = "ui.sidebar_state"
+	// keyUIThemeLibrary 导入主题库（VS Code 商店导入的配色 token，跨端同步）
+	keyUIThemeLibrary = "ui.theme_library"
 )
 
 // 界面设置的大小上限：正常整包实测 < 4KB，256KB 是防呆（防止把别的东西塞进来当设置）。
 const (
 	maxUISettingsBytes = 256 * 1024
 	maxUIShortFieldLen = 32
+	// maxUIThemeIdLen 主题 id 上限：内置主题 id 很短，但「VS Code 商店导入」的主题 id
+	// 形如 `vsc-<publisher>-<extension>-<theme label>`，实测约 40~60 字符。32 会误杀，
+	// 一旦被拒，settings-sync 会把失败的主题组带进之后每一次推送，连带拖分栏也 400。
+	maxUIThemeIdLen = 64
+	// maxUIThemeLibraryBytes 导入主题库上限：每套主题约 20 个 token 的 JSON，体积不大；
+	// 512KB 足够几十套，仍是防呆而非业务限制。
+	maxUIThemeLibraryBytes = 512 * 1024
 )
 
 // Setting keys
@@ -1413,11 +1426,12 @@ func (s *settingsService) GetUISettings(ctx context.Context) (*UISettings, error
 	out := &UISettings{
 		UI:           json.RawMessage("{}"),
 		SidebarState: json.RawMessage("{}"),
+		ThemeLibrary: json.RawMessage("{}"),
 		// 默认「一条都没存过」；只要读到任意一个键就翻成 false
 		Empty: true,
 	}
 
-	for _, key := range []string{keyUISettings, keyUITheme, keyUILang, keyUISidebarState} {
+	for _, key := range []string{keyUISettings, keyUITheme, keyUILang, keyUISidebarState, keyUIThemeLibrary} {
 		item, err := s.repo.Get(ctx, key)
 		if err != nil {
 			return nil, err
@@ -1445,6 +1459,11 @@ func (s *settingsService) GetUISettings(ctx context.Context) (*UISettings, error
 				continue
 			}
 			out.SidebarState = json.RawMessage(item.Value)
+		case keyUIThemeLibrary:
+			if !json.Valid([]byte(item.Value)) {
+				continue
+			}
+			out.ThemeLibrary = json.RawMessage(item.Value)
 		}
 
 		out.Empty = false
@@ -1465,7 +1484,7 @@ func (s *settingsService) SetUISettings(ctx context.Context, settings *UISetting
 		return fmt.Errorf("%w: nil ui settings", ErrInvalid)
 	}
 
-	payload := make(map[string]string, 4)
+	payload := make(map[string]string, 5)
 
 	if len(settings.UI) > 0 {
 		if err := validateJSONObjectPayload(settings.UI, maxUISettingsBytes); err != nil {
@@ -1497,6 +1516,13 @@ func (s *settingsService) SetUISettings(ctx context.Context, settings *UISetting
 			return err
 		}
 		payload[keyUISidebarState] = string(settings.SidebarState)
+	}
+
+	if len(settings.ThemeLibrary) > 0 {
+		if err := validateJSONObjectPayload(settings.ThemeLibrary, maxUIThemeLibraryBytes); err != nil {
+			return err
+		}
+		payload[keyUIThemeLibrary] = string(settings.ThemeLibrary)
 	}
 
 	if len(payload) == 0 {
@@ -1627,6 +1653,7 @@ func importableSettingKeys() []string {
 		keyUITheme,
 		keyUILang,
 		keyUISidebarState,
+		keyUIThemeLibrary,
 		// 资料（密码哈希 / JWT 密钥不在此列）
 		keyUserUsername,
 		keyUserNickname,
@@ -1699,6 +1726,10 @@ func validateImportedValue(key string, raw json.RawMessage) error {
 		if err := validateJSONObjectPayload(raw, maxUISettingsBytes); err != nil {
 			return err
 		}
+	case keyUIThemeLibrary:
+		if err := validateJSONObjectPayload(raw, maxUIThemeLibraryBytes); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -1746,13 +1777,29 @@ func validateUITheme(theme UIThemeSettings) error {
 	default:
 		return fmt.Errorf("%w: invalid theme mode", ErrInvalid)
 	}
-	if theme.LightTheme != "" && !isValidShortToken(theme.LightTheme) {
+	if theme.LightTheme != "" && !isValidThemeID(theme.LightTheme) {
 		return fmt.Errorf("%w: invalid light theme", ErrInvalid)
 	}
-	if theme.DarkTheme != "" && !isValidShortToken(theme.DarkTheme) {
+	if theme.DarkTheme != "" && !isValidThemeID(theme.DarkTheme) {
 		return fmt.Errorf("%w: invalid dark theme", ErrInvalid)
 	}
 	return nil
+}
+
+// isValidThemeID：主题 id —— 只比 isValidShortToken 放宽长度（导入主题 id 可达几十字符），
+// 字符集仍是 alnum/-/_/. ，不允许空白与控制字符。
+func isValidThemeID(value string) bool {
+	if value == "" || len(value) > maxUIThemeIdLen {
+		return false
+	}
+	for _, r := range value {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_', r == '.':
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // isValidShortToken：短标识符（主题 id / 语言码）—— 长度受限、不允许空白与控制字符。

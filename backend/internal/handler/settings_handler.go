@@ -167,6 +167,7 @@ type uiSettingsResponse struct {
 	Theme        uiThemePayload  `json:"theme"`
 	Lang         string          `json:"lang"`
 	SidebarState json.RawMessage `json:"sidebarState"`
+	ThemeLibrary json.RawMessage `json:"themeLibrary"`
 	UpdatedAt    string          `json:"updatedAt,omitempty"`
 	// Empty：服务端一条都没存过（前端据此把本地那份当基线推上来）
 	Empty bool `json:"empty"`
@@ -178,6 +179,7 @@ type uiSettingsRequest struct {
 	Theme        *uiThemePayload `json:"theme"`
 	Lang         string          `json:"lang"`
 	SidebarState json.RawMessage `json:"sidebarState"`
+	ThemeLibrary json.RawMessage `json:"themeLibrary"`
 }
 
 // settingsImportResponse 导入结果（imported = 实际写入的键数）。
@@ -922,6 +924,7 @@ func (h *SettingsHandler) UpdateUISettings(c echo.Context) error {
 		UI:           req.UI,
 		Lang:         req.Lang,
 		SidebarState: req.SidebarState,
+		ThemeLibrary: req.ThemeLibrary,
 	}
 	if req.Theme != nil {
 		payload.Theme = service.UIThemeSettings{
@@ -1001,13 +1004,14 @@ func (h *SettingsHandler) ImportSettings(c echo.Context) error {
 
 func uiSettingsToResponse(settings *service.UISettings) uiSettingsResponse {
 	if settings == nil {
-		return uiSettingsResponse{UI: json.RawMessage("{}"), SidebarState: json.RawMessage("{}"), Empty: true}
+		return uiSettingsResponse{UI: json.RawMessage("{}"), SidebarState: json.RawMessage("{}"), ThemeLibrary: json.RawMessage("{}"), Empty: true}
 	}
 
 	resp := uiSettingsResponse{
 		UI:           settings.UI,
 		Lang:         settings.Lang,
 		SidebarState: settings.SidebarState,
+		ThemeLibrary: settings.ThemeLibrary,
 		Empty:        settings.Empty,
 		Theme: uiThemePayload{
 			Mode:       settings.Theme.Mode,
@@ -1023,6 +1027,9 @@ func uiSettingsToResponse(settings *service.UISettings) uiSettingsResponse {
 	}
 	if len(resp.SidebarState) == 0 {
 		resp.SidebarState = json.RawMessage("{}")
+	}
+	if len(resp.ThemeLibrary) == 0 {
+		resp.ThemeLibrary = json.RawMessage("{}")
 	}
 	return resp
 }

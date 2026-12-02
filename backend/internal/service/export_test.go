@@ -57,6 +57,7 @@ const (
 	KeyUITheme        = keyUITheme
 	KeyUILang         = keyUILang
 	KeyUISidebarState = keyUISidebarState
+	KeyUIThemeLibrary = keyUIThemeLibrary
 	// 1123：缓存清理设置键（对外契约，测试里钉死）
 	KeyCacheEntryRetentionDays     = keyCacheEntryRetentionDays
 	KeyCacheTombstoneRetentionDays = keyCacheTombstoneRetentionDays
