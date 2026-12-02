@@ -20,6 +20,7 @@ import {
   installSettingsFlushOnHide,
 } from "@/lib/settings-sync";
 import { requestEntriesHeadSync } from "@/lib/entries-head-sync";
+import { useLocalFonts } from "@/hooks/useLocalFonts";
 import { showToast } from "@/stores/toast-store";
 import { ThreeColumnLayout } from "@/components/layout/three-column-layout";
 import { Sheet } from "@/components/ui/sheet";
@@ -1424,6 +1425,8 @@ function AppContent() {
     clearError,
     consumeRootRedirect,
   } = useAuth();
+  // 全局加载一次自托管字体（@font-face 注入 <head>），保证列表卡片、正文等处都能用。
+  useLocalFonts();
 
   useEffect(() => {
     if (!shouldRedirectToRoot) {

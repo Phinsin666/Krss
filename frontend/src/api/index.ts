@@ -2000,3 +2000,36 @@ export async function revokeMCPOutboundToken(): Promise<void> {
   return request<void>("/api/mcp/outbound/token", { method: "DELETE" });
 }
 
+
+// ---------------------------------------------------------------------------
+// 自托管字体（issue #6）
+// ---------------------------------------------------------------------------
+
+export interface LocalFont {
+  id: string;
+  name: string;
+  file: string;
+  format: string;
+  size: number;
+  url: string;
+}
+
+/** 列出 data/fonts 下已安装的字体。 */
+export async function listFonts(): Promise<LocalFont[]> {
+  const res = await request<{ fonts: LocalFont[] }>("/api/fonts");
+  return res.fonts ?? [];
+}
+
+/** 上传一个字体文件（multipart，字段名 file）。 */
+export async function uploadFont(file: File): Promise<LocalFont> {
+  const form = new FormData();
+  form.append("file", file);
+  return request<LocalFont>("/api/fonts", { method: "POST", body: form });
+}
+
+/** 按存储文件名删除字体。 */
+export async function deleteFont(id: string): Promise<void> {
+  return request<void>(`/api/fonts/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+}

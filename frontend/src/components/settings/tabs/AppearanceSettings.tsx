@@ -42,7 +42,13 @@ import { AccentColorPicker } from "@/components/settings/tabs/AccentColorPicker"
 import { EntryColorPicker } from "@/components/settings/tabs/EntryColorPicker";
 import { UnreadBadgeCustomizer } from "@/components/settings/tabs/UnreadBadgeCustomizer";
 import { EntryToolbarSettings } from "@/components/settings/tabs/EntryToolbarSettings";
-import { readingFonts } from "@/lib/reading-fonts";
+import {
+  localFontValue,
+  readingFonts,
+  resolveReadingFontStack,
+} from "@/lib/reading-fonts";
+import { useLocalFonts } from "@/hooks/useLocalFonts";
+import { FontManagerDialog } from "@/components/settings/FontManagerDialog";
 import type {
   TimelineCollapse,
   TimelineGranularity,
@@ -294,6 +300,8 @@ export function AppearanceSettings() {
   const cardImageSize = useUISettingKey("cardImageSize");
   const cardPreviewLines = useUISettingKey("cardPreviewLines");
   const entryFontFamily = useUISettingKey("entryFontFamily");
+  const localFonts = useLocalFonts();
+  const [fontManagerOpen, setFontManagerOpen] = useState(false);
   const entryFontSize = useUISettingKey("entryFontSize");
   const entryLineHeight = useUISettingKey("entryLineHeight");
   const entryFontColor = useUISettingKey("entryFontColor");
@@ -667,20 +675,51 @@ export function AppearanceSettings() {
         <GroupLabel>{t("appearance_reading.group_typography")}</GroupLabel>
         <div className="divide-y divide-border/50">
           <SettingRow label={t("appearance_reading.font_family")}>
-            <SegmentedControl
-              className="shrink-0"
-              value={entryFontFamily}
-              onValueChange={setEntryFontFamily}
-              options={readingFonts.map((font) => ({
-                value: font.value,
-                label: (
-                  <span style={font.stack ? { fontFamily: font.stack } : undefined}>
-                    {t(`reading_font.${font.labelKey}`)}
-                  </span>
-                ),
-              }))}
-            />
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <SegmentedControl
+                className="shrink-0"
+                value={entryFontFamily}
+                onValueChange={setEntryFontFamily}
+                options={[
+                  ...readingFonts.map((font) => ({
+                    value: font.value,
+                    label: (
+                      <span
+                        style={font.stack ? { fontFamily: font.stack } : undefined}
+                      >
+                        {t(`reading_font.${font.labelKey}`)}
+                      </span>
+                    ),
+                  })),
+                  ...localFonts.map((font) => ({
+                    value: localFontValue(font.id),
+                    label: (
+                      <span
+                        style={{
+                          fontFamily:
+                            resolveReadingFontStack(localFontValue(font.id)) ??
+                            undefined,
+                        }}
+                      >
+                        {font.name}
+                      </span>
+                    ),
+                  })),
+                ]}
+              />
+              <Button
+                size="sm"
+                variant="tertiary"
+                onPress={() => setFontManagerOpen(true)}
+              >
+                {t("appearance_reading.font_manage")}
+              </Button>
+            </div>
           </SettingRow>
+          <FontManagerDialog
+            open={fontManagerOpen}
+            onOpenChange={setFontManagerOpen}
+          />
 
           <SettingRow
             label={t("appearance_reading.font_size")}
