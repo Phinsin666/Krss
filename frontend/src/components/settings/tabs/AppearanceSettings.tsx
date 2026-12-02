@@ -58,7 +58,8 @@ import {
 import { showToast } from "@/stores/toast-store";
 import type { ThemeMarketplaceItem } from "@/types/theme-marketplace";
 import { cn } from "@/lib/utils";
-import { AlertDialog, Button, Chip, Input, Label, Modal, NumberField, Skeleton, Spinner } from "@heroui/react";
+import { AlertDialog, Button, Chip, Input, Label, NumberField, Skeleton, Spinner } from "@heroui/react";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { FeedAvatar } from "@/components/ui/feed-avatar";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { ArticlePaneFrame } from "@/lib/article-pane-style";
@@ -319,28 +320,31 @@ function VSCodeThemeImportModal({
   );
 
   return (
-    <Modal>
-      <Modal.Backdrop
-        isOpen={isOpen}
-        onOpenChange={(open) => {
-          if (!open) onClose();
-        }}
-      >
-        <Modal.Container>
-          <Modal.Dialog className="max-w-2xl">
-            <Modal.Header className="flex items-start gap-3">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                <Store className="size-5" strokeWidth={1.75} />
-              </span>
-              <div className="min-w-0 flex-1">
-                <Modal.Heading>{t("theme.import.title")}</Modal.Heading>
-                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                  {t("theme.import.desc")}
-                </p>
-              </div>
-            </Modal.Header>
-            <Modal.Body className="space-y-4">
-              <div className="flex items-center gap-2">
+    // 用项目自带的 Dialog（Radix），不用 HeroUI Modal：HeroUI Modal 会 portal 到
+    // document.body，落在外层设置弹窗 react-remove-scroll 的 shard 之外，滚动事件被
+    // preventDefault 吃掉，移动端搜索结果就滑不动（见 ui/sheet.tsx、settings/ProxyOverrideManager.tsx 的同款结论）。
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogContent className="flex max-h-[85vh] w-[640px] max-w-[92vw] flex-col gap-0 overflow-hidden p-0">
+        <div className="flex shrink-0 items-start gap-3 border-b border-border/50 px-5 py-4">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <Store className="size-5" strokeWidth={1.75} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <DialogTitle className="text-base font-semibold">
+              {t("theme.import.title")}
+            </DialogTitle>
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+              {t("theme.import.desc")}
+            </p>
+          </div>
+        </div>
+        <div className="shrink-0 px-5 pb-3 pt-4">
+          <div className="flex items-center gap-2">
                 <Input
                   aria-label={t("theme.import.search_placeholder")}
                   placeholder={t("theme.import.search_placeholder")}
@@ -365,8 +369,11 @@ function VSCodeThemeImportModal({
                   {t("theme.import.search")}
                 </Button>
               </div>
-
-              <div className="max-h-[24rem] space-y-2 overflow-y-auto pr-0.5">
+        </div>
+        <div
+          className="min-h-0 flex-1 space-y-2 overflow-y-auto px-5 py-3"
+          data-slot="theme-marketplace-results"
+        >
                 {searching && results.length === 0 && (
                   <div className="space-y-2">
                     {[0, 1, 2].map((index) => (
@@ -463,21 +470,17 @@ function VSCodeThemeImportModal({
                     </p>
                   </div>
                 )}
-              </div>
-            </Modal.Body>
-            <Modal.Footer className="flex items-center justify-between gap-2">
-              <span className="hidden text-[11px] text-muted-foreground sm:block">
-                {t("theme.import.sync_note")}
-              </span>
-              <Button variant="ghost" onPress={onClose}>
-                {t("theme.import.close")}
-              </Button>
-            </Modal.Footer>
-            <Modal.CloseTrigger />
-          </Modal.Dialog>
-        </Modal.Container>
-      </Modal.Backdrop>
-    </Modal>
+        </div>
+        <div className="flex shrink-0 items-center justify-between gap-2 border-t border-border/50 px-5 py-3">
+          <span className="hidden text-[11px] text-muted-foreground sm:block">
+            {t("theme.import.sync_note")}
+          </span>
+          <Button variant="ghost" onPress={onClose}>
+            {t("theme.import.close")}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
