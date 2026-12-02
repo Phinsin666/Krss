@@ -1109,6 +1109,33 @@ body.mobile-document-scroll-locked {
   margin-bottom: var(--reading-h3-margin-bottom, 0.6em);
 }
 
+/* h4（prose 定义为 1em/600/1.5，上下间距 1.5em/0.5em）。h5/h6 prose 未单独定义，
+   等同正文（1em/500/1.8、无间距），令牌化以便阶段③可调。 */
+.reading-prose :where(h4) {
+  font-size: var(--reading-h4-font-size, 1em);
+  font-weight: var(--reading-h4-font-weight, 600);
+  line-height: var(--reading-h4-line-height, 1.5);
+  letter-spacing: var(--reading-h4-letter-spacing, normal);
+}
+.reading-prose :where(h4):not(:first-child) {
+  margin-top: var(--reading-h4-margin-top, 1.5em);
+}
+.reading-prose :where(h4):not(:last-child) {
+  margin-bottom: var(--reading-h4-margin-bottom, 0.5em);
+}
+.reading-prose :where(h5) {
+  font-size: var(--reading-h5-font-size, inherit);
+  font-weight: var(--reading-h5-font-weight, inherit);
+  line-height: var(--reading-h5-line-height, inherit);
+  letter-spacing: var(--reading-h5-letter-spacing, normal);
+}
+.reading-prose :where(h6) {
+  font-size: var(--reading-h6-font-size, inherit);
+  font-weight: var(--reading-h6-font-weight, inherit);
+  line-height: var(--reading-h6-line-height, inherit);
+  letter-spacing: var(--reading-h6-letter-spacing, normal);
+}
+
 /* 表格：整体字号/行高随正文缩放；表头字重 600（单元格内外边距与首末列归零属
    prose 流式规则，L0 不动，留待阶段③的表格控件统一处理）。 */
 .reading-prose :where(table) {
