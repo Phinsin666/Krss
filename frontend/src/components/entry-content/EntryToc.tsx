@@ -6,6 +6,7 @@ import {
   useState,
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
+  type WheelEvent as ReactWheelEvent,
 } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
@@ -93,6 +94,8 @@ interface PressState {
   startX: number;
   startY: number;
   moved: boolean;
+  /** 解绑本次拖动的 window 监听并释放指针捕获（end/cancel/卸载都走它） */
+  detach: () => void;
 }
 
 /**
@@ -137,6 +140,8 @@ export function EntryToc({
     height: BAR_HEIGHT,
   });
   const [dragging, setDragging] = useState(false);
+  // 是否已真正移动（>3px）。guides/ghost 只在真正拖动后显示，避免单击时闪一帧参考线。
+  const [dragMoved, setDragMoved] = useState(false);
   // 锚定位置用的实测尺寸：容器与当前元素高度，按实际高度夹取中心点，避免贴边溢出
   const [layout, setLayout] = useState<{ width: number; height: number }>({
     width: 0,
@@ -169,6 +174,17 @@ export function EntryToc({
   useEffect(() => {
     if (tocPinned) onExpandedChange?.(true);
   }, [tocPinned, onExpandedChange]);
+
+  // 卸载时若正处在拖动中，解绑 window 监听并释放指针捕获，避免监听泄漏与对已卸载组件 setState
+  useEffect(() => {
+    return () => {
+      const state = pressRef.current;
+      if (state) {
+        state.detach();
+        pressRef.current = null;
+      }
+    };
+  }, []);
 
   // 量容器与当前元素的高度，锚定时按实际高度夹取中心点；展开/收起、内容变化、尺寸变化都重算
   useEffect(() => {
@@ -369,6 +385,8 @@ export function EntryToc({
   function handlePointerMove(event: PointerEvent) {
     const state = pressRef.current;
     if (!state) return;
+    // 只认发起这次拖动的那根指针，别被其它手指/鼠标事件误带走
+    if (event.pointerId !== state.pointerId) return;
     const dx = event.clientX - state.startX;
     const dy = event.clientY - state.startY;
     // 移动超过约 3px 才真正跟随（区分单击与拖动）
@@ -376,6 +394,7 @@ export function EntryToc({
       if (Math.hypot(dx, dy) <= 3) return;
       state.moved = true;
       suppressClickRef.current = true;
+      setDragMoved(true);
     }
     const { rect } = state;
     const minX = state.elW / 2 + 4;
@@ -390,11 +409,11 @@ export function EntryToc({
   function endPress(event: PointerEvent) {
     const state = pressRef.current;
     if (!state) return;
-    window.removeEventListener("pointermove", handlePointerMove);
-    window.removeEventListener("pointerup", endPress);
-    window.removeEventListener("pointercancel", cancelPress);
+    if (event.pointerId !== state.pointerId) return;
+    state.detach();
     pressRef.current = null;
     setDragging(false);
+    setDragMoved(false);
     setDragPos(null);
     setDragKind(null);
 
@@ -437,15 +456,44 @@ export function EntryToc({
     setHovering(nearEdge);
   }
 
+  // 边缘感应带是绝对定位的覆盖层，祖先里未必有滚动节点（嵌入式阅读栏传给 TOC 的 scrollNode 是 null），
+  // 所以拿不到可滚节点时，从 TOC 根逐层往上、在每层容器里找真正能滚的元素，把滚轮转发给它，
+  // 避免右侧那条 24px 感应带变成「鼠标贴着边就滚不动」的死区。
+  function resolveScrollNode(): HTMLElement | null {
+    if (scrollNode && scrollNode.scrollHeight > scrollNode.clientHeight + 20) return scrollNode;
+    const root = rootRef.current;
+    if (!root) return scrollNode ?? null;
+    let scope: HTMLElement | null = root.parentElement;
+    while (scope && scope !== document.documentElement) {
+      const cand = Array.from(scope.querySelectorAll<HTMLElement>("*")).find((el) => {
+        if (root.contains(el)) return false;
+        const cs = getComputedStyle(el);
+        const canScrollY =
+          cs.overflowY === "auto" || cs.overflowY === "scroll" || cs.overflowY === "overlay";
+        return canScrollY && el.scrollHeight > el.clientHeight + 20;
+      });
+      if (cand) return cand;
+      scope = scope.parentElement;
+    }
+    return scrollNode ?? null;
+  }
+
+  // 滚轮转发给正文滚动容器（覆盖层祖先无可滚元素，原生不会滚，故自己滚即可）
+  function handleBandWheel(event: ReactWheelEvent<HTMLDivElement>) {
+    const node = resolveScrollNode();
+    if (!node) return;
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? node.clientHeight : 1;
+    node.scrollTop += event.deltaY * unit;
+  }
+
   function cancelPress() {
     const state = pressRef.current;
     if (!state) return;
-    window.removeEventListener("pointermove", handlePointerMove);
-    window.removeEventListener("pointerup", endPress);
-    window.removeEventListener("pointercancel", cancelPress);
+    state.detach();
     pressRef.current = null;
     suppressClickRef.current = true;
     setDragging(false);
+    setDragMoved(false);
     setDragPos(null);
     setDragKind(null);
   }
@@ -466,6 +514,22 @@ export function EntryToc({
     const centerY = elRect.top - rect.top + elRect.height / 2;
     const elW = elRect.width || (kind === "bar" ? BAR_WIDTH : PANEL_WIDTH);
     const elH = elRect.height || (kind === "bar" ? BAR_HEIGHT : 240);
+    const captureEl = (event.currentTarget as Element | null) ?? el;
+    try {
+      captureEl.setPointerCapture?.(event.pointerId);
+    } catch {
+      // 某些环境不支持指针捕获，忽略；window 监听仍能兜底
+    }
+    const detach = () => {
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerup", endPress);
+      window.removeEventListener("pointercancel", cancelPress);
+      try {
+        captureEl.releasePointerCapture?.(event.pointerId);
+      } catch {
+        // 已被浏览器回收/未捕获，忽略
+      }
+    };
     const state: PressState = {
       kind,
       pointerId: event.pointerId,
@@ -477,12 +541,14 @@ export function EntryToc({
       startX: event.clientX,
       startY: event.clientY,
       moved: false,
+      detach,
     };
     pressRef.current = state;
-    // 按下即进入拖动：立刻显示参考线，指针超过 3px 才开始更新位置
+    // 按下即进入拖动：立刻跟手（无长按延迟）；超过 3px 才显示参考线并判定为拖动
     setDragSize({ width: elW, height: elH });
     setDragKind(kind);
     setDragging(true);
+    setDragMoved(false);
     setDragPos({ x: centerX, y: centerY });
     event.preventDefault();
     window.addEventListener("pointermove", handlePointerMove);
@@ -854,14 +920,17 @@ export function EntryToc({
     }
   }
   // ghost 预览框按「被拖元素的真实尺寸」画（草图同款）：拖细条就是细长框，拖面板就是面板框
-  const ghostWidth = dragSize.width || PANEL_WIDTH;
+  const isBarDrag = dragKind === "bar";
+  const ghostWidth = isBarDrag ? BAR_PILL_WIDTH : dragSize.width || PANEL_WIDTH;
   const ghostHeight = dragSize.height || BAR_HEIGHT;
-  // 落点贴边 EDGE_GAP（草图 MARGIN），纵向取吸附候选或指针位置
+  // 落点：细条实际贴最外侧边缘(0)，面板贴 EDGE_GAP（草图 MARGIN）；纵向取吸附候选或指针位置
   const ghostLeft =
     layout.width > 0
       ? dragSide === "left"
-        ? EDGE_GAP
-        : layout.width - EDGE_GAP - ghostWidth
+        ? isBarDrag
+          ? 0
+          : EDGE_GAP
+        : layout.width - (isBarDrag ? BAR_PILL_WIDTH : EDGE_GAP + ghostWidth)
       : 0;
   const ghostTop = (dragSnapY ?? dragPos?.y ?? 0) - ghostHeight / 2;
 
@@ -881,6 +950,7 @@ export function EntryToc({
         data-toc-hover="true"
         onMouseEnter={() => setHovering(true)}
         onMouseLeave={() => setHovering(false)}
+        onWheel={handleBandWheel}
         style={hoverBandStyle}
         className="pointer-events-auto absolute z-30"
       >
@@ -892,9 +962,10 @@ export function EntryToc({
         )}
       </div>
 
-      {/* 拖动中：目录本体跟随指针，叠加吸附线与 ghost 预览 */}
+      {/* 拖动中：目录本体跟随指针，叠加吸附线与 ghost 预览（参考线真正移动后才显示，避免单击闪一帧） */}
       {dragging && dragPos && (
         <>
+          {dragMoved && (
           <div data-toc-guides="true" className="pointer-events-none absolute inset-0 z-20">
             {dragSide === "left" ? (
               <span
@@ -923,6 +994,7 @@ export function EntryToc({
               }}
             />
           </div>
+          )}
           <div className="pointer-events-none absolute inset-0 z-30">
             {dragKind === "panel"
               ? panelNode({ ...(dragOverride ?? {}), maxHeight: "70%" })

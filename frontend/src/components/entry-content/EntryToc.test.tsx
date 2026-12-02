@@ -221,15 +221,15 @@ describe("EntryToc 正文悬浮目录", () => {
     fireEvent.mouseEnter(hoverZone());
     const bar = await screen.findByLabelText("entry.toc");
 
-    // 按下立即进入拖动并显示参考线（不推进任何计时器）
+    // 按下即进入拖动（不推进任何计时器），但还没移动前不显示参考线，避免单击闪一帧
     fireEvent.pointerDown(bar, { pointerType: "mouse", button: 0, clientX: 100, clientY: 100 });
+    expect(document.querySelector("[data-toc-guides]")).toBeNull();
+
+    // 移动超过 3px 才出现参考线
+    fireEvent.pointerMove(window, { clientX: 140, clientY: 120 });
     await waitFor(() => {
       expect(document.querySelector("[data-toc-guides]")).toBeTruthy();
     });
-
-    // 移动超过 3px 继续拖动，参考线仍在
-    fireEvent.pointerMove(window, { clientX: 140, clientY: 120 });
-    expect(document.querySelector("[data-toc-guides]")).toBeTruthy();
 
     // 松手：参考线消失
     fireEvent.pointerUp(window, { clientX: 140, clientY: 120 });
@@ -248,6 +248,8 @@ describe("EntryToc 正文悬浮目录", () => {
     fireEvent.mouseEnter(hoverZone());
     const bar = await screen.findByLabelText("entry.toc");
     fireEvent.pointerDown(bar, { pointerType: "mouse", button: 0, clientX: 20, clientY: 60 });
+    // 移动超过 3px 才出现参考线
+    fireEvent.pointerMove(window, { clientX: 80, clientY: 90 });
 
     const guides = await waitFor(() => {
       const el = document.querySelector("[data-toc-guides]");
@@ -256,6 +258,100 @@ describe("EntryToc 正文悬浮目录", () => {
     });
     // 左侧吸附线 + 半透明 ghost 预览框
     expect(guides.querySelectorAll("span").length).toBeGreaterThanOrEqual(2);
+  });
+
+  // 给根节点一个确定的尺寸，让吸附/ghost 的坐标可断言（jsdom 默认全为 0）
+  function mockRootRect(width: number, height: number) {
+    const root = document.querySelector<HTMLElement>("[data-toc-root]");
+    if (!root) throw new Error("root not found");
+    vi.spyOn(root, "getBoundingClientRect").mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      width,
+      height,
+      right: width,
+      bottom: height,
+      toJSON() {
+        return {};
+      },
+    } as DOMRect);
+    fireEvent(window, new Event("resize"));
+    return root;
+  }
+
+  it("拖动松手吸附到最近候选并写回 onTocChange(side, offsetY)", async () => {
+    const container = makeViewport(articleHtml);
+    const onTocChange = vi.fn();
+    render(<EntryToc scrollNode={container} entryId="e1" onTocChange={onTocChange} />);
+
+    await waitFor(() => {
+      expect(document.querySelector("[data-toc-hover]")).toBeTruthy();
+    });
+    fireEvent.mouseEnter(hoverZone());
+    const bar = await screen.findByLabelText("entry.toc");
+    mockRootRect(400, 600);
+
+    // 按下 y=100，指针移到 y=400 → 元素中心落在正文中点 300（候选 midY），吸附后 offsetY=0.5；x=40 在左半 → left
+    fireEvent.pointerDown(bar, { pointerType: "mouse", button: 0, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(window, { clientX: 140, clientY: 400 });
+    fireEvent.pointerUp(window, { clientX: 140, clientY: 400 });
+
+    await waitFor(() => {
+      expect(onTocChange).toHaveBeenCalledWith({ side: "left", offsetY: 0.5 });
+    });
+  });
+
+  it("偏离所有候选超过阈值时不吸附，按实际落点写回 offsetY", async () => {
+    const container = makeViewport(articleHtml);
+    const onTocChange = vi.fn();
+    render(<EntryToc scrollNode={container} entryId="e1" onTocChange={onTocChange} />);
+
+    await waitFor(() => {
+      expect(document.querySelector("[data-toc-hover]")).toBeTruthy();
+    });
+    fireEvent.mouseEnter(hoverZone());
+    const bar = await screen.findByLabelText("entry.toc");
+    mockRootRect(400, 600);
+
+    // 元素中心落在 180：距候选 66/300/534 均 > SNAP_Y(56) → 不吸附，offsetY=180/600=0.3
+    fireEvent.pointerDown(bar, { pointerType: "mouse", button: 0, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(window, { clientX: 140, clientY: 280 });
+    fireEvent.pointerUp(window, { clientX: 140, clientY: 280 });
+
+    await waitFor(() => {
+      expect(onTocChange).toHaveBeenCalledWith({ side: "left", offsetY: 0.3 });
+    });
+  });
+
+  it("细条拖动的 ghost 预览框按细条真实尺寸、贴边绘制", async () => {
+    const container = makeViewport(articleHtml);
+    render(<EntryToc scrollNode={container} entryId="e1" />);
+
+    await waitFor(() => {
+      expect(document.querySelector("[data-toc-hover]")).toBeTruthy();
+    });
+    fireEvent.mouseEnter(hoverZone());
+    const bar = await screen.findByLabelText("entry.toc");
+    mockRootRect(400, 600);
+
+    fireEvent.pointerDown(bar, { pointerType: "mouse", button: 0, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(window, { clientX: 140, clientY: 400 });
+    const guides = await waitFor(() => {
+      const el = document.querySelector("[data-toc-guides]");
+      expect(el).toBeTruthy();
+      return el as HTMLElement;
+    });
+    const spans = guides.querySelectorAll("span");
+    // [0] 竖线贴边 GUIDE_INSET=5；[1] 吸附到中点 dragSnapY=300；[2] ghost 按细条尺寸 6×112、左贴 0、top=300-56=244
+    expect((spans[0] as HTMLElement).style.left).toBe("5px");
+    expect((spans[1] as HTMLElement).style.top).toBe("300px");
+    const ghost = spans[2] as HTMLElement;
+    expect(ghost.style.width).toBe("6px");
+    expect(ghost.style.height).toBe("112px");
+    expect(ghost.style.left).toBe("0px");
+    expect(ghost.style.top).toBe("244px");
   });
 
   it("点标题会滚动正文容器到该标题", async () => {
