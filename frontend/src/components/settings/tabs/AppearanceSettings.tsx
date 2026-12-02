@@ -49,6 +49,7 @@ import {
 } from "@/lib/reading-fonts";
 import { useLocalFonts } from "@/hooks/useLocalFonts";
 import { FontManagerDialog } from "@/components/settings/FontManagerDialog";
+import { ReadingRoleSettings } from "@/components/settings/tabs/ReadingRoleSettings";
 import type {
   TimelineCollapse,
   TimelineGranularity,
@@ -944,6 +945,17 @@ export function AppearanceSettings() {
             />
           </SettingRow>
         </div>
+      </SectionCard>
+
+      {/* 按角色精修：标题 / 元信息 / 小标题 / 引用 / 代码 / 表格 / 图片 / 链接。
+          正文（body）与加粗（strong）仍由上方「阅读与列表」负责，避免重复。
+          这一节带实时预览，改动即时生效。 */}
+      <SectionCard
+        icon={<Shapes className="size-4" strokeWidth={1.75} />}
+        title={t("appearance_reading.roles_title")}
+        description={t("appearance_reading.roles_description")}
+      >
+        <ReadingRoleSettings />
       </SectionCard>
 
       {/* 移动端样式：手机有独立入口（底栏），这里只决定侧栏是否重复显示、
