@@ -106,6 +106,7 @@ func main() {
 	pluginRegistry := plugin.Default
 
 	iconService := service.NewIconService(cfg.DataDir, feedRepo, clientFactory, anubisSolver, service.WithPluginRegistry(pluginRegistry))
+	fontService := service.NewFontService(cfg.DataDir)
 
 	folderService := service.NewFolderService(folderRepo, feedRepo)
 	// 插件注册表（55 批）已在上方取好 plugin.Default；启停记录在下方 Catalog 时覆盖默认值。
@@ -164,6 +165,7 @@ func main() {
 	importTaskService := service.NewImportTaskService()
 	opmlHandler := handler.NewOPMLHandler(opmlService, importTaskService)
 	iconHandler := handler.NewIconHandler(iconService)
+	fontHandler := handler.NewFontHandler(fontService)
 	bilibiliPlayService := service.NewBilibiliPlayService(settingsRepo, clientFactory)
 	bilibiliLoginService := service.NewBilibiliLoginService(clientFactory)
 	proxyHandler := handler.NewProxyHandler(proxyService, handler.WithBilibiliPlay(bilibiliPlayService), handler.WithBilibiliLogin(bilibiliLoginService))
@@ -221,7 +223,7 @@ func main() {
 	// 检查自身更新：GitHub 最新 Release 对比运行版本，服务层 10 分钟缓存；出网走统一 ClientFactory（继承代理）。
 	updateHandler := handler.NewUpdateHandler(service.NewUpdateService(clientFactory))
 
-	router := transport.NewRouter(folderHandler, feedHandler, entryHandler, opmlHandler, iconHandler, proxyHandler, settingsHandler, aiHandler, authHandler, domainRateLimitHandler, filterHandler, proxySourceHandler, proxyRuleHandler, mcpHandler, mcpEndpointHandler, pluginHandler, exportHandler, backupHandler, updateHandler, authService, cfg.StaticDir, cfg.EnableSwagger)
+	router := transport.NewRouter(folderHandler, feedHandler, entryHandler, opmlHandler, iconHandler, fontHandler, proxyHandler, settingsHandler, aiHandler, authHandler, domainRateLimitHandler, filterHandler, proxySourceHandler, proxyRuleHandler, mcpHandler, mcpEndpointHandler, pluginHandler, exportHandler, backupHandler, updateHandler, authService, cfg.StaticDir, cfg.EnableSwagger)
 	pprofServer := startPprofServer(cfg.PprofAddr)
 
 	// 定时刷新：间隔来自设置（设置 → 高级 → 拉取），每轮重新读一次 —— 改完下一轮生效，不用重启

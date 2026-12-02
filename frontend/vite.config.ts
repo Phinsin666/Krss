@@ -132,6 +132,20 @@ export default defineConfig({
             },
           },
           {
+            urlPattern: /\/fonts\/[^/]+$/,
+            handler: "CacheFirst",
+            options: {
+              cacheName: "reading-fonts-cache",
+              expiration: {
+                maxEntries: 100,
+                maxAgeSeconds: 60 * 60 * 24 * 365,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
+          {
             urlPattern: /\/api\/proxy\/image\/.+/,
             handler: "CacheFirst",
             options: {
@@ -164,6 +178,8 @@ export default defineConfig({
       // 订阅图标由后端提供；不代理的话 dev 下会落到 SPA 兜底（返回 HTML），
       // <img> 加载失败就退回默认图标（表现为「明明有图标却不显示」）
       "/icons": backendOrigin,
+      // 自托管字体由后端 /fonts 提供；不代理会落到 SPA 兜底（返回 HTML），@font-face 加载失败
+      "/fonts": backendOrigin,
     },
   },
   // 生产构建的本地预览：`bun run build && vite preview`。
@@ -176,6 +192,8 @@ export default defineConfig({
       "/api": backendOrigin,
       "/mcp": backendOrigin,
       "/icons": backendOrigin,
+      // 自托管字体由后端 /fonts 提供；不代理会落到 SPA 兜底（返回 HTML），@font-face 加载失败
+      "/fonts": backendOrigin,
     },
   },
   resolve: {

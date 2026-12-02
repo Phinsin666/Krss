@@ -39,6 +39,7 @@ func TestNewRouter_RegistersRoutes(t *testing.T) {
 	entryHandler := handler.NewEntryHandler(entryService, readabilityService)
 	opmlHandler := handler.NewOPMLHandler(opmlService, importTaskService)
 	iconHandler := handler.NewIconHandler(iconService)
+	fontHandler := handler.NewFontHandler(mock.NewMockFontService(ctrl))
 	proxyHandler := handler.NewProxyHandler(proxyService)
 	settingsHandler := handler.NewSettingsHandler(settingsService, network.NewClientFactoryForTest(&http.Client{}))
 	aiHandler := handler.NewAIHandler(aiService)
@@ -62,6 +63,7 @@ func TestNewRouter_RegistersRoutes(t *testing.T) {
 		entryHandler,
 		opmlHandler,
 		iconHandler,
+		fontHandler,
 		proxyHandler,
 		settingsHandler,
 		aiHandler,
@@ -85,6 +87,10 @@ func TestNewRouter_RegistersRoutes(t *testing.T) {
 	require.True(t, hasRoute(e, http.MethodGet, "/swagger/*"))
 	require.True(t, hasRoute(e, http.MethodGet, "/api/feeds"))
 	require.True(t, hasRoute(e, http.MethodGet, "/icons/:filename"))
+	require.True(t, hasRoute(e, http.MethodGet, "/fonts/:filename"))
+	require.True(t, hasRoute(e, http.MethodGet, "/api/fonts"))
+	require.True(t, hasRoute(e, http.MethodPost, "/api/fonts"))
+	require.True(t, hasRoute(e, http.MethodDelete, "/api/fonts/:id"))
 	require.True(t, hasRoute(e, http.MethodGet, "/api/proxy/image/:encoded"))
 	// 16/17 批：MCP 连接管理走登录态，出向端点 /mcp 走长期 token（不挂在 JWT 组里）
 	require.True(t, hasRoute(e, http.MethodGet, "/api/mcp/servers"))
@@ -118,6 +124,7 @@ func TestNewRouter_SwaggerDisabled(t *testing.T) {
 	entryHandler := handler.NewEntryHandler(entryService, readabilityService)
 	opmlHandler := handler.NewOPMLHandler(opmlService, importTaskService)
 	iconHandler := handler.NewIconHandler(iconService)
+	fontHandler := handler.NewFontHandler(mock.NewMockFontService(ctrl))
 	proxyHandler := handler.NewProxyHandler(proxyService)
 	settingsHandler := handler.NewSettingsHandler(settingsService, network.NewClientFactoryForTest(&http.Client{}))
 	aiHandler := handler.NewAIHandler(aiService)
@@ -141,6 +148,7 @@ func TestNewRouter_SwaggerDisabled(t *testing.T) {
 		entryHandler,
 		opmlHandler,
 		iconHandler,
+		fontHandler,
 		proxyHandler,
 		settingsHandler,
 		aiHandler,
@@ -190,6 +198,7 @@ func TestNewRouter_LogoutRouteIsPublic(t *testing.T) {
 	entryHandler := handler.NewEntryHandler(entryService, readabilityService)
 	opmlHandler := handler.NewOPMLHandler(opmlService, importTaskService)
 	iconHandler := handler.NewIconHandler(iconService)
+	fontHandler := handler.NewFontHandler(mock.NewMockFontService(ctrl))
 	proxyHandler := handler.NewProxyHandler(proxyService)
 	settingsHandler := handler.NewSettingsHandler(settingsService, network.NewClientFactoryForTest(&http.Client{}))
 	aiHandler := handler.NewAIHandler(aiService)
@@ -213,6 +222,7 @@ func TestNewRouter_LogoutRouteIsPublic(t *testing.T) {
 		entryHandler,
 		opmlHandler,
 		iconHandler,
+		fontHandler,
 		proxyHandler,
 		settingsHandler,
 		aiHandler,
@@ -278,6 +288,7 @@ func TestNewRouter_UpdateCheckRequiresAuth(t *testing.T) {
 	entryHandler := handler.NewEntryHandler(entryService, readabilityService)
 	opmlHandler := handler.NewOPMLHandler(opmlService, importTaskService)
 	iconHandler := handler.NewIconHandler(iconService)
+	fontHandler := handler.NewFontHandler(mock.NewMockFontService(ctrl))
 	proxyHandler := handler.NewProxyHandler(proxyService)
 	settingsHandler := handler.NewSettingsHandler(settingsService, network.NewClientFactoryForTest(&http.Client{}))
 	aiHandler := handler.NewAIHandler(aiService)
@@ -299,6 +310,7 @@ func TestNewRouter_UpdateCheckRequiresAuth(t *testing.T) {
 		entryHandler,
 		opmlHandler,
 		iconHandler,
+		fontHandler,
 		proxyHandler,
 		settingsHandler,
 		aiHandler,
