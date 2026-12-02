@@ -1,8 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { useTranslation } from "react-i18next";
-import { ListTree, X } from "lucide-react";
+import { ListTree, Minus, Pin, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface TocItem {
@@ -11,34 +19,120 @@ interface TocItem {
   level: number;
 }
 
+/** 目录贴哪一侧 */
+type TocSide = "left" | "right";
+
 interface EntryTocProps {
   /** 正文的滚动容器；目录从它里面找标题 */
   scrollNode?: HTMLDivElement | null;
   /** 换条目时重算 */
   entryId?: string | null;
-  /** 移动端：右缘 44px 热区入口 + 全高目录抽屉（桌面保持 hover 面板） */
+  /** 移动端：右缘 44px 热区入口 + 全高目录抽屉（桌面保持悬浮条/面板） */
   isMobile?: boolean;
-  /** 内联合列：目录锚定屏幕右侧而不是文章中心 */
+  /** 内联合列：目录锚定屏幕右侧而不是文章中心（沿用旧的边缘悬停探头） */
   fixedInline?: boolean;
+  /** 桌面悬浮目录：贴左还是贴右（来自 shared 设置） */
+  tocSide?: TocSide;
+  /** 桌面：进入文章时是否默认展开为悬浮面板（true）/ 收起为目录条（false） */
+  tocDefaultExpanded?: boolean;
+  /** 桌面：目录条 / 面板的垂直位置比例 0–1 */
+  tocOffsetY?: number;
+  /** 桌面：是否已固定（固定后正文让位，由 EntryContent 负责） */
+  tocPinned?: boolean;
+  /**
+   * 桌面：拖动结束 / 固定切换时回写偏好。
+   * 嵌入或通知场景可能不传，组件内用空实现兜底。
+   */
+  onTocChange?: (next: {
+    side?: TocSide;
+    offsetY?: number;
+    pinned?: boolean;
+  }) => void;
 }
 
 /** 标题离顶部留出的距离（正文顶部有留白，跳过去别贴边） */
 const SCROLL_MARGIN_TOP = 72;
+/** 长按多久进入拖动（毫秒） */
+const LONG_PRESS_MS = 300;
+/** 目录条宽 / 高（px），拖动吸附时按这个尺寸夹在正文区内 */
+const BAR_WIDTH = 30;
+const BAR_HEIGHT = 96;
+/** 悬浮态离边缘的距离 */
+const EDGE_GAP = 8;
+
+function clamp(value: number, min: number, max: number): number {
+  if (max < min) return min;
+  return Math.min(max, Math.max(min, value));
+}
+
+function clamp01(value: number): number {
+  return Number.isFinite(value) ? clamp(value, 0, 1) : 0.5;
+}
+
+interface PressState {
+  kind: "bar" | "panel";
+  pointerId: number;
+  rect: DOMRect;
+  grabDX: number;
+  grabDY: number;
+  elW: number;
+  elH: number;
+  longPressTimer: ReturnType<typeof setTimeout> | null;
+  active: boolean;
+  moved: boolean;
+  startX: number;
+  startY: number;
+}
 
 /**
- * 正文右侧的悬浮目录（标题 + 小标题）。
- * 平时完全隐藏，鼠标移到面板右缘的一条窄带上才出现；点标题跳到该段。
+ * 正文旁的目录。
+ *
+ * 桌面第三栏（非 isMobile、非 fixedInline）：一条可长按拖动的细目录条，单击展开成
+ * 悬浮面板；面板可拖动、可固定（固定后正文让位，让位在 EntryContent 层做）。
+ * 移动端：右缘热区 + 全屏抽屉（抽屉贴边方向跟随 tocSide）。
+ * 内联合列 / 通知等 fixedInline：沿用旧的边缘悬停探头，避免影响通知视图。
  */
 export function EntryToc({
   scrollNode,
   entryId,
   isMobile = false,
   fixedInline = false,
+  tocSide = "right",
+  tocDefaultExpanded = false,
+  tocOffsetY = 0.5,
+  tocPinned = false,
+  onTocChange,
 }: EntryTocProps) {
   const { t } = useTranslation();
   const [items, setItems] = useState<TocItem[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  // —— 桌面悬浮目录的交互状态 ——
+  const [expanded, setExpanded] = useState<boolean>(tocDefaultExpanded);
+  const [side, setSide] = useState<TocSide>(tocSide);
+  const [offsetY, setOffsetY] = useState<number>(clamp01(tocOffsetY));
+  const [pinned, setPinned] = useState<boolean>(tocPinned);
+  const [dragPos, setDragPos] = useState<{ x: number; y: number } | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const pressRef = useRef<PressState | null>(null);
+  // 拖动后浏览器还会补一个 click，吞掉它，别让拖动被误判成「展开/收起」
+  const suppressClickRef = useRef(false);
+
+  // 设置值由外部受控，切换设备/改设置时同步回本地状态
+  useEffect(() => {
+    setSide(tocSide);
+  }, [tocSide]);
+  useEffect(() => {
+    setOffsetY(clamp01(tocOffsetY));
+  }, [tocOffsetY]);
+  useEffect(() => {
+    setPinned(Boolean(tocPinned));
+  }, [tocPinned]);
+
   // 移动端抽屉打开时锁背景滚动，和 MobileActionSheet 同一口径。
   useEffect(() => {
     if (!isMobile || !mobileOpen) return;
@@ -54,6 +148,7 @@ export function EntryToc({
       root.style.overflow = previousOverflow;
     };
   }, [isMobile, mobileOpen]);
+
   const signatureRef = useRef("");
   // id → 标题元素：跳转/高亮直接查这张表，避免用 CSS.escape（jsdom 里没有这个 API）
   const elementsRef = useRef<Map<string, HTMLElement>>(new Map());
@@ -184,9 +279,124 @@ export function EntryToc({
     [items],
   );
 
+  // —— 拖动（长按 300ms 后进入，pointer events 跟随，松手吸附左右） ——
+  function handlePointerMove(event: PointerEvent) {
+    const state = pressRef.current;
+    if (!state) return;
+    if (!state.active) {
+      // 还没到长按时长就明显移动：当作滚动/误触，取消长按，且不当作单击
+      if (
+        Math.abs(event.clientX - state.startX) > 8 ||
+        Math.abs(event.clientY - state.startY) > 8
+      ) {
+        state.moved = true;
+        if (state.longPressTimer) {
+          clearTimeout(state.longPressTimer);
+          state.longPressTimer = null;
+        }
+      }
+      return;
+    }
+    const { rect } = state;
+    const minX = state.elW / 2 + 4;
+    const maxX = rect.width - state.elW / 2 - 4;
+    const minY = state.elH / 2 + 4;
+    const maxY = rect.height - state.elH / 2 - 4;
+    const x = clamp(event.clientX - rect.left - state.grabDX, minX, maxX);
+    const y = clamp(event.clientY - rect.top - state.grabDY, minY, maxY);
+    state.moved = true;
+    setDragPos({ x, y });
+  }
+
+  function endPress(event: PointerEvent) {
+    const state = pressRef.current;
+    if (!state) return;
+    window.removeEventListener("pointermove", handlePointerMove);
+    window.removeEventListener("pointerup", endPress);
+    window.removeEventListener("pointercancel", endPress);
+    if (state.longPressTimer) {
+      clearTimeout(state.longPressTimer);
+      state.longPressTimer = null;
+    }
+    pressRef.current = null;
+
+    if (!state.active) return;
+
+    // 拖动结束：吸附到最近的左/右边缘，垂直位置按比例写回
+    suppressClickRef.current = true;
+    setDragging(false);
+    setDragPos(null);
+    const { rect } = state;
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const minX = state.elW / 2 + 4;
+    const maxX = rect.width - state.elW / 2 - 4;
+    const minY = state.elH / 2 + 4;
+    const maxY = rect.height - state.elH / 2 - 4;
+    const x = clamp(event.clientX - rect.left - state.grabDX, minX, maxX);
+    const y = clamp(event.clientY - rect.top - state.grabDY, minY, maxY);
+    const nextSide: TocSide = x < rect.width / 2 ? "left" : "right";
+    const nextOffsetY = clamp01(y / rect.height);
+    setSide(nextSide);
+    setOffsetY(nextOffsetY);
+    onTocChange?.({ side: nextSide, offsetY: nextOffsetY });
+  }
+
+  function beginPress(event: ReactPointerEvent, kind: "bar" | "panel") {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    // 新一次交互开始：清掉上一轮拖动留下的「吞掉 click」标记
+    suppressClickRef.current = false;
+    const root = rootRef.current;
+    const el = kind === "bar" ? barRef.current : panelRef.current;
+    if (!root || !el) return;
+    const rect = root.getBoundingClientRect();
+    const elRect = el.getBoundingClientRect();
+    const px = event.clientX - rect.left;
+    const py = event.clientY - rect.top;
+    const centerX = elRect.left - rect.left + elRect.width / 2;
+    const centerY = elRect.top - rect.top + elRect.height / 2;
+    const state: PressState = {
+      kind,
+      pointerId: event.pointerId,
+      rect,
+      grabDX: px - centerX,
+      grabDY: py - centerY,
+      elW: elRect.width || (kind === "bar" ? BAR_WIDTH : 280),
+      elH: elRect.height || (kind === "bar" ? BAR_HEIGHT : 240),
+      longPressTimer: null,
+      active: false,
+      moved: false,
+      startX: event.clientX,
+      startY: event.clientY,
+    };
+    state.longPressTimer = setTimeout(() => {
+      state.active = true;
+      setDragging(true);
+      setDragPos({ x: centerX, y: centerY });
+    }, LONG_PRESS_MS);
+    pressRef.current = state;
+    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("pointerup", endPress);
+    window.addEventListener("pointercancel", endPress);
+  }
+
+  function handleBarClick() {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      return;
+    }
+    setExpanded(true);
+  }
+
+  function togglePinned() {
+    const next = !pinned;
+    setPinned(next);
+    onTocChange?.({ pinned: next });
+  }
+
   if (items.length === 0) return null;
 
   if (isMobile) {
+    const drawerOnLeft = tocSide === "left";
     return (
       <>
         {/* 右缘竖轨：视觉只有 6px，热区仍是 44px；不压正文可读宽度 */}
@@ -224,11 +434,16 @@ export function EntryToc({
                   role="dialog"
                   aria-modal="true"
                   aria-label={t("entry.toc")}
-                  initial={{ x: "100%" }}
+                  initial={{ x: drawerOnLeft ? "-100%" : "100%" }}
                   animate={{ x: 0 }}
-                  exit={{ x: "100%" }}
+                  exit={{ x: drawerOnLeft ? "-100%" : "100%" }}
                   transition={{ type: "tween", duration: 0.24, ease: [0.32, 0.72, 0, 1] }}
-                  className="absolute inset-y-0 right-0 flex w-[min(84vw,320px)] flex-col border-l border-border/60 bg-background shadow-2xl"
+                  className={cn(
+                    "absolute inset-y-0 flex w-[min(84vw,320px)] flex-col bg-background shadow-2xl",
+                    drawerOnLeft
+                      ? "left-0 border-r border-border/60"
+                      : "right-0 border-l border-border/60",
+                  )}
                 >
                   <div className="flex items-center justify-between gap-3 border-b border-border/50 px-5 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))]">
                     <div className="min-w-0">
@@ -283,35 +498,164 @@ export function EntryToc({
     );
   }
 
-  const tocPanel = (
-    <div
+  // 内联合列 / 通知等嵌入视图：保持旧的边缘悬停探头，不做悬浮拖动。
+  if (fixedInline) {
+    const tocPanel = (
+      <div className="group/toc fixed bottom-0 right-0 top-12 z-20 w-6">
+        {/* 常驻提示：右缘一小段竖条 + 三个刻度点，让人知道这里藏着东西；悬浮时变亮变长 */}
+        <div className="pointer-events-none absolute inset-y-0 right-0 flex w-6 items-center justify-center">
+          <div className="flex h-28 w-1.5 flex-col items-center justify-center gap-1 rounded-full bg-foreground/[0.06] opacity-90 transition-all duration-200 group-hover/toc:h-36 group-hover/toc:bg-foreground/10">
+            <span className="size-0.5 rounded-full bg-foreground/30 transition-colors duration-200 group-hover/toc:bg-foreground/60" />
+            <span className="size-0.5 rounded-full bg-foreground/30 transition-colors duration-200 group-hover/toc:bg-foreground/60" />
+            <span className="size-0.5 rounded-full bg-foreground/30 transition-colors duration-200 group-hover/toc:bg-foreground/60" />
+          </div>
+        </div>
+
+        <nav
+          aria-label={t("entry.toc")}
+          className={cn(
+            "pointer-events-none absolute right-1 top-1/2 w-56 max-h-[70%] -translate-y-1/2 translate-x-2 overflow-y-auto rounded-xl border border-border/60 bg-card/85 p-2 opacity-0 shadow-nf backdrop-blur-xl",
+            "transition-[opacity,transform] duration-200 ease-out",
+            "group-hover/toc:pointer-events-auto group-hover/toc:translate-x-0 group-hover/toc:opacity-100",
+          )}
+        >
+          <div className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70">
+            {t("entry.toc")}
+          </div>
+          <ul className="space-y-0.5">
+            {items.map((item) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  onClick={() => handleJump(item.id)}
+                  style={{ paddingLeft: `${(item.level - minLevel) * 10 + 8}px` }}
+                  className={cn(
+                    "block w-full truncate rounded-lg py-1 pr-2 text-left text-xs transition-colors duration-150",
+                    item.id === activeId
+                      ? "bg-item-active font-medium text-foreground"
+                      : "text-muted-foreground hover:bg-item-hover hover:text-foreground",
+                  )}
+                  title={item.text}
+                >
+                  {item.text}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </div>
+    );
+
+    // 内联合列时正文栏用了圆角裁剪（卡片档 overflow:clip，原样档 clip-path），
+    // 会把内部 fixed 目录一起裁掉；目录改为挂到 body，独立于正文卡片的裁剪区域。
+    return createPortal(tocPanel, document.body);
+  }
+
+  // —— 桌面第三栏：悬浮目录 ——
+  const dragOverride: CSSProperties | null = dragPos
+    ? { left: dragPos.x, top: dragPos.y, transform: "translate(-50%, -50%)" }
+    : null;
+
+  const barStyle: CSSProperties = dragOverride ?? {
+    ...(side === "left" ? { left: EDGE_GAP } : { right: EDGE_GAP }),
+    top: `${offsetY * 100}%`,
+    transform: "translateY(-50%)",
+  };
+
+  const panelStyle: CSSProperties = {
+    ...(dragOverride ?? {
+      ...(side === "left"
+        ? { left: pinned ? 0 : EDGE_GAP }
+        : { right: pinned ? 0 : EDGE_GAP }),
+      top: `${offsetY * 100}%`,
+      transform: "translateY(-50%)",
+    }),
+    maxHeight: "70%",
+  };
+
+  const bar = (
+    <button
+      ref={barRef}
+      type="button"
+      aria-label={t("entry.toc")}
+      data-toc-bar="true"
+      onPointerDown={(event) => beginPress(event, "bar")}
+      onClick={handleBarClick}
+      style={barStyle}
       className={cn(
-        "group/toc z-20 w-6",
-        fixedInline
-          ? "fixed bottom-0 right-0 top-12"
-          : "absolute inset-y-0 right-0",
+        "pointer-events-auto absolute z-30 flex h-24 w-[30px] touch-none select-none items-center justify-center rounded-full border border-border/60 bg-card/90 shadow-nf backdrop-blur-xl",
+        "transition-[background-color,box-shadow] duration-150 hover:bg-card hover:shadow-lg active:cursor-grabbing",
+        dragging ? "cursor-grabbing" : "cursor-grab",
       )}
     >
-      {/* 常驻提示：右缘一小段竖条 + 三个刻度点，让人知道这里藏着东西；悬浮时变亮变长 */}
-      <div className="pointer-events-none absolute inset-y-0 right-0 flex w-6 items-center justify-center">
-        <div className="flex h-28 w-1.5 flex-col items-center justify-center gap-1 rounded-full bg-foreground/[0.06] opacity-90 transition-all duration-200 group-hover/toc:h-36 group-hover/toc:bg-foreground/10">
-          <span className="size-0.5 rounded-full bg-foreground/30 transition-colors duration-200 group-hover/toc:bg-foreground/60" />
-          <span className="size-0.5 rounded-full bg-foreground/30 transition-colors duration-200 group-hover/toc:bg-foreground/60" />
-          <span className="size-0.5 rounded-full bg-foreground/30 transition-colors duration-200 group-hover/toc:bg-foreground/60" />
-        </div>
-      </div>
+      <span className="flex flex-col items-center gap-1.5">
+        <span className="size-1 rounded-full bg-muted-foreground/70" />
+        <span className="size-1 rounded-full bg-muted-foreground/70" />
+        <span className="size-1 rounded-full bg-muted-foreground/70" />
+      </span>
+    </button>
+  );
 
-      <nav
-        aria-label={t("entry.toc")}
+  const panel = (
+    <div
+      ref={panelRef}
+      data-toc-panel="true"
+      data-side={side}
+      data-pinned={pinned ? "true" : "false"}
+      style={panelStyle}
+      className={cn(
+        "pointer-events-auto absolute z-30 flex w-[280px] flex-col overflow-hidden rounded-xl border border-border/60 bg-card/95 shadow-nf backdrop-blur-xl",
+        dragging && "select-none",
+      )}
+    >
+      <div
+        onPointerDown={(event) => beginPress(event, "panel")}
         className={cn(
-          "pointer-events-none absolute right-1 top-1/2 w-56 max-h-[70%] -translate-y-1/2 translate-x-2 overflow-y-auto rounded-xl border border-border/60 bg-card/85 p-2 opacity-0 shadow-nf backdrop-blur-xl",
-          "transition-[opacity,transform] duration-200 ease-out",
-          "group-hover/toc:pointer-events-auto group-hover/toc:translate-x-0 group-hover/toc:opacity-100",
+          "flex touch-none items-center gap-2 border-b border-border/50 px-2.5 py-2",
+          dragging ? "cursor-grabbing" : "cursor-grab",
         )}
       >
-        <div className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70">
-          {t("entry.toc")}
+        <span className="flex flex-col items-center gap-1 px-0.5">
+          <span className="size-1 rounded-full bg-muted-foreground/60" />
+          <span className="size-1 rounded-full bg-muted-foreground/60" />
+          <span className="size-1 rounded-full bg-muted-foreground/60" />
+        </span>
+        <ListTree className="size-3.5 shrink-0 text-muted-foreground" />
+        <span className="text-xs font-semibold text-foreground">{t("entry.toc")}</span>
+        <span className="rounded-full bg-secondary px-1.5 text-[10px] font-medium leading-4 text-muted-foreground">
+          {items.length}
+        </span>
+        <div className="ml-auto flex items-center gap-0.5">
+          <button
+            type="button"
+            aria-label={
+              pinned
+                ? t("appearance_reading.toc_unpin")
+                : t("appearance_reading.toc_pin")
+            }
+            aria-pressed={pinned}
+            onClick={togglePinned}
+            className={cn(
+              "flex size-7 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 hover:bg-item-hover hover:text-foreground",
+              pinned && "bg-primary/15 text-primary hover:bg-primary/20 hover:text-primary",
+            )}
+          >
+            <Pin className={cn("size-3.5", pinned && "fill-current")} />
+          </button>
+          <button
+            type="button"
+            aria-label={t("appearance_reading.toc_collapse")}
+            onClick={() => setExpanded(false)}
+            className="flex size-7 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 hover:bg-item-hover hover:text-foreground"
+          >
+            <Minus className="size-4" />
+          </button>
         </div>
+      </div>
+      <nav
+        aria-label={t("entry.toc")}
+        className="min-h-0 flex-1 overflow-y-auto p-1.5"
+      >
         <ul className="space-y-0.5">
           {items.map((item) => (
             <li key={item.id}>
@@ -336,7 +680,16 @@ export function EntryToc({
     </div>
   );
 
-  // 内联合列时正文栏用了圆角裁剪（卡片档 overflow:clip，原样档 clip-path），
-  // 会把内部 fixed 目录一起裁掉；目录改为挂到 body，独立于正文卡片的裁剪区域。
-  return fixedInline ? createPortal(tocPanel, document.body) : tocPanel;
+  return (
+    <div
+      ref={rootRef}
+      data-toc-root="true"
+      data-side={side}
+      data-expanded={expanded ? "true" : "false"}
+      data-pinned={pinned ? "true" : "false"}
+      className="pointer-events-none absolute inset-0 z-30"
+    >
+      {expanded ? panel : bar}
+    </div>
+  );
 }

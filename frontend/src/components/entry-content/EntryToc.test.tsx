@@ -1,5 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
-import { fireEvent } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { EntryToc } from "./EntryToc";
 
@@ -35,14 +34,16 @@ describe("EntryToc 正文悬浮目录", () => {
     await waitFor(() => {
       expect(screen.queryByLabelText("entry.toc")).toBeNull();
     });
+    expect(document.querySelector("[data-toc-root]")).toBeNull();
   });
 
   it("收集「文章标题 + 正文小标题」，界面自带的块（AI 摘要）不算", async () => {
     const container = makeViewport(articleHtml);
-    render(<EntryToc scrollNode={container} entryId="e1" />);
+    render(<EntryToc scrollNode={container} entryId="e1" tocDefaultExpanded />);
 
+    const nav = await screen.findByLabelText("entry.toc");
     await waitFor(() => {
-      expect(screen.getAllByRole("button")).toHaveLength(3);
+      expect(within(nav).getAllByRole("button")).toHaveLength(3);
     });
 
     expect(screen.getByText("文章大标题")).toBeTruthy();
@@ -51,20 +52,101 @@ describe("EntryToc 正文悬浮目录", () => {
     expect(screen.queryByText("AI 摘要")).toBeNull();
   });
 
-  it("平时隐藏：面板默认是透明 + 不接收指针事件，hover 才显示", async () => {
+  it("初始形态按 tocDefaultExpanded 决定：默认收起成目录条", async () => {
     const container = makeViewport(articleHtml);
     render(<EntryToc scrollNode={container} entryId="e1" />);
 
-    const nav = await screen.findByLabelText("entry.toc");
-    expect(nav.className).toContain("opacity-0");
-    expect(nav.className).toContain("pointer-events-none");
-    expect(nav.className).toContain("group-hover/toc:opacity-100");
-    expect(nav.className).toContain("group-hover/toc:pointer-events-auto");
+    const bar = await screen.findByLabelText("entry.toc");
+    expect(bar.getAttribute("data-toc-bar")).toBe("true");
+    expect(document.querySelector("[data-toc-panel]")).toBeNull();
+    expect(
+      document.querySelector("[data-toc-root]")?.getAttribute("data-expanded"),
+    ).toBe("false");
+  });
+
+  it("tocDefaultExpanded 为真时初始展开为悬浮面板", async () => {
+    const container = makeViewport(articleHtml);
+    render(<EntryToc scrollNode={container} entryId="e1" tocDefaultExpanded />);
+
+    const panel = await waitFor(() => {
+      const el = document.querySelector("[data-toc-panel]");
+      expect(el).toBeTruthy();
+      return el as HTMLElement;
+    });
+    expect(panel.getAttribute("data-pinned")).toBe("false");
+    expect(
+      document.querySelector("[data-toc-root]")?.getAttribute("data-expanded"),
+    ).toBe("true");
+  });
+
+  it("单击目录条展开成面板", async () => {
+    const container = makeViewport(articleHtml);
+    render(<EntryToc scrollNode={container} entryId="e1" />);
+
+    const bar = await screen.findByLabelText("entry.toc");
+    fireEvent.click(bar);
+
+    await waitFor(() => {
+      expect(document.querySelector("[data-toc-panel]")).toBeTruthy();
+    });
+    expect(document.querySelector("[data-toc-bar]")).toBeNull();
+  });
+
+  it("点收起按钮回到目录条", async () => {
+    const container = makeViewport(articleHtml);
+    render(<EntryToc scrollNode={container} entryId="e1" tocDefaultExpanded />);
+
+    const collapse = await screen.findByLabelText("appearance_reading.toc_collapse");
+    fireEvent.click(collapse);
+
+    await waitFor(() => {
+      expect(document.querySelector("[data-toc-bar]")).toBeTruthy();
+    });
+    expect(document.querySelector("[data-toc-panel]")).toBeNull();
+  });
+
+  it("点固定按钮回调 onTocChange 带 pinned:true 并出现固定样式", async () => {
+    const container = makeViewport(articleHtml);
+    const onTocChange = vi.fn();
+    render(
+      <EntryToc
+        scrollNode={container}
+        entryId="e1"
+        tocDefaultExpanded
+        onTocChange={onTocChange}
+      />,
+    );
+
+    const pin = await screen.findByLabelText("appearance_reading.toc_pin");
+    fireEvent.click(pin);
+
+    expect(onTocChange).toHaveBeenCalledWith({ pinned: true });
+    await waitFor(() => {
+      expect(
+        document.querySelector("[data-toc-root]")?.getAttribute("data-pinned"),
+      ).toBe("true");
+    });
+    expect(screen.getByLabelText("appearance_reading.toc_unpin")).toBeTruthy();
+  });
+
+  it("tocSide=left 时贴左边", async () => {
+    const container = makeViewport(articleHtml);
+    render(<EntryToc scrollNode={container} entryId="e1" tocSide="left" tocDefaultExpanded />);
+
+    const panel = await waitFor(() => {
+      const el = document.querySelector("[data-toc-panel]");
+      expect(el).toBeTruthy();
+      return el as HTMLElement;
+    });
+    expect(panel.getAttribute("data-side")).toBe("left");
+    expect(
+      document.querySelector("[data-toc-root]")?.getAttribute("data-side"),
+    ).toBe("left");
   });
 
   it("点标题会滚动正文容器到该标题", async () => {
     const container = makeViewport(articleHtml);
-    render(<EntryToc scrollNode={container} entryId="e1" />);
+    render(<EntryToc scrollNode={container} entryId="e1" tocDefaultExpanded />);
 
     const button = await screen.findByText("1.1 小节");
     fireEvent.click(button);
@@ -87,5 +169,28 @@ describe("EntryToc 正文悬浮目录", () => {
     const heading = container.querySelector<HTMLElement>(".prose h2");
     expect(heading?.id).toBeTruthy();
     expect(heading?.style.scrollMarginTop).toBe("72px");
+  });
+
+  it("移动端抽屉贴边方向跟随 tocSide（左）", async () => {
+    const container = makeViewport(articleHtml);
+    render(<EntryToc scrollNode={container} entryId="e1" isMobile tocSide="left" />);
+
+    const trigger = await screen.findByLabelText("entry.toc");
+    fireEvent.click(trigger);
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.className).toContain("left-0");
+    expect(dialog.className).not.toContain("right-0");
+  });
+
+  it("移动端抽屉默认贴右边", async () => {
+    const container = makeViewport(articleHtml);
+    render(<EntryToc scrollNode={container} entryId="e1" isMobile />);
+
+    const trigger = await screen.findByLabelText("entry.toc");
+    fireEvent.click(trigger);
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.className).toContain("right-0");
   });
 });
