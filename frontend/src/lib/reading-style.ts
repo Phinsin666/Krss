@@ -648,8 +648,9 @@ export function readingStyleToCss(
     // important），而未分层的 important 在层叠里反而输给「层内 important」。所以这条
     // 必须写进 @layer utilities，用更高的特异度 (0,2,0) 压过 `.prose :where(img)`(0,1,0)。
     if (im.maxWidth !== undefined) {
+      const imgSelector = `${options.scope ? `${options.scope} ` : ""}.reading-prose.reading-prose :where(img)`;
       rules.push(
-        `@layer utilities {\n  .reading-prose.reading-prose :where(img) {\n    max-width: ${im.maxWidth}% !important;\n  }\n}`,
+        `@layer utilities {\n  ${imgSelector} {\n    max-width: ${im.maxWidth}% !important;\n  }\n}`,
       );
     }
   }

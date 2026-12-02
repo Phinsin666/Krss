@@ -89,6 +89,17 @@ export function useReadingStyleEditor() {
           prop
         ] as keyof LegacyEntryFlat;
         const empty = value === undefined || value === null || value === "";
+        // 旧键已接管该属性；若历史数据里 readingStyle 还残留同名字段（resolve 会优先它），
+        // 顺手清掉，避免它盖住刚写入的旧键。
+        const own = readingStyle[role];
+        if (own && prop in own) {
+          const cleaned = { ...own };
+          delete cleaned[prop];
+          const nextStyle: ReadingStyleSettings = { ...readingStyle };
+          if (Object.keys(cleaned).length > 0) nextStyle[role] = cleaned;
+          else delete nextStyle[role];
+          setUISetting("readingStyle", nextStyle);
+        }
         setUISetting(key, (empty ? legacyDefault(key) : value) as string | number);
         return;
       }
