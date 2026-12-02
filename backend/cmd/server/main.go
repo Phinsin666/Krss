@@ -26,6 +26,7 @@ import (
 	"krss/backend/internal/plugin/builtin/rsshub"            // 内置插件：RSSHub 适配（55-18）
 	_ "krss/backend/internal/plugin/builtin/wechatread"      // 内置插件：微信公众号阅读模式正文抽取
 	_ "krss/backend/internal/plugin/builtin/youtubecomments" // 内置插件：YouTube 视频评论面板
+	_ "krss/backend/internal/plugin/builtin/zhihucomments"   // 内置插件：知乎文章评论面板
 	"krss/backend/internal/repository"
 	"krss/backend/internal/scheduler"
 	"krss/backend/internal/service"
@@ -166,7 +167,8 @@ func main() {
 	iconHandler := handler.NewIconHandler(iconService)
 	bilibiliPlayService := service.NewBilibiliPlayService(settingsRepo, clientFactory)
 	bilibiliLoginService := service.NewBilibiliLoginService(clientFactory)
-	proxyHandler := handler.NewProxyHandler(proxyService, handler.WithBilibiliPlay(bilibiliPlayService), handler.WithBilibiliLogin(bilibiliLoginService))
+	zhihuLoginService := service.NewZhihuLoginService(clientFactory)
+	proxyHandler := handler.NewProxyHandler(proxyService, handler.WithBilibiliPlay(bilibiliPlayService), handler.WithBilibiliLogin(bilibiliLoginService), handler.WithZhihuLogin(zhihuLoginService))
 	settingsHandler := handler.NewSettingsHandler(settingsService, clientFactory, proxySourceService)
 	proxySourceHandler := handler.NewProxySourceHandler(proxySourceService)
 	proxyRuleService := service.NewProxyRuleService(proxyRuleRepo)

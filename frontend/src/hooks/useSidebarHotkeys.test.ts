@@ -10,7 +10,7 @@ vi.mock("@/hooks/useCategoryState", () => ({
 }));
 
 const targets: SidebarTarget[] = [
-  { kind: "folder", id: "10", name: "科技" },
+  { kind: "folder", id: "10", name: "科技", type: "article" },
   { kind: "feed", id: "1", name: "少数派", folderId: "10" },
   { kind: "feed", id: "2", name: "Cloudflare Blog", folderId: "10" },
   { kind: "feed", id: "3", name: "阮一峰" },
@@ -52,19 +52,19 @@ describe("useSidebarHotkeys", () => {
   it("p 选中上一个目标（跨过分组时选分组本身）", () => {
     const { onSelectFolder } = setup({ type: "feed", feedId: "1" });
     press("p");
-    expect(onSelectFolder).toHaveBeenCalledWith("10");
+    expect(onSelectFolder).toHaveBeenCalledWith("10", "article");
   });
 
   it("到末尾再按 n 会绕回开头", () => {
     const { onSelectFolder } = setup({ type: "feed", feedId: "3" });
     press("n");
-    expect(onSelectFolder).toHaveBeenCalledWith("10");
+    expect(onSelectFolder).toHaveBeenCalledWith("10", "article");
   });
 
   it("没有选中项时 n 从第一个开始", () => {
     const { onSelectFolder } = setup({ type: "all" });
     press("n");
-    expect(onSelectFolder).toHaveBeenCalledWith("10");
+    expect(onSelectFolder).toHaveBeenCalledWith("10", "article");
   });
 
   it("x 折叠选中订阅所属的分组", () => {

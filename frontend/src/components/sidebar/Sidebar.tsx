@@ -111,7 +111,7 @@ interface SidebarProps {
   onAddClick?: (contentType: ContentType) => void;
   selection: SelectionType;
   onSelectFeed: (feedId: string) => void;
-  onSelectFolder: (folderId: string) => void;
+  onSelectFolder: (folderId: string, contentType?: ContentType) => void;
   onSelectStarred: () => void;
   onSelectAll?: (contentType?: ContentType) => void;
   contentType: ContentType;
@@ -889,7 +889,7 @@ function SidebarImpl({
   const navTargets = useMemo(() => {
     const targets: SidebarTarget[] = [];
     for (const { folder, feeds } of sortedFoldersWithFeeds) {
-      targets.push({ kind: "folder", id: folder.id, name: folder.name });
+      targets.push({ kind: "folder", id: folder.id, name: folder.name, type: folder.type });
       for (const feed of feeds) {
         targets.push({
           kind: "feed",
@@ -1464,7 +1464,7 @@ function FolderNode({
   selectedFeedKeys: Set<string> | string[];
   folderUnreadCounts: Map<string, number>;
   isFolderSelected: (folderId: string) => boolean;
-  onSelectFolder: (folderId: string) => void;
+  onSelectFolder: (folderId: string, contentType?: ContentType) => void;
   onSelectFeed: (feedId: string) => void;
   handleRenameFolder: (folderId: string) => void;
   handleDeleteFolder: (folderId: string) => void;
@@ -1518,7 +1518,7 @@ function FolderNode({
       folderOptions={folders}
       unreadCount={folderUnreadCounts.get(folder.id) || 0}
       isSelected={isFolderSelected(folder.id)}
-      onSelect={() => onSelectFolder(folder.id)}
+      onSelect={() => onSelectFolder(folder.id, folder.type)}
       onRename={handleRenameFolder}
       onDelete={handleDeleteFolder}
       onChangeType={handleChangeFolderType}

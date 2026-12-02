@@ -72,6 +72,43 @@ describe("useSelection selectStarred（问题2）", () => {
 
 });
 
+describe("useSelection selectFolder（社媒文件夹空列表回归）", () => {
+  beforeEach(() => {
+    mocks.navigate.mockClear();
+    mocks.location = "/all";
+    // 模拟：正在看社交媒体，但被点的是动画期间残留的旧类型（article）文件夹
+    mocks.search = "?type=social&unread=false";
+  });
+
+  it("传入文件夹自身 type 时以它为准，不被当前路由类型覆盖", () => {
+    const { result } = renderHook(() => useSelection(), { wrapper });
+
+    act(() => {
+      result.current.selectFolder(
+        "2102570001444638720",
+        { replace: true },
+        "article",
+      );
+    });
+
+    const url = mocks.navigate.mock.calls[0]?.[0] as string;
+    expect(url).toContain("folder/2102570001444638720");
+    expect(url).toContain("type=article");
+    expect(url).not.toContain("type=social");
+  });
+
+  it("未传 type 时沿用当前路由类型", () => {
+    const { result } = renderHook(() => useSelection(), { wrapper });
+
+    act(() => {
+      result.current.selectFolder("f1", { replace: true });
+    });
+
+    const url = mocks.navigate.mock.calls[0]?.[0] as string;
+    expect(url).toContain("type=social");
+  });
+});
+
 describe("selectionToParams 内容类型口径", () => {
   it("文件夹也带 contentType：列表/未读数/全部标读三处口径一致（混类型子树不会条数对不上）", () => {
     expect(

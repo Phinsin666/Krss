@@ -43,7 +43,7 @@
 
   // 分页状态：pn 当前页、total 总条数、loaded 已渲染条数；loading 防重复请求。
   // mode：2=最新、3=最热（两者匿名都能翻完，实测 2026-11）。
-  var state = { aid: "", pn: 0, total: 0, loaded: 0, loading: false, end: false, next: 0, offset: "", cookie: "", userCookie: "", url: "", mode: 2, buvidRetried: false };
+  var state = { aid: "", pn: 0, total: 0, loaded: 0, loading: false, end: false, next: 0, offset: "", cookie: "", userCookie: "", url: "", mode: 3, buvidRetried: false };
   /** 设置折叠框里的 textarea；加载已存 Cookie 后要回填它（state 有值 ≠ 界面有值） */
   var cookieInput = null;
   var observer = null;
@@ -56,6 +56,8 @@
    * 回来若发现代号已变就丢弃，避免旧数据 clear+append 污染新列表（krss.net 无 abort）。
    */
   var loadEpoch = 0;
+  /** 子回复缓存：按父评论 rpid 存已拉到的回复，收起再展开 / 切排序重绘都不会重复请求。 */
+  var replyCache = Object.create(null);
 
   function setState(s) {
     appEl.setAttribute("data-state", s);
@@ -133,8 +135,8 @@
     var host = document.getElementById("sort");
     if (!host || host.childElementCount) return;
     var options = [
-      { mode: 2, label: "最新" },
       { mode: 3, label: "最热" },
+      { mode: 2, label: "最新" },
     ];
     sortButtons = {};
     options.forEach(function (opt) {
@@ -359,6 +361,208 @@
     listEl.appendChild(wrap);
   }
 
+  // ---- 子回复（楼中楼）----
+  // 缓存条目字段：replies 已加载回复；preview 接口内嵌预览（请求失败时兜底）；
+  // total 总回复数；count 顶层 rcount；page 已加载页；end 是否到底；
+  // loading/error 请求状态；loaded 是否成功拉过；expanded 展开态；view 当前 DOM 引用。
+  function getReplyEntry(rpid, preview, count) {
+    var e = replyCache[rpid];
+    if (!e) {
+      e = {
+        rpid: rpid,
+        replies: [],
+        preview: preview || [],
+        total: count > 0 ? count : null,
+        count: count || 0,
+        page: 0,
+        end: false,
+        loading: false,
+        error: false,
+        loaded: false,
+        expanded: false,
+        view: null,
+      };
+      replyCache[rpid] = e;
+    }
+    return e;
+  }
+
+  function replyCountLabel(entry) {
+    var n = entry.total != null ? entry.total : entry.count;
+    return n > 0 ? " (" + formatCount(n) + ")" : "";
+  }
+
+  function updateReplyToggle(entry) {
+    if (!entry.view) return;
+    entry.view.toggle.textContent = entry.expanded ? "收起回复" : "查看回复" + replyCountLabel(entry);
+  }
+
+  function renderReplyItem(rep) {
+    var member = rep.member || {};
+    var row = make("div", "kc-reply");
+    var avatar = make("img", "kc-reply-avatar");
+    avatar.alt = "";
+    avatar.loading = "lazy";
+    avatar.referrerPolicy = "no-referrer";
+    if (member.avatar) avatar.src = member.avatar;
+    else avatar.classList.add("kc-avatar-empty");
+    avatar.addEventListener("error", function () {
+      avatar.classList.add("kc-avatar-empty");
+      avatar.removeAttribute("src");
+    });
+    var body = make("div", "kc-reply-body");
+    var head = make("div", "kc-reply-head");
+    head.appendChild(make("span", "kc-reply-name", member.uname || "匿名用户"));
+    var meta = make("span", "kc-reply-meta");
+    var t = formatTime(rep.ctime);
+    if (t) meta.appendChild(make("span", "kc-reply-time", t));
+    var like = Number(rep.like) || 0;
+    if (like > 0) meta.appendChild(make("span", "kc-reply-like", "赞 " + formatCount(like)));
+    head.appendChild(meta);
+    body.appendChild(head);
+    var content = make("div", "kc-reply-content");
+    content.textContent = rep.content && rep.content.message ? String(rep.content.message) : "";
+    body.appendChild(content);
+    row.appendChild(avatar);
+    row.appendChild(body);
+    return row;
+  }
+
+  // 把缓存里的回复重绘进当前 DOM（切排序后会换成新节点，因此始终读 entry.view 的最新引用）。
+  function drawReplies(entry) {
+    var v = entry.view;
+    if (!v) return;
+    clear(v.box);
+    entry.replies.forEach(function (rep) {
+      v.box.appendChild(renderReplyItem(rep));
+    });
+    if (entry.loading) {
+      v.box.appendChild(make("div", "kc-reply-more kc-reply-loading", "加载中…"));
+      return;
+    }
+    if (entry.error) {
+      var errRow = make("div", "kc-reply-more");
+      errRow.appendChild(make("span", "kc-reply-error", "回复加载失败"));
+      var retry = make("button", "kc-reply-more-btn", "重试");
+      retry.type = "button";
+      retry.addEventListener("click", function () {
+        loadReplies(entry, Math.max(1, entry.page + 1));
+      });
+      errRow.appendChild(retry);
+      v.box.appendChild(errRow);
+      return;
+    }
+    if (!entry.end && (entry.total == null || entry.replies.length < entry.total)) {
+      var moreRow = make("div", "kc-reply-more");
+      var moreBtn = make("button", "kc-reply-more-btn", "查看更多回复");
+      moreBtn.type = "button";
+      moreBtn.addEventListener("click", function () {
+        loadReplies(entry, entry.page + 1);
+      });
+      moreRow.appendChild(moreBtn);
+      v.box.appendChild(moreRow);
+    }
+  }
+
+  function loadReplies(entry, pn) {
+    if (entry.loading || !state.aid) return;
+    entry.loading = true;
+    entry.error = false;
+    drawReplies(entry);
+    var url =
+      "https://api.bilibili.com/x/v2/reply/reply?type=1&oid=" +
+      encodeURIComponent(state.aid) +
+      "&root=" +
+      encodeURIComponent(entry.rpid) +
+      "&ps=20&pn=" +
+      encodeURIComponent(String(pn)) +
+      "&mode=" +
+      encodeURIComponent(String(state.mode || 3));
+    getJSON(url, { headers: biliHeaders() })
+      .then(function (rep) {
+        if (!rep || rep.code !== 0 || !rep.data) throw new Error("reply page failed");
+        var list = Array.isArray(rep.data.replies) ? rep.data.replies : [];
+        var seen = Object.create(null);
+        entry.replies.forEach(function (x) {
+          seen[String(x.rpid)] = true;
+        });
+        list.forEach(function (x) {
+          var k = String(x.rpid);
+          if (!seen[k]) {
+            entry.replies.push(x);
+            seen[k] = true;
+          }
+        });
+        if (rep.data.page && typeof rep.data.page.count === "number") entry.total = rep.data.page.count;
+        entry.page = pn;
+        entry.loaded = true;
+        entry.loading = false;
+        if (list.length < 20) entry.end = true;
+        if (entry.total != null && entry.replies.length >= entry.total) entry.end = true;
+        drawReplies(entry);
+        updateReplyToggle(entry);
+      })
+      .catch(function () {
+        entry.loading = false;
+        // 首次就失败且接口内嵌了预览：先展示预览兜底，仍保留「重试」补全。
+        if (!entry.loaded && entry.replies.length === 0 && entry.preview.length > 0) {
+          entry.replies = entry.preview.slice();
+          entry.loaded = true;
+          entry.page = 0;
+          if (entry.total != null && entry.replies.length >= entry.total) entry.end = true;
+          drawReplies(entry);
+          updateReplyToggle(entry);
+          return;
+        }
+        entry.error = true;
+        drawReplies(entry);
+      });
+  }
+
+  // 给一条顶层评论挂上「查看回复」开关与子回复容器。
+  function buildReplies(r, body) {
+    var rpid = r.rpid != null ? String(r.rpid) : "";
+    var count = Number(r.rcount) || 0;
+    var preview = Array.isArray(r.replies) ? r.replies : [];
+    if (!rpid || (count <= 0 && preview.length === 0)) return;
+    var entry = getReplyEntry(rpid, preview, count);
+
+    var section = make("div", "kc-replies-section");
+    var toggle = make("button", "kc-reply-toggle", "");
+    toggle.type = "button";
+    var box = make("div", "kc-replies");
+    box.style.display = "none";
+    entry.view = { toggle: toggle, box: box };
+
+    toggle.addEventListener("click", function () {
+      if (entry.expanded) {
+        entry.expanded = false;
+        box.style.display = "none";
+        updateReplyToggle(entry);
+        return;
+      }
+      entry.expanded = true;
+      box.style.display = "";
+      updateReplyToggle(entry);
+      if (!entry.loaded && !entry.loading) {
+        loadReplies(entry, 1);
+      } else {
+        drawReplies(entry);
+      }
+    });
+
+    updateReplyToggle(entry);
+    // 恢复展开态（切排序重绘时 entry.expanded 仍保留）。
+    if (entry.expanded) {
+      box.style.display = "";
+      if (entry.loaded) drawReplies(entry);
+    }
+
+    section.appendChild(toggle);
+    section.appendChild(box);
+    body.appendChild(section);
+  }
+
   function renderItem(r) {
     var member = r.member || {};
     var li = make("li", "kc-item");
@@ -393,6 +597,9 @@
     var msg = r.content && r.content.message ? String(r.content.message) : "";
     content.textContent = msg;
     body.appendChild(content);
+
+    // 有子回复就挂上「查看回复」开关（缓存按 rpid 命中，展开不重复拉取）。
+    buildReplies(r, body);
 
     li.appendChild(avatar);
     li.appendChild(body);
@@ -505,7 +712,7 @@
       "https://api.bilibili.com/x/v2/reply/main?type=1&oid=" +
       encodeURIComponent(state.aid) +
       "&mode=" +
-      encodeURIComponent(String(state.mode || 2)) +
+      encodeURIComponent(String(state.mode || 3)) +
       "&ps=20&next=" +
       encodeURIComponent(String(state.next || 0));
     if (state.offset) {
@@ -569,7 +776,7 @@
   }
 
   function load(url, mode) {
-    var wantMode = mode === 3 ? 3 : 2;
+    var wantMode = mode === 2 ? 2 : 3;
     loadEpoch += 1;
     state = { aid: "", pn: 0, total: 0, loaded: 0, loading: false, end: false, next: 0, offset: "", cookie: "", userCookie: state.userCookie, url: url || "", mode: wantMode, buvidRetried: false };
     updateSortBar();

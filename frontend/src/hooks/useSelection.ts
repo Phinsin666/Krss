@@ -25,7 +25,11 @@ interface UseSelectionReturn {
     options?: NavigateOptions,
     contentType?: ContentType,
   ) => void;
-  selectFolder: (folderId: string, options?: NavigateOptions) => void;
+  selectFolder: (
+    folderId: string,
+    options?: NavigateOptions,
+    contentType?: ContentType,
+  ) => void;
   selectStarred: (options?: NavigateOptions, viewOnly?: boolean) => void;
   selectedEntryId: string | null;
   selectEntry: (entryId: string | null, options?: NavigateOptions) => void;
@@ -84,13 +88,21 @@ export function useSelection(): UseSelectionReturn {
   );
 
   const selectFolder = useCallback(
-    (folderId: string, options?: NavigateOptions) => {
+    (
+      folderId: string,
+      options?: NavigateOptions,
+      contentType?: ContentType,
+    ) => {
       navigate(
         buildPath(
           { type: "folder", folderId },
           null,
           routeState.unreadOnly,
-          routeState.contentType,
+          // 文件夹自带内容类型：切换内容类型的动画期间侧栏仍短暂渲染旧类型的文件夹树，
+          // 若沿用 routeState.contentType（已是新类型）就会用「旧类型文件夹 id + 新类型」拼路径，
+          // 后端按 feeds.type=新类型 过滤该文件夹子树得 0 条 ⇒ 空列表（用户报「标着十几条却没有任何条目」）。
+          // 调用方传入文件夹自身的 type 即可根治（同 24-3 selectFeed 的口径）。
+          contentType ?? routeState.contentType,
         ),
         options,
       );

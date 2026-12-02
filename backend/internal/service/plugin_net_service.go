@@ -43,6 +43,8 @@ var defaultPluginNetHostWhitelist = []string{
 	"googlevideo.com",
 	"ytimg.com",
 	"googleapis.com",
+	// 知乎评论插件：www/api/zhuanlan.zhihu.com 都命中 "zhihu.com" 后缀。
+	"zhihu.com",
 }
 
 // allowedPluginNetRequestHeaders 请求头白名单：其余一律丢弃。
@@ -58,6 +60,10 @@ var allowedPluginNetRequestHeaders = map[string]bool{
 	// 不是宿主登录态。宿主从不往这里注入任何自己的 cookie/token，插件也读不到宿主
 	// localStorage，所以不存在「借宿主身份」的通道。
 	"cookie": true,
+	// 知乎评论接口签名头（x-zse-93 固定值、x-zse-96 由插件本地按 d_c0 计算）。
+	"x-zse-93":         true,
+	"x-zse-96":         true,
+	"x-requested-with": true,
 }
 
 // PluginNetRequest 插件发起的一次代抓请求（对应 POST /api/plugins/:id/net 的 body）。
