@@ -124,6 +124,17 @@ export function SettingsModal({ open, onOpenChange }: SettingsModalProps) {
     },
     [],
   );
+  /**
+   * iOS Safari：点弹窗里的按钮时键盘收起，焦点会落回 body，Radix 把这次 focusin
+   * 判成「点到层外」并把窗关掉（用户看到的就是「点一下、跳一下、窗没了」）。
+   * 焦点离开层外一律不算关闭理由；关窗仍只认 X / Esc /（桌面）点外面。
+   */
+  const preventFocusOutside = React.useCallback(
+    (event: { preventDefault: () => void }) => {
+      event.preventDefault();
+    },
+    [],
+  );
 
   /**
    * 12-7：表单型设置页（AI / 网络 / 通知 / RSSHub / 通用里的 UA / 资料）改完是「点保存才写库」，
@@ -290,6 +301,7 @@ export function SettingsModal({ open, onOpenChange }: SettingsModalProps) {
         <DialogContent
           className="!inset-0 !translate-x-0 !translate-y-0 h-dvh w-full max-w-none max-h-none rounded-none bg-background p-0 overflow-hidden gap-0"
           onInteractOutside={guardOutsideDismiss}
+          onFocusOutside={preventFocusOutside}
           onEscapeKeyDown={guardEscape}
         >
           <div className="flex h-full min-h-0 flex-col bg-background safe-area-inset">
@@ -373,6 +385,7 @@ export function SettingsModal({ open, onOpenChange }: SettingsModalProps) {
           "bg-overlay shadow-2xl",
         )}
         onInteractOutside={blockOutsideDismiss}
+        onFocusOutside={preventFocusOutside}
         onEscapeKeyDown={guardEscape}
       >
         <div className="flex h-full">

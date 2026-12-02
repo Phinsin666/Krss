@@ -241,15 +241,19 @@ function VSCodeThemeImportModal({
   const [searching, setSearching] = useState(false);
   const [importingId, setImportingId] = useState<string | null>(null);
   const [importedIds, setImportedIds] = useState<Set<string>>(new Set());
+  // 搜索失败留在弹窗内提示，不再只弹 toast（toast 会被误当成「弹窗跳一下没了」，
+  // 且移动端键盘收起时会遮住提示）。
+  const [searchError, setSearchError] = useState<string | null>(null);
 
   const runSearch = useCallback(async () => {
     setSearching(true);
+    setSearchError(null);
     try {
       const items = await searchThemeMarketplace(query.trim());
       setResults(items);
       setSearched(true);
     } catch (error) {
-      showToast(error instanceof Error ? error.message : String(error));
+      setSearchError(error instanceof Error ? error.message : String(error));
     } finally {
       setSearching(false);
     }
@@ -329,7 +333,22 @@ function VSCodeThemeImportModal({
         if (!open) onClose();
       }}
     >
-      <DialogContent className="flex max-h-[85vh] w-[640px] max-w-[92vw] flex-col gap-0 overflow-hidden p-0">
+      <DialogContent
+        className="flex max-h-[85vh] w-[640px] max-w-[92vw] flex-col gap-0 overflow-hidden p-0 max-sm:top-auto max-sm:bottom-0 max-sm:left-0 max-sm:max-h-[85dvh] max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none"
+        // iOS Safari 上点搜索按钮会先收起键盘，焦点落回 body 时 Radix 可能把这次
+        // 焦点变化判成「点到外面」直接把弹窗关掉（现象就是「一点搜索，跳一下，然后没了」）。
+        // 这里只允许右上角 X / 下方「关闭」关窗，点内容以外的误触不再关闭。
+        onInteractOutside={(event) => event.preventDefault()}
+        onFocusOutside={(event) => event.preventDefault()}
+        onOpenAutoFocus={(event) => {
+          // 触屏设备上别自动聚焦搜索框：iOS Safari 会立刻弹键盘、把定位在
+          // 视口中央的弹窗顶出去（就是「跳一下」），收键盘时又跳一次。
+          // 桌面保留自动聚焦，打开即可输入。
+          if (typeof window !== "undefined" && window.matchMedia("(hover: none)").matches) {
+            event.preventDefault();
+          }
+        }}
+      >
         <div className="flex shrink-0 items-start gap-3 border-b border-border/50 px-5 py-4">
           <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
             <Store className="size-5" strokeWidth={1.75} />
@@ -356,7 +375,8 @@ function VSCodeThemeImportModal({
                       void runSearch();
                     }
                   }}
-                  autoFocus
+                  enterKeyHint="search"
+                  inputMode="search"
                   className="flex-1"
                 />
                 <Button
@@ -374,6 +394,14 @@ function VSCodeThemeImportModal({
           className="min-h-0 flex-1 space-y-2 overflow-y-auto px-5 py-3"
           data-slot="theme-marketplace-results"
         >
+                {searchError && (
+                  <div
+                    role="alert"
+                    className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-xs leading-relaxed text-danger"
+                  >
+                    {t("theme.import.search_failed", { message: searchError })}
+                  </div>
+                )}
                 {searching && results.length === 0 && (
                   <div className="space-y-2">
                     {[0, 1, 2].map((index) => (

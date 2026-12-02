@@ -316,6 +316,7 @@
       "desc": "搜索 VS Code Marketplace 的配色主题，只导入配色（不含语法高亮）",
       "search_placeholder": "搜索主题名称，如 One Dark Pro",
       "search": "搜索",
+      "search_failed": "搜索失败：{{message}}",
       "import": "导入",
       "importing": "导入中…",
       "installs": "{{n}} 次安装",
