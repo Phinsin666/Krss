@@ -58,7 +58,7 @@ describe("EntryToc 正文悬浮目录", () => {
     expect(screen.queryByText("AI 摘要")).toBeNull();
   });
 
-  it("默认收起：只留一条 hover 感应带，目录默认不显示", async () => {
+  it("默认收起：常驻细竖条（胶囊），面板默认不显示", async () => {
     const container = makeViewport(articleHtml);
     render(<EntryToc scrollNode={container} entryId="e1" />);
 
@@ -66,7 +66,8 @@ describe("EntryToc 正文悬浮目录", () => {
       expect(document.querySelector("[data-toc-root]")).toBeTruthy();
     });
     expect(document.querySelector("[data-toc-hover]")).toBeTruthy();
-    expect(document.querySelector("[data-toc-bar]")).toBeNull();
+    // 胶囊常显，面板默认不显示
+    expect(document.querySelector("[data-toc-bar]")).toBeTruthy();
     expect(document.querySelector("[data-toc-panel]")).toBeNull();
     expect(
       document.querySelector("[data-toc-root]")?.getAttribute("data-expanded"),
@@ -90,7 +91,8 @@ describe("EntryToc 正文悬浮目录", () => {
     fireEvent.mouseLeave(hoverZone());
     await waitFor(() => {
       expect(document.querySelector("[data-toc-panel]")).toBeNull();
-      expect(document.querySelector("[data-toc-bar]")).toBeNull();
+      // 胶囊常显，移出只收起面板
+      expect(document.querySelector("[data-toc-bar]")).toBeTruthy();
     });
   });
 
@@ -221,11 +223,11 @@ describe("EntryToc 正文悬浮目录", () => {
     fireEvent.mouseEnter(hoverZone());
     const bar = await screen.findByLabelText("entry.toc");
 
-    // 按下即进入拖动（不推进任何计时器），但还没移动前不显示参考线，避免单击闪一帧
+    // 按下即进入拖动并立刻显示参考线（无长按、无等待、无需先移动）
     fireEvent.pointerDown(bar, { pointerType: "mouse", button: 0, clientX: 100, clientY: 100 });
-    expect(document.querySelector("[data-toc-guides]")).toBeNull();
+    expect(document.querySelector("[data-toc-guides]")).toBeTruthy();
 
-    // 移动超过 3px 才出现参考线
+    // 移动继续跟随，参考线仍在
     fireEvent.pointerMove(window, { clientX: 140, clientY: 120 });
     await waitFor(() => {
       expect(document.querySelector("[data-toc-guides]")).toBeTruthy();
@@ -325,7 +327,7 @@ describe("EntryToc 正文悬浮目录", () => {
     });
   });
 
-  it("细条拖动的 ghost 预览框按细条真实尺寸、贴边绘制", async () => {
+  it("细条拖动的 ghost 预览框按细条真实尺寸、贴 MARGIN 边绘制", async () => {
     const container = makeViewport(articleHtml);
     render(<EntryToc scrollNode={container} entryId="e1" />);
 
@@ -344,13 +346,13 @@ describe("EntryToc 正文悬浮目录", () => {
       return el as HTMLElement;
     });
     const spans = guides.querySelectorAll("span");
-    // [0] 竖线贴边 GUIDE_INSET=5；[1] 吸附到中点 dragSnapY=300；[2] ghost 按细条尺寸 6×112、左贴 0、top=300-56=244
+    // [0] 竖线贴边 GUIDE_INSET=5；[1] 吸附到中点 dragSnapY=300；[2] ghost 按细条热区尺寸 14×112、贴 EDGE_GAP=10、top=300-56=244
     expect((spans[0] as HTMLElement).style.left).toBe("5px");
     expect((spans[1] as HTMLElement).style.top).toBe("300px");
     const ghost = spans[2] as HTMLElement;
-    expect(ghost.style.width).toBe("6px");
+    expect(ghost.style.width).toBe("14px");
     expect(ghost.style.height).toBe("112px");
-    expect(ghost.style.left).toBe("0px");
+    expect(ghost.style.left).toBe("10px");
     expect(ghost.style.top).toBe("244px");
   });
 

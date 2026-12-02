@@ -140,8 +140,6 @@ export function EntryToc({
     height: BAR_HEIGHT,
   });
   const [dragging, setDragging] = useState(false);
-  // 是否已真正移动（>3px）。guides/ghost 只在真正拖动后显示，避免单击时闪一帧参考线。
-  const [dragMoved, setDragMoved] = useState(false);
   // 锚定位置用的实测尺寸：容器与当前元素高度，按实际高度夹取中心点，避免贴边溢出
   const [layout, setLayout] = useState<{ width: number; height: number }>({
     width: 0,
@@ -394,7 +392,6 @@ export function EntryToc({
       if (Math.hypot(dx, dy) <= 3) return;
       state.moved = true;
       suppressClickRef.current = true;
-      setDragMoved(true);
     }
     const { rect } = state;
     const minX = state.elW / 2 + 4;
@@ -413,7 +410,6 @@ export function EntryToc({
     state.detach();
     pressRef.current = null;
     setDragging(false);
-    setDragMoved(false);
     setDragPos(null);
     setDragKind(null);
 
@@ -493,7 +489,6 @@ export function EntryToc({
     pressRef.current = null;
     suppressClickRef.current = true;
     setDragging(false);
-    setDragMoved(false);
     setDragPos(null);
     setDragKind(null);
   }
@@ -548,7 +543,6 @@ export function EntryToc({
     setDragSize({ width: elW, height: elH });
     setDragKind(kind);
     setDragging(true);
-    setDragMoved(false);
     setDragPos({ x: centerX, y: centerY });
     event.preventDefault();
     window.addEventListener("pointermove", handlePointerMove);
@@ -920,17 +914,14 @@ export function EntryToc({
     }
   }
   // ghost 预览框按「被拖元素的真实尺寸」画（草图同款）：拖细条就是细长框，拖面板就是面板框
-  const isBarDrag = dragKind === "bar";
-  const ghostWidth = isBarDrag ? BAR_PILL_WIDTH : dragSize.width || PANEL_WIDTH;
+  const ghostWidth = dragSize.width || PANEL_WIDTH;
   const ghostHeight = dragSize.height || BAR_HEIGHT;
-  // 落点：细条实际贴最外侧边缘(0)，面板贴 EDGE_GAP（草图 MARGIN）；纵向取吸附候选或指针位置
+  // 落点贴边 EDGE_GAP（草图 MARGIN），纵向取吸附候选或指针位置
   const ghostLeft =
     layout.width > 0
       ? dragSide === "left"
-        ? isBarDrag
-          ? 0
-          : EDGE_GAP
-        : layout.width - (isBarDrag ? BAR_PILL_WIDTH : EDGE_GAP + ghostWidth)
+        ? EDGE_GAP
+        : layout.width - EDGE_GAP - ghostWidth
       : 0;
   const ghostTop = (dragSnapY ?? dragPos?.y ?? 0) - ghostHeight / 2;
 
@@ -954,18 +945,14 @@ export function EntryToc({
         style={hoverBandStyle}
         className="pointer-events-auto absolute z-30"
       >
-        {visible && !dragging && (
-          <>
-            {!pinned && barNode(normalBarStyle)}
-            {panelNode(normalPanelStyle)}
-          </>
-        )}
+        {/* 细竖条（胶囊）常显：鼠标悬浮它（落在感应带内）即弹出目录面板；固定态下不做悬浮条 */}
+        {!dragging && !pinned && barNode(normalBarStyle)}
+        {visible && !dragging && panelNode(normalPanelStyle)}
       </div>
 
-      {/* 拖动中：目录本体跟随指针，叠加吸附线与 ghost 预览（参考线真正移动后才显示，避免单击闪一帧） */}
+      {/* 拖动中：目录本体跟随指针，叠加吸附线与 ghost 预览 */}
       {dragging && dragPos && (
         <>
-          {dragMoved && (
           <div data-toc-guides="true" className="pointer-events-none absolute inset-0 z-20">
             {dragSide === "left" ? (
               <span
@@ -994,7 +981,6 @@ export function EntryToc({
               }}
             />
           </div>
-          )}
           <div className="pointer-events-none absolute inset-0 z-30">
             {dragKind === "panel"
               ? panelNode({ ...(dragOverride ?? {}), maxHeight: "70%" })
