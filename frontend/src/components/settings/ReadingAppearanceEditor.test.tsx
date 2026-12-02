@@ -82,11 +82,11 @@ vi.mock("@/components/settings/tabs/EntryColorPicker", () => ({
   ),
 }));
 
-import { ReadingRoleSettings } from "@/components/settings/tabs/ReadingRoleSettings";
+import { ReadingAppearanceEditor } from "@/components/settings/ReadingAppearanceEditor";
 
-describe("ReadingRoleSettings", () => {
+describe("ReadingAppearanceEditor", () => {
   it("渲染可点击预览与角色按钮，切到引用后可选斜体并写入 readingStyle", () => {
-    render(<ReadingRoleSettings />);
+    render(<ReadingAppearanceEditor showSample />);
 
     // 预览存在
     expect(screen.getByText("示例标题：正文外观实时预览")).toBeTruthy();

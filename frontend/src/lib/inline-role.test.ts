@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from "vitest";
-import { findInlineRole } from "@/lib/inline-role";
+import { findInlineRole, roleElements } from "@/lib/inline-role";
 
 /**
  * 纯逻辑：DOM 节点 → 角色 的归类（不渲染 React）。
@@ -75,5 +75,109 @@ describe("findInlineRole", () => {
     const root = makeRoot(`<div class="reading-prose"><div><span>裸 span</span></div></div>`);
     expect(findInlineRole(root, root)).toBeNull();
     expect(findInlineRole(root.querySelector("span")!, root)).toBeNull();
+  });
+});
+
+/**
+ * roleElements：悬浮某角色时返回「文中所有同类元素」，用于同类联动高亮。
+ * 覆盖 10 个角色，并重点验证重叠边界：body 不含 quote/table 内的段落，code 只返回 pre。
+ */
+describe("roleElements", () => {
+  beforeEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  function makeFixture(): HTMLElement {
+    // 结构：header（title + meta）+ prose（h2×2 / p×2 / a / strong / blockquote>p / pre>code / table / figure>img / 裸 img）
+    return makeRoot(`
+      <header>
+        <h1 class="entry-title">文章标题</h1>
+        <div class="entry-meta">元信息</div>
+      </header>
+      <div class="reading-prose">
+        <h2>小标题一</h2>
+        <h2>小标题二</h2>
+        <p>第一段 <a href="#">正文链接</a> <strong>加粗</strong></p>
+        <p>第二段 <code>行内代码</code></p>
+        <blockquote><p>引用里的段落</p></blockquote>
+        <pre><code>const a = 1</code></pre>
+        <table><tbody><tr><td>格</td></tr></tbody></table>
+        <figure><img src="fig.png" alt=""></figure>
+        <img src="bare.png" alt="">
+      </div>
+    `);
+  }
+
+  it("title / meta 各自只命中容器", () => {
+    const root = makeFixture();
+    expect(roleElements(root, "title")).toEqual([root.querySelector(".entry-title")]);
+    expect(roleElements(root, "meta")).toEqual([root.querySelector(".entry-meta")]);
+  });
+
+  it("heading 返回全部 h2（不含 h1 标题）", () => {
+    const root = makeFixture();
+    const els = roleElements(root, "heading");
+    expect(els).toHaveLength(2);
+    expect(els.every((el) => el.tagName === "H2")).toBe(true);
+  });
+
+  it("body 只返回正文段落，不含 quote 里的段落", () => {
+    const root = makeFixture();
+    const els = roleElements(root, "body");
+    const quoteP = root.querySelector("blockquote p")!;
+    expect(els).toHaveLength(2);
+    expect(els).not.toContain(quoteP);
+    // 两个正文段落都在结果里
+    const paragraphs = Array.from(root.querySelectorAll(".reading-prose > p"));
+    expect(els).toEqual(paragraphs);
+  });
+
+  it("image 返回文中所有图片（含 figure 内与裸 img）", () => {
+    const root = makeFixture();
+    const els = roleElements(root, "image");
+    expect(els).toHaveLength(2);
+    expect(els.every((el) => el.tagName === "IMG")).toBe(true);
+  });
+
+  it("link 返回正文链接且排除代码里的 a", () => {
+    const root = makeFixture();
+    // 加一个代码块内的 a，验证被排除
+    root.querySelector("pre code")!.innerHTML = `<a href="#">code link</a>`;
+    const els = roleElements(root, "link");
+    expect(els).toHaveLength(1);
+    expect(els[0]).toBe(root.querySelector("p a"));
+  });
+
+  it("quote 返回全部 blockquote", () => {
+    const root = makeFixture();
+    expect(roleElements(root, "quote")).toEqual([root.querySelector("blockquote")]);
+  });
+
+  it("code 只返回 pre，不重复命中 pre 里的 code", () => {
+    const root = makeFixture();
+    const els = roleElements(root, "code");
+    expect(els).toHaveLength(1);
+    expect(els[0]?.tagName).toBe("PRE");
+  });
+
+  it("table 返回整张 table", () => {
+    const root = makeFixture();
+    expect(roleElements(root, "table")).toEqual([root.querySelector("table")]);
+  });
+
+  it("strong 返回 strong 与 b", () => {
+    const root = makeFixture();
+    root.querySelector(".reading-prose > p")!.insertAdjacentHTML("beforeend", "<b>粗</b>");
+    const els = roleElements(root, "strong");
+    expect(els).toHaveLength(2);
+    expect(els.map((el) => el.tagName).sort()).toEqual(["B", "STRONG"]);
+  });
+
+  it("只保留 root 后代：传入子节点为 root 时不越界", () => {
+    const root = makeFixture();
+    const prose = root.querySelector(".reading-prose") as HTMLElement;
+    // 以 prose 为 root 时，header 里的 title 不在其中
+    expect(roleElements(prose, "title")).toHaveLength(0);
+    expect(roleElements(prose, "heading")).toHaveLength(2);
   });
 });

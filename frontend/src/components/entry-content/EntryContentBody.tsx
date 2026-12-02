@@ -7,7 +7,7 @@ import { isSafeUrl } from "@/lib/url";
 import type { ArticleContentBlock } from "@/components/ui/article-content";
 import { SlidersHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { findInlineRole } from "@/lib/inline-role";
+import { findInlineRole, roleElements } from "@/lib/inline-role";
 import type { ReadingRole } from "@/lib/reading-style";
 import { CalendarIcon, ClockIcon } from "@/components/ui/icons";
 import { FeedIcon } from "@/components/ui/feed-icon";
@@ -78,14 +78,45 @@ export function EntryContentBody({
   const [inlineTarget, setInlineTarget] = useState<
     { role: ReadingRole; anchor: InlineAnchor } | null
   >(null);
-  const hoverElRef = useRef<Element | null>(null);
+  // 同类联动高亮：悬浮某元素时给文中「同角色」的全部元素都加描边。
+  // 用 ref 记录当前已高亮的角色与元素集合，避免每次 mousemove 都全量查询；
+  // 高频移动用 requestAnimationFrame 合并，一帧内只按最终角色应用一次。
+  const hoverRoleRef = useRef<ReadingRole | null>(null);
+  const hoverElsRef = useRef<Element[]>([]);
+  const hoverRafRef = useRef<number | null>(null);
+  const pendingRoleRef = useRef<ReadingRole | null>(null);
 
   const clearHover = () => {
-    if (hoverElRef.current) {
-      hoverElRef.current.classList.remove("reading-role-hit");
-      hoverElRef.current = null;
+    if (hoverRafRef.current !== null) {
+      cancelAnimationFrame(hoverRafRef.current);
+      hoverRafRef.current = null;
     }
+    pendingRoleRef.current = null;
+    for (const el of hoverElsRef.current) el.classList.remove("reading-role-hit");
+    hoverElsRef.current = [];
+    hoverRoleRef.current = null;
   };
+
+  // 按角色把描边套到全部同类元素上；role 未变时直接返回（不重算）。
+  const applyHoverRole = (role: ReadingRole | null) => {
+    if (role === hoverRoleRef.current) return;
+    for (const el of hoverElsRef.current) el.classList.remove("reading-role-hit");
+    hoverElsRef.current = [];
+    hoverRoleRef.current = role;
+    if (!role || !articleRef.current) return;
+    const els = roleElements(articleRef.current, role);
+    for (const el of els) el.classList.add("reading-role-hit");
+    hoverElsRef.current = els;
+  };
+
+  // 卸载时清掉可能残留的描边与待执行的动画帧。
+  useEffect(() => {
+    return () => {
+      if (hoverRafRef.current !== null) cancelAnimationFrame(hoverRafRef.current);
+      hoverElsRef.current.forEach((el) => el.classList.remove("reading-role-hit"));
+      hoverElsRef.current = [];
+    };
+  }, []);
 
   // 编辑态开关：退出时同时清掉描边/浮层（不放在 effect 里，避免级联渲染）。
   const exitEdit = () => {
@@ -108,6 +139,9 @@ export function EntryContentBody({
     // 编辑态下任何点击都不该触发链接跳转/选中文本。
     event.preventDefault();
     event.stopPropagation();
+    // 打开检查器时把悬停高亮收敛到刚点中的角色（清掉之前的其它角色描边）。
+    clearHover();
+    applyHoverRole(hit.role);
     const rect = hit.el.getBoundingClientRect();
     setInlineTarget({
       role: hit.role,
@@ -125,13 +159,16 @@ export function EntryContentBody({
   const handleEditHover = (event: ReactMouseEvent) => {
     if (!editMode || !articleRef.current) return;
     const hit = findInlineRole(event.target as Element, articleRef.current);
-    const next = hit?.el ?? null;
-    if (next === hoverElRef.current) return;
-    clearHover();
-    if (next) {
-      next.classList.add("reading-role-hit");
-      hoverElRef.current = next;
-    }
+    const role = hit?.role ?? null;
+    // 角色没变（在同类元素之间移动）且没有待执行的帧 → 高亮无需变化。
+    if (role === pendingRoleRef.current && hoverRafRef.current === null) return;
+    pendingRoleRef.current = role;
+    if (hoverRafRef.current !== null) return;
+    // 用一帧合并高频 mousemove：只按本帧最终角色查询一次同类元素。
+    hoverRafRef.current = requestAnimationFrame(() => {
+      hoverRafRef.current = null;
+      applyHoverRole(pendingRoleRef.current);
+    });
   };
 
   // 正文栏页头的署名行：把「源 / 作者 / 日期 / 阅读时长」里实际存在的字段收进数组，

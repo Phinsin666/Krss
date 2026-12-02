@@ -65,3 +65,44 @@ export function findInlineRole(
   }
   return null;
 }
+
+/**
+ * 每个角色在 DOM 里对应的选择器（用于「同类联动高亮」：悬浮一个，描边全部同类）。
+ * body 只取正文容器里的段落/列表项；quote/table/pre 内的同标签会在 roleElements 里
+ * 按角色排除，避免一个节点同时被两个角色描边。
+ */
+export const ROLE_SELECTOR: Record<ReadingRole, string> = {
+  title: ".entry-title",
+  meta: ".entry-meta",
+  heading: "h2, h3, h4, h5, h6",
+  quote: "blockquote",
+  code: "pre",
+  table: "table",
+  image: ".reading-prose img",
+  link: ".reading-prose a",
+  strong: "strong, b",
+  body: ".reading-prose p, .reading-prose li",
+};
+
+/**
+ * 返回 root 内某角色的全部可高亮元素（去重、只保留 root 后代）。
+ *
+ * 边界处理（与 findInlineRole 的角色归属保持一致，避免重叠）：
+ *  - body：排除嵌套在 blockquote / table / pre 里的 p、li（那些归 quote/table/code）；
+ *  - link：排除 code / pre 里的 a（代码里的链接不算正文链接）；
+ *  - code：选择器只取 pre，天然不会重复命中 pre 内的 code。
+ */
+export function roleElements(root: Element, role: ReadingRole): Element[] {
+  const selected = Array.from(root.querySelectorAll(ROLE_SELECTOR[role]));
+  const seen = new Set<Element>();
+  const result: Element[] = [];
+  for (const el of selected) {
+    if (!root.contains(el)) continue;
+    if (role === "body" && el.closest("blockquote, table, pre")) continue;
+    if (role === "link" && el.closest("code, pre")) continue;
+    if (seen.has(el)) continue;
+    seen.add(el);
+    result.push(el);
+  }
+  return result;
+}
