@@ -63,12 +63,16 @@ export function ReadingStylePreview({
   };
 }) {
   const resolved = resolveReadingStyle(style, legacy);
-  const css = readingStyleToCss(resolved, { resolveFontStack: resolveReadingFontStack });
+  const css = readingStyleToCss(resolved, {
+    resolveFontStack: resolveReadingFontStack,
+    scope: ".reading-role-preview",
+  });
   const bodyStyle = bodyInlineStyle(resolved.body);
 
   return (
-    <div className="reading-role-preview entry-content max-h-[300px] overflow-auto rounded-xl border border-border/60 bg-background px-4 py-3">
+    <div className="reading-role-preview max-h-[300px] overflow-auto rounded-xl border border-border/60 bg-background px-4 py-3">
       {css ? <style>{css}</style> : null}
+      <div className="entry-content">
       <header className="mb-3 border-b border-border/50 pb-3">
         <h1 className="entry-title text-foreground">
           示例标题：正文外观实时预览
@@ -81,7 +85,7 @@ export function ReadingStylePreview({
           <span>3 分钟阅读</span>
         </div>
       </header>
-      <div className="reading-prose" style={bodyStyle}>
+      <div className="reading-prose prose" style={bodyStyle}>
         <p>
           这是一段正文示例，包含<strong>加粗文字</strong>和
           <a href="#preview" onClick={(event) => event.preventDefault()}>
@@ -114,6 +118,7 @@ export function ReadingStylePreview({
         <p>
           <img src={SAMPLE_IMAGE} alt="图片示例" />
         </p>
+      </div>
       </div>
     </div>
   );

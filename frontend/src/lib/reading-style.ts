@@ -475,6 +475,8 @@ export function readingStyleToCssVars(style: ReadingStyleSettings): Record<strin
  */
 export interface CssBuildOptions {
   resolveFontStack?: (token: string) => string | undefined;
+  /** 作用域前缀（如设置页预览）。给定时每条规则前加 `<scope> `，避免全局误伤。 */
+  scope?: string;
 }
 
 export function readingStyleToCss(
@@ -484,7 +486,9 @@ export function readingStyleToCss(
   const s = sanitizeReadingStyle(style);
   const rules: string[] = [];
   const add = (selector: string, decls: string[]) => {
-    if (decls.length) rules.push(`${selector} {\n  ${decls.join(";\n  ")};\n}`);
+    if (!decls.length) return;
+    const scoped = options.scope ? `${options.scope} ${selector}` : selector;
+    rules.push(`${scoped} {\n  ${decls.join(";\n  ")};\n}`);
   };
   const family = (token: string | undefined): string | undefined => {
     if (!token) return undefined;

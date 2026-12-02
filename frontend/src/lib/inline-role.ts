@@ -16,7 +16,12 @@ function roleOfNode(el: Element): { role: ReadingRole; target: Element } | null 
   if (HEADING_TAGS.has(tag)) return { role: "heading", target: el };
   if (tag === "BLOCKQUOTE") return { role: "quote", target: el };
   if (tag === "PRE") return { role: "code", target: el };
-  if (tag === "CODE") return { role: "code", target: el.closest("pre") ?? el };
+  if (tag === "CODE") {
+    // 只有代码块里的 <code> 才算「代码」角色；段落里的行内 <code> 仍归正文，
+    // 否则点行内代码会误命中只作用于 pre 的代码样式。
+    const pre = el.closest("pre");
+    return pre ? { role: "code", target: pre } : null;
+  }
   if (tag === "STRONG" || tag === "B") return { role: "strong", target: el };
   if (tag === "A") return { role: "link", target: el };
   if (tag === "IMG") return { role: "image", target: el };
@@ -46,6 +51,11 @@ export function findInlineRole(
 
   const meta = target.closest(".entry-meta");
   if (meta && root.contains(meta)) return { role: "meta", el: meta };
+
+  // 引用块：正文在 DOM 里是 <blockquote><p>…</p></blockquote>，点正文段落时
+  // 先命中 P（会判成 body），所以要在上溯前先看是否落在 blockquote 内。
+  const quote = target.closest("blockquote");
+  if (quote && root.contains(quote)) return { role: "quote", el: quote };
 
   let current: Element | null = target;
   while (current && current !== root) {

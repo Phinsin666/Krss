@@ -49,6 +49,18 @@ describe("findInlineRole", () => {
     expect(findInlineRole(root.querySelector("blockquote")!, root)?.role).toBe("quote");
   });
 
+  it("点引用块里的正文段落 → quote（不是 body）", () => {
+    const root = makeRoot(`<div class="reading-prose"><blockquote><p>引用正文</p></blockquote></div>`);
+    const p = root.querySelector("blockquote p")!;
+    expect(findInlineRole(p, root)).toEqual({ role: "quote", el: root.querySelector("blockquote") });
+  });
+
+  it("段落里的行内 <code> → body（只有代码块的 code 才是 code 角色）", () => {
+    const root = makeRoot(`<div class="reading-prose"><p>行内 <code>x</code> 代码</p></div>`);
+    const code = root.querySelector("p code")!;
+    expect(findInlineRole(code, root)?.role).toBe("body");
+  });
+
   it("代码块 → code（取整个 pre），表格 → table（取整个 table）", () => {
     const root = makeRoot(
       `<div class="reading-prose"><pre><code>const a = 1</code></pre><table><tbody><tr><td>格</td></tr></tbody></table></div>`,

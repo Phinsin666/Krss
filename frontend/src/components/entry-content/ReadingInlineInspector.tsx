@@ -47,9 +47,10 @@ export function ReadingInlineInspector({
 }) {
   const { t } = useTranslation();
   const narrow = useIsNarrow();
-  const { readingStyle, setProp, resetRole } = useReadingStyleEditor();
-  const roleStyle = readingStyle[role] ?? {};
-  const hasOverride = Object.keys(roleStyle).length > 0;
+  const { effectiveStyle, setProp, resetRole, hasRoleOverride } = useReadingStyleEditor();
+  // 展示"生效值"（含旧扁平键回填），便于用户就地看到真实字号/字体等。
+  const roleStyle = effectiveStyle[role] ?? {};
+  const hasOverride = hasRoleOverride(role);
 
   // 桌面浮层：贴着元素下方；放不下就上移；左右夹在视口内。
   const PANEL_W = 336;
@@ -68,9 +69,11 @@ export function ReadingInlineInspector({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  const titleId = "reading-inline-title";
+
   const header = (
     <div className="flex items-center justify-between gap-2 border-b border-border/60 px-3 py-2.5">
-      <div className="text-sm font-semibold text-foreground">
+      <div id={titleId} className="text-sm font-semibold text-foreground">
         {t("appearance_reading.inline_editing")}
         <span className="ml-1.5 text-primary">{t(`appearance_reading.role_${role}`)}</span>
       </div>
@@ -87,6 +90,7 @@ export function ReadingInlineInspector({
           size="sm"
           variant="ghost"
           isIconOnly
+          autoFocus
           aria-label={t("appearance_reading.inline_close")}
           onPress={onClose}
         >
@@ -121,6 +125,7 @@ export function ReadingInlineInspector({
         <div
           role="dialog"
           aria-modal="true"
+          aria-labelledby={titleId}
           className="fixed inset-x-0 bottom-0 z-[61] max-h-[75vh] overflow-y-auto rounded-t-2xl border-t border-border/60 bg-popover shadow-lg [padding-bottom:calc(0.5rem+env(safe-area-inset-bottom))]"
         >
           <div className="sticky top-0 z-10 rounded-t-2xl bg-popover">
@@ -133,6 +138,7 @@ export function ReadingInlineInspector({
         <div
           role="dialog"
           aria-modal="true"
+          aria-labelledby={titleId}
           style={{ position: "fixed", left, top, width: PANEL_W, maxHeight: PANEL_MAX_H }}
           className="z-[61] flex flex-col overflow-hidden rounded-2xl border border-border/60 bg-popover shadow-lg"
         >

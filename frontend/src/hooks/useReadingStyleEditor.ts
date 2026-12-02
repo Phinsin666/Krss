@@ -1,10 +1,12 @@
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { setUISetting, useUISettingKey } from "@/hooks/useUISettings";
-import type {
-  ReadingRole,
-  ReadingStyleSettings,
-  RoleStyle,
-  RoleStyleKey,
+import {
+  resolveReadingStyle,
+  type LegacyEntryFlat,
+  type ReadingRole,
+  type ReadingStyleSettings,
+  type RoleStyle,
+  type RoleStyleKey,
 } from "@/lib/reading-style";
 
 /**
@@ -12,13 +14,84 @@ import type {
  *
  * 设置页与正文就地编辑都用它，保证「空值即删除该属性、角色为空即删除该角色」
  * 的语义只有一处实现，避免两套写入逻辑漂移。
+ *
+ * 正文 / 加粗两个角色特殊：设置页「阅读与列表」里的字号/行高/字体/颜色等
+ * 仍写在旧的扁平键（entry*），`resolveReadingStyle` 是「readingStyle 显式值
+ * 优先、缺的再用旧键填」。若就地编辑也往 `readingStyle.body/strong` 写同名字段，
+ * 就会把设置页的旧控件"冻结"（设置了也不生效）。所以这里对这两个角色中
+ * 「旧键已有对应项」的属性，统一写回旧键，保证只有一处真实来源。
  */
+const DEFAULT_ENTRY_FONT_SIZE = 16;
+const DEFAULT_ENTRY_LINE_HEIGHT = 1.8;
+const DEFAULT_ENTRY_FONT_WEIGHT = 400;
+
+const BODY_LEGACY_KEYS: Partial<Record<RoleStyleKey, keyof LegacyEntryFlat>> = {
+  fontFamily: "entryFontFamily",
+  fontSize: "entryFontSize",
+  fontWeight: "entryFontWeight",
+  lineHeight: "entryLineHeight",
+  color: "entryFontColor",
+};
+
+const STRONG_LEGACY_KEYS: Partial<Record<RoleStyleKey, keyof LegacyEntryFlat>> = {
+  color: "entryBoldFontColor",
+};
+
+function legacyDefault(key: keyof LegacyEntryFlat): string | number {
+  switch (key) {
+    case "entryFontSize":
+      return DEFAULT_ENTRY_FONT_SIZE;
+    case "entryLineHeight":
+      return DEFAULT_ENTRY_LINE_HEIGHT;
+    case "entryFontWeight":
+      return DEFAULT_ENTRY_FONT_WEIGHT;
+    default:
+      return "";
+  }
+}
+
 export function useReadingStyleEditor() {
   const raw = useUISettingKey("readingStyle") as ReadingStyleSettings | undefined;
-  const readingStyle: ReadingStyleSettings = raw ?? {};
+  const ff = (useUISettingKey("entryFontFamily") as string) ?? "";
+  const fs = (useUISettingKey("entryFontSize") as number) ?? DEFAULT_ENTRY_FONT_SIZE;
+  const lh = (useUISettingKey("entryLineHeight") as number) ?? DEFAULT_ENTRY_LINE_HEIGHT;
+  const fw = (useUISettingKey("entryFontWeight") as number) ?? DEFAULT_ENTRY_FONT_WEIGHT;
+  const fc = (useUISettingKey("entryFontColor") as string) ?? "";
+  const bc = (useUISettingKey("entryBoldFontColor") as string) ?? "";
+
+  const readingStyle: ReadingStyleSettings = useMemo(() => raw ?? {}, [raw]);
+  // 旧扁平键（body / strong 的基础样式来源），读取以便计算"生效值"。
+  const legacy: LegacyEntryFlat = useMemo(
+    () => ({
+      entryFontFamily: ff,
+      entryFontSize: fs,
+      entryLineHeight: lh,
+      entryFontWeight: fw,
+      entryFontColor: fc,
+      entryBoldFontColor: bc,
+    }),
+    [ff, fs, lh, fw, fc, bc],
+  );
+
+  // 供 UI 展示的"生效值"：readingStyle 显式值优先，缺的由旧键补（与线上一致）。
+  const effectiveStyle: ReadingStyleSettings = resolveReadingStyle(readingStyle, legacy);
+
+  const legacyCovered = (role: ReadingRole, prop: RoleStyleKey): boolean => {
+    if (role === "body") return prop in BODY_LEGACY_KEYS;
+    if (role === "strong") return prop in STRONG_LEGACY_KEYS;
+    return false;
+  };
 
   const setProp = useCallback(
     (role: ReadingRole, prop: RoleStyleKey, value: unknown) => {
+      if (legacyCovered(role, prop)) {
+        const key = (role === "body" ? BODY_LEGACY_KEYS : STRONG_LEGACY_KEYS)[
+          prop
+        ] as keyof LegacyEntryFlat;
+        const empty = value === undefined || value === null || value === "";
+        setUISetting(key, (empty ? legacyDefault(key) : value) as string | number);
+        return;
+      }
       const next: ReadingStyleSettings = { ...readingStyle };
       const current: RoleStyle = { ...(next[role] ?? {}) };
       if (value === undefined || value === null || value === "") {
@@ -30,20 +103,46 @@ export function useReadingStyleEditor() {
       else delete next[role];
       setUISetting("readingStyle", next);
     },
-    // readingStyle 是每次渲染的新对象引用，用序列化后的内容做依赖更稳
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [JSON.stringify(readingStyle)],
+    [readingStyle],
   );
 
   const resetRole = useCallback(
     (role: ReadingRole) => {
+      // 先清旧键（body / strong 的旧控件恢复默认）……
+      if (role === "body") {
+        for (const key of Object.values(BODY_LEGACY_KEYS)) {
+          setUISetting(key as keyof LegacyEntryFlat, legacyDefault(key as keyof LegacyEntryFlat));
+        }
+      } else if (role === "strong") {
+        setUISetting("entryBoldFontColor", "");
+      }
+      // ……再清 readingStyle 里该角色剩下的扩展属性。
       const next: ReadingStyleSettings = { ...readingStyle };
       delete next[role];
       setUISetting("readingStyle", next);
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [JSON.stringify(readingStyle)],
+    [readingStyle],
   );
 
-  return { readingStyle, setProp, resetRole };
+  /** 该角色是否已有"非默认"设置（用于决定「恢复默认」是否可点）。 */
+  const hasRoleOverride = useCallback(
+    (role: ReadingRole): boolean => {
+      const own = readingStyle[role];
+      if (own && Object.keys(own).length > 0) return true;
+      if (role === "body") {
+        return (
+          legacy.entryFontFamily !== "" ||
+          legacy.entryFontSize !== DEFAULT_ENTRY_FONT_SIZE ||
+          legacy.entryLineHeight !== DEFAULT_ENTRY_LINE_HEIGHT ||
+          legacy.entryFontWeight !== DEFAULT_ENTRY_FONT_WEIGHT ||
+          legacy.entryFontColor !== ""
+        );
+      }
+      if (role === "strong") return legacy.entryBoldFontColor !== "";
+      return false;
+    },
+    [readingStyle, legacy],
+  );
+
+  return { readingStyle, effectiveStyle, setProp, resetRole, hasRoleOverride };
 }
