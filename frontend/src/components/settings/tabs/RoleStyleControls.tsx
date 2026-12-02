@@ -1,0 +1,162 @@
+import React from "react";
+import { useTranslation } from "react-i18next";
+import { Label, NumberField } from "@heroui/react";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Select } from "@/components/ui/select";
+import { EntryColorPicker } from "@/components/settings/tabs/EntryColorPicker";
+import { useLocalFonts } from "@/hooks/useLocalFonts";
+import { getRoleDef, type ReadingRole, type RoleStyle } from "@/lib/reading-style";
+import type { RoleStyleKey } from "@/lib/reading-style";
+import { localFontValue, readingFonts } from "@/lib/reading-fonts";
+
+/**
+ * 「某个角色 × 精选属性」的控件组，设置页「按角色精修」与正文就地编辑的悬浮检查器
+ * 共用这一份，避免两处控件逻辑各写一套。
+ *
+ * 受控：value 为该角色的覆盖对象（未设置的属性不出现）；onSetProp 收到
+ * `(prop, value)`，value 传 undefined/"" 表示清空该属性。
+ */
+
+/** 设置行：左说明 + 右控件（紧凑两行布局）。 */
+export function RolePropRow({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1 py-2">
+      <div className="text-sm text-foreground">
+        {label}
+        {hint ? <div className="mt-0.5 text-xs text-muted-foreground">{hint}</div> : null}
+      </div>
+      <div className="flex items-center gap-2">{children}</div>
+    </div>
+  );
+}
+
+/** 数字属性按 step 决定小数位：0.1/0.05 → 1~2 位。 */
+function fractionDigits(step?: number): number {
+  if (!step) return 0;
+  const text = String(step);
+  const dot = text.indexOf(".");
+  return dot === -1 ? 0 : text.length - dot - 1;
+}
+
+export function RoleStyleControls({
+  role,
+  value,
+  onSetProp,
+}: {
+  role: ReadingRole;
+  value: RoleStyle;
+  onSetProp: (prop: RoleStyleKey, value: unknown) => void;
+}) {
+  const { t } = useTranslation();
+  const localFonts = useLocalFonts();
+  const { props, defs } = getRoleDef(role);
+
+  const fontFamilyOptions = [
+    { value: "", label: t("appearance_reading.entry_color_follow_default") },
+    ...readingFonts
+      .filter((font) => font.value !== "")
+      .map((font) => ({ value: font.value, label: t(`reading_font.${font.labelKey}`) })),
+    ...localFonts.map((font) => ({ value: localFontValue(font.id), label: font.name })),
+  ];
+
+  const renderControl = (prop: RoleStyleKey) => {
+    const def = defs[prop];
+    const current = (value as Record<string, unknown>)[prop];
+    const propLabel = t(`appearance_reading.role_prop_${prop}`);
+
+    if (def.type === "color") {
+      return (
+        <EntryColorPicker
+          value={typeof current === "string" ? current : ""}
+          onChange={(hex) => onSetProp(prop, hex)}
+          label={propLabel}
+          followLabel={t("appearance_reading.entry_color_follow_default")}
+          resetLabel={t("appearance_reading.entry_color_follow_default")}
+        />
+      );
+    }
+
+    if (def.type === "boolean") {
+      return (
+        <SegmentedControl
+          className="shrink-0"
+          value={current ? "on" : "off"}
+          onValueChange={(next) => onSetProp(prop, next === "on")}
+          options={[
+            { value: "off", label: t("appearance_view.off") },
+            { value: "on", label: t("appearance_view.on") },
+          ]}
+        />
+      );
+    }
+
+    if (def.type === "enum") {
+      const values = def.values ?? [];
+      return (
+        <SegmentedControl
+          className="shrink-0"
+          value={typeof current === "string" ? current : values[0] ?? ""}
+          onValueChange={(next) => onSetProp(prop, next)}
+          options={values.map((v) => ({
+            value: v,
+            label: t(`appearance_reading.role_enum_${prop}_${v}`),
+          }))}
+        />
+      );
+    }
+
+    if (def.type === "fontFamily") {
+      return (
+        <Select
+          className="w-44"
+          ariaLabel={propLabel}
+          placeholder={t("appearance_reading.role_select_font")}
+          value={typeof current === "string" ? current : ""}
+          onChange={(next) => onSetProp(prop, next)}
+          options={fontFamilyOptions}
+        />
+      );
+    }
+
+    const digits = fractionDigits(def.step);
+    return (
+      <NumberField
+        value={typeof current === "number" ? current : undefined}
+        minValue={def.min}
+        maxValue={def.max}
+        step={def.step ?? 1}
+        formatOptions={{ minimumFractionDigits: digits, maximumFractionDigits: digits }}
+        onChange={(next) => {
+          const num = Number(next);
+          onSetProp(prop, Number.isFinite(num) ? num : undefined);
+        }}
+        className="w-40"
+      >
+        <Label className="sr-only">{propLabel}</Label>
+        <NumberField.Group>
+          <NumberField.DecrementButton>-</NumberField.DecrementButton>
+          <NumberField.Input placeholder={t("appearance_reading.role_unset")} />
+          <NumberField.IncrementButton>+</NumberField.IncrementButton>
+        </NumberField.Group>
+      </NumberField>
+    );
+  };
+
+  return (
+    <div className="divide-y divide-border/50 rounded-xl border border-border/60 px-2">
+      {props.map((prop) => (
+        <RolePropRow key={prop} label={t(`appearance_reading.role_prop_${prop}`)}>
+          {renderControl(prop)}
+        </RolePropRow>
+      ))}
+    </div>
+  );
+}

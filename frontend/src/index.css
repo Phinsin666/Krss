@@ -1177,6 +1177,22 @@ html[data-quote-style="block"] .reading-prose blockquote {
   font-style: italic;
 }
 
+/* 正文就地编辑（阶段④）：编辑态禁选中、光标提示可点，悬浮角色打虚线框。
+   放在 @layer 之外，保证能压过 prose 工具类的 hover 效果。 */
+.reading-edit-mode {
+  user-select: none;
+  -webkit-user-select: none;
+}
+.reading-edit-mode * {
+  cursor: crosshair;
+}
+.reading-role-hit {
+  outline: 2px dashed var(--accent-ink);
+  outline-offset: 3px;
+  border-radius: 3px;
+  background-color: color-mix(in srgb, var(--accent-ink) 9%, transparent);
+}
+
 /* 卡片里的视频与正文详情页一致：等比完整显示（contain），不再裁切放大。
    16:9 皮肤由播放器 skinStyle 决定；原来的 `max-height: 320px` 会把竖屏视频
    二次裁切/压扁，去掉。cover 会把竖屏视频裁掉两侧（用户报的「缩放有问题」）。 */

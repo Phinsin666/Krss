@@ -1,10 +1,14 @@
-import { Fragment, useEffect, useState, type ReactNode, type RefCallback } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode, type RefCallback, type MouseEvent as ReactMouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useEntryMeta } from "@/hooks/useEntryMeta";
 import { useFeeds } from "@/hooks/useFeeds";
 import { apiUrl } from "@/lib/server-url";
 import { isSafeUrl } from "@/lib/url";
 import type { ArticleContentBlock } from "@/components/ui/article-content";
+import { SlidersHorizontal } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { findInlineRole } from "@/lib/inline-role";
+import type { ReadingRole } from "@/lib/reading-style";
 import { CalendarIcon, ClockIcon } from "@/components/ui/icons";
 import { FeedIcon } from "@/components/ui/feed-icon";
 import { PluginSlot } from "@/plugins/PluginSlot";
@@ -13,6 +17,7 @@ import { useReaderTextRange } from "@/components/reader/useReaderTextRange";
 import { AiSummaryBox } from "./AiSummaryBox";
 import { BackToTopButton } from "./BackToTopButton";
 import { ArticleProse } from "./ArticleProse";
+import { ReadingInlineInspector, type InlineAnchor } from "./ReadingInlineInspector";
 import { SocialAuthorHeader } from "./SocialAuthorHeader";
 import type { Entry } from "@/types/api";
 
@@ -64,6 +69,70 @@ export function EntryContentBody({
     setIconFailed(false);
   }, [entry.feedId, sourceFeed?.iconPath]);
   const title = displayTitle ?? entry.title ?? t("entry.untitled");
+
+  // ── 正文就地编辑（阶段④）────────────────────────────────────────────
+  // 只在完整文章视图开放（内嵌时间线/社交视图不显示开关），避免抢走宿主交互。
+  const canInlineEdit = !embedded && !isSocial;
+  const articleRef = useRef<HTMLElement | null>(null);
+  const [editMode, setEditMode] = useState(false);
+  const [inlineTarget, setInlineTarget] = useState<
+    { role: ReadingRole; anchor: InlineAnchor } | null
+  >(null);
+  const hoverElRef = useRef<Element | null>(null);
+
+  const clearHover = () => {
+    if (hoverElRef.current) {
+      hoverElRef.current.classList.remove("reading-role-hit");
+      hoverElRef.current = null;
+    }
+  };
+
+  // 编辑态开关：退出时同时清掉描边/浮层（不放在 effect 里，避免级联渲染）。
+  const exitEdit = () => {
+    clearHover();
+    setInlineTarget(null);
+    setEditMode(false);
+  };
+
+  // 只负责给 <html> 打标记（CSS 兜底用），卸载时移除。
+  useEffect(() => {
+    if (editMode) document.documentElement.classList.add("reading-edit-active");
+    else document.documentElement.classList.remove("reading-edit-active");
+    return () => document.documentElement.classList.remove("reading-edit-active");
+  }, [editMode]);
+
+  const handleEditClick = (event: ReactMouseEvent) => {
+    if (!editMode || !articleRef.current) return;
+    const hit = findInlineRole(event.target as Element, articleRef.current);
+    if (!hit) return;
+    // 编辑态下任何点击都不该触发链接跳转/选中文本。
+    event.preventDefault();
+    event.stopPropagation();
+    const rect = hit.el.getBoundingClientRect();
+    setInlineTarget({
+      role: hit.role,
+      anchor: {
+        left: rect.left,
+        top: rect.top,
+        right: rect.right,
+        bottom: rect.bottom,
+        width: rect.width,
+        height: rect.height,
+      },
+    });
+  };
+
+  const handleEditHover = (event: ReactMouseEvent) => {
+    if (!editMode || !articleRef.current) return;
+    const hit = findInlineRole(event.target as Element, articleRef.current);
+    const next = hit?.el ?? null;
+    if (next === hoverElRef.current) return;
+    clearHover();
+    if (next) {
+      next.classList.add("reading-role-hit");
+      hoverElRef.current = next;
+    }
+  };
 
   // 正文栏页头的署名行：把「源 / 作者 / 日期 / 阅读时长」里实际存在的字段收进数组，
   // 再统一用 `·` 分隔，避免出现孤立的间隔符。
@@ -178,11 +247,18 @@ export function EntryContentBody({
         </div>
       )}
       <article
-        className={
+        ref={articleRef}
+        onClickCapture={canInlineEdit ? handleEditClick : undefined}
+        onMouseMove={canInlineEdit ? handleEditHover : undefined}
+        onMouseLeave={canInlineEdit ? clearHover : undefined}
+        onDragStart={canInlineEdit && editMode ? (e: React.DragEvent) => e.preventDefault() : undefined}
+        className={cn(
+          "entry-content nf-enter mx-auto w-full max-w-[clamp(45ch,60vw,65ch)] min-w-0 overflow-x-hidden px-4 pb-[calc(10rem+env(safe-area-inset-bottom))] sm:px-5",
           embedded
-            ? "entry-content nf-enter mx-auto w-full max-w-[clamp(45ch,60vw,65ch)] min-w-0 overflow-x-hidden px-4 pb-[calc(10rem+env(safe-area-inset-bottom))] pt-3 sm:px-5 md:pb-6"
-            : "entry-content nf-enter mx-auto w-full max-w-[clamp(45ch,60vw,65ch)] min-w-0 overflow-x-hidden px-4 pb-[calc(10rem+env(safe-area-inset-bottom))] pt-[calc(3.25rem+env(safe-area-inset-top))] sm:px-5 sm:pt-20 md:pb-20"
-        }
+            ? "pt-3 md:pb-6"
+            : "pt-[calc(3.25rem+env(safe-area-inset-top))] sm:pt-20 md:pb-20",
+          editMode && "reading-edit-mode",
+        )}
       >
         {/* 37-2：社交视图不显示标题（社交条目的标题多半就是正文开头），作者行改用订阅源头像 */}
         {isSocial ? (
@@ -241,6 +317,40 @@ export function EntryContentBody({
           bodyRef={setBodyNode}
         />
       </article>
+
+      {canInlineEdit && (
+        <button
+          type="button"
+          onClick={() => (editMode ? exitEdit() : setEditMode(true))}
+          aria-pressed={editMode}
+          aria-label={t(
+            editMode
+              ? "appearance_reading.inline_exit"
+              : "appearance_reading.inline_enter",
+          )}
+          className={cn(
+            "fixed right-4 z-30 flex items-center gap-1.5 rounded-full border px-3 py-2 text-sm shadow-lg transition-colors md:right-6",
+            "bottom-[max(6.25rem,calc(env(safe-area-inset-bottom)+4.5rem))] md:bottom-20",
+            editMode
+              ? "border-primary/60 bg-primary text-primary-foreground"
+              : "border-border bg-background/85 text-muted-foreground backdrop-blur hover:text-foreground",
+          )}
+        >
+          <SlidersHorizontal className="size-4" />
+          <span className="hidden sm:inline">
+            {t("appearance_reading.inline_toggle")}
+          </span>
+        </button>
+      )}
+
+      {inlineTarget && (
+        <ReadingInlineInspector
+          role={inlineTarget.role}
+          anchor={inlineTarget.anchor}
+          onClose={() => setInlineTarget(null)}
+        />
+      )}
+
       {scrollNode && <BackToTopButton scrollNode={scrollNode} />}
     </div>
   );
