@@ -87,10 +87,18 @@ export function RoleStyleControls({
     }
 
     if (def.type === "boolean") {
+      // 未设置时显示该属性的真实默认（如链接默认有下划线、图片默认有阴影），
+      // 而不是一律显示「关」——否则「恢复默认」看起来像把开关关掉了。
+      const booleanValue =
+        typeof current === "boolean"
+          ? current
+          : typeof defaults[prop] === "boolean"
+            ? (defaults[prop] as boolean)
+            : false;
       return (
         <SegmentedControl
           className="shrink-0"
-          value={current ? "on" : "off"}
+          value={booleanValue ? "on" : "off"}
           onValueChange={(next) => onSetProp(prop, next === "on")}
           options={[
             { value: "off", label: t("appearance_view.off") },
@@ -102,10 +110,12 @@ export function RoleStyleControls({
 
     if (def.type === "enum") {
       const values = def.values ?? [];
+      const enumDefault =
+        typeof defaults[prop] === "string" ? (defaults[prop] as string) : values[0] ?? "";
       return (
         <SegmentedControl
           className="shrink-0"
-          value={typeof current === "string" ? current : values[0] ?? ""}
+          value={typeof current === "string" ? current : enumDefault}
           onValueChange={(next) => onSetProp(prop, next)}
           options={values.map((v) => ({
             value: v,
@@ -121,7 +131,13 @@ export function RoleStyleControls({
           className="w-44"
           ariaLabel={propLabel}
           placeholder={t("appearance_reading.role_select_font")}
-          value={typeof current === "string" ? current : ""}
+          value={
+            typeof current === "string"
+              ? current
+              : typeof defaults[prop] === "string"
+                ? (defaults[prop] as string)
+                : ""
+          }
           onChange={(next) => onSetProp(prop, next)}
           options={fontFamilyOptions}
         />

@@ -103,7 +103,7 @@ const PROP_DEFS: Record<RoleStyleKey, PropDef> = {
   fontWeight: { type: "number", min: 100, max: 900, step: 100 },
   lineHeight: { type: "number", min: 1.0, max: 3.0, step: 0.1 },
   color: { type: "color" },
-  letterSpacing: { type: "number", min: -2, max: 10, step: 0.1 },
+  letterSpacing: { type: "number", min: -2, max: 10, step: 0.01 },
   textAlign: { type: "enum", values: ["left", "center", "justify"] },
   fontStyle: { type: "enum", values: ["normal", "italic"] },
   marginBottom: { type: "number", min: 0, max: 64, step: 1 },
@@ -221,16 +221,63 @@ const ROLE_DEFS: Record<ReadingRole, RoleDef> = {
  * 不参与样式计算（真正的默认仍由 L0 的 --reading-* 令牌 / 上游 CSS 决定）。
  * 取值来自 L0 实测（正文基准 16px 时的 computed style），标为约数。
  */
-export const ROLE_DEFAULTS: Partial<Record<ReadingRole, Partial<Record<RoleStyleKey, number>>>> = {
-  title: { fontSize: 24, fontWeight: 600, lineHeight: 1.22, letterSpacing: -0.02 },
-  meta: { fontSize: 13, fontWeight: 400, lineHeight: 1.25 },
-  body: { fontSize: 16, fontWeight: 400, lineHeight: 1.8 },
-  heading: { fontWeight: 700, scale: 1 },
-  quote: { fontSize: 16, lineHeight: 1.8 },
-  code: { fontSize: 14, lineHeight: 1.6, borderRadius: 6, paddingX: 6, paddingY: 2 },
-  table: { fontSize: 14, lineHeight: 1.71 },
-  image: { borderRadius: 4, maxWidth: 100 },
-  link: { underlineOffset: 3 },
+/**
+ * 默认值可以是数字、枚举字符串或布尔（如 link.underline / image.shadow），
+ * 控件据此在「未设置」时显示真实默认，而不是一律 off / 第一项。
+ */
+export type RoleDefaultValue = number | string | boolean;
+
+export const ROLE_DEFAULTS: Partial<
+  Record<ReadingRole, Partial<Record<RoleStyleKey, RoleDefaultValue>>>
+> = {
+  // 桌面档实测（viewport 1570、正文基准 16px）：28px/600/1.2，字距 -0.02em=−0.56px。
+  // 真实文章的 .entry-title 自身上下外边距均为 0，标题与元信息的间距由下方容器负责。移动端标题 24px。
+  title: {
+    fontSize: 28,
+    fontWeight: 600,
+    lineHeight: 1.2,
+    letterSpacing: -0.56,
+    textAlign: "left",
+    // 标题外层 .entry-title 在真实文章里没有下外边距（间距由下方 header/容器负责）。
+    marginBottom: 0,
+  },
+  meta: { fontSize: 13, fontWeight: 400, lineHeight: 1.5 },
+  body: {
+    fontSize: 16,
+    fontWeight: 400,
+    lineHeight: 1.8,
+    letterSpacing: 0,
+    textAlign: "left",
+    marginBottom: 20,
+  },
+  // 小标题聚合了 h2–h6，这里取 h2 的代表值：24px/700/1.333，上 2em=48、下 1em=24。
+  heading: {
+    fontWeight: 700,
+    letterSpacing: 0,
+    scale: 1,
+    marginTop: 48,
+    marginBottom: 24,
+  },
+  quote: { fontSize: 16, lineHeight: 1.8, fontStyle: "normal" },
+  // pre 内代码：14px/1.6，前置块圆角 10、上下内边距 12、左右 12（不是行内代码的 6/2）。
+  code: {
+    fontSize: 14,
+    lineHeight: 1.6,
+    borderRadius: 10,
+    paddingX: 12,
+    paddingY: 12,
+  },
+  table: { fontSize: 14, paddingX: 8, paddingY: 8 },
+  // 真实文章图片都包在 figure.wp-block-image 里（间距在 figure 的 2em 上），img 自身无内外边距；
+  // 默认圆角 4px（rounded 类）、有阴影（prose-img:shadow 工具类）、最大宽度 100%。
+  image: {
+    borderRadius: 4,
+    maxWidth: 100,
+    shadow: true,
+    marginTop: 0,
+    marginBottom: 0,
+  },
+  link: { underline: true, underlineOffset: 3 },
   strong: { fontWeight: 800 },
 };
 

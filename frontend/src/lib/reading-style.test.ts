@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   READING_ROLES,
+  ROLE_DEFAULTS,
   readingStyleToCssVars,
   readingStyleVarName,
   resolveReadingStyle,
@@ -165,5 +166,37 @@ describe("元信息", () => {
   it("readingStyleVarName 把驼峰转 kebab", () => {
     expect(readingStyleVarName("body", "fontSize")).toBe("--reading-body-font-size");
     expect(readingStyleVarName("title", "marginBottom")).toBe("--reading-title-margin-bottom");
+  });
+});
+
+describe("ROLE_DEFAULTS 默认值", () => {
+  it("每个角色的每个可设置项都有默认值（颜色/字体除外，它们显示「跟随默认」）", () => {
+    for (const role of READING_ROLES) {
+      const { props, defs } = getRoleDef(role);
+      for (const prop of props) {
+        // 颜色类与字体族在控件上显示「跟随默认」，不走 ROLE_DEFAULTS
+        if (defs[prop].type === "color" || defs[prop].type === "fontFamily") continue;
+        expect(ROLE_DEFAULTS[role]?.[prop], `${role}.${prop} 缺默认值`).toBeDefined();
+      }
+    }
+  });
+
+  it("布尔/枚举默认反映真实渲染（链接有下划线、图片有阴影、引用非斜体）", () => {
+    expect(ROLE_DEFAULTS.link?.underline).toBe(true);
+    expect(ROLE_DEFAULTS.image?.shadow).toBe(true);
+    expect(ROLE_DEFAULTS.quote?.fontStyle).toBe("normal");
+  });
+
+  it("数值默认取自实测，而非行内代码/旧猜测", () => {
+    expect(ROLE_DEFAULTS.title).toMatchObject({
+      fontSize: 28,
+      lineHeight: 1.2,
+      letterSpacing: -0.56,
+      marginBottom: 0,
+    });
+    expect(ROLE_DEFAULTS.code).toMatchObject({ borderRadius: 10, paddingX: 12, paddingY: 12 });
+    expect(ROLE_DEFAULTS.table).toMatchObject({ fontSize: 14, paddingX: 8, paddingY: 8 });
+    // 真实文章图片被 figure 包裹，img 自身无内外边距
+    expect(ROLE_DEFAULTS.image).toMatchObject({ borderRadius: 4, marginTop: 0, marginBottom: 0 });
   });
 });
