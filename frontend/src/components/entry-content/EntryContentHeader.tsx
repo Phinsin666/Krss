@@ -8,7 +8,7 @@ import {
   Languages,
   Lightbulb,
   MoreHorizontal,
-  ALargeSmall,
+  Baseline,
   Sparkles,
   Star,
   Type,
@@ -339,7 +339,7 @@ export function EntryContentHeader({
                     inlineEditMode ? "bg-primary/15 text-primary" : "text-muted-foreground",
                   )}
                 >
-                  <ALargeSmall className="size-6" />
+                  <Baseline className="size-5" />
                 </button>
               ) : null}
             </div>
@@ -997,7 +997,7 @@ export function EntryContentHeader({
                   : "text-muted-foreground hover:bg-item-hover hover:text-foreground",
               )}
             >
-              <ALargeSmall className="size-6" />
+              <Baseline className="size-5" />
             </button>
           ) : null}
         </div>

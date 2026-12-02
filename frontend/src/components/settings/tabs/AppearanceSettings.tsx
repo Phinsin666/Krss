@@ -667,6 +667,12 @@ export function AppearanceSettings() {
             open={fontManagerOpen}
             onOpenChange={setFontManagerOpen}
           />
+          <SettingRow
+            label={t("appearance_reading.roles_title")}
+            hint={t("appearance_reading.roles_description")}
+          >
+            <ReadingAppearancePreviewCard />
+          </SettingRow>
           <SettingRow label={t("appearance_reading.ui_scale")}>
             <SegmentedControl
               className="shrink-0"
@@ -803,16 +809,7 @@ export function AppearanceSettings() {
             />
           </SettingRow>
         </div>
-      </SectionCard>
 
-      {/* 正文外观：标题 / 元信息 / 正文 / 小标题 / 引用 / 代码 / 表格 / 图片 / 链接 / 加粗，
-          全部收进同一个编辑器（居中弹窗 + 样例画布），与正文里的「编辑外观」共用一套界面。 */}
-      <SectionCard
-        icon={<Shapes className="size-4" strokeWidth={1.75} />}
-        title={t("appearance_reading.roles_title")}
-        description={t("appearance_reading.roles_description")}
-      >
-        <ReadingAppearancePreviewCard />
       </SectionCard>
 
       {/* 移动端样式：手机有独立入口（底栏），这里只决定侧栏是否重复显示、
