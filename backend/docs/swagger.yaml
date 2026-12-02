@@ -1635,6 +1635,25 @@ definitions:
           $ref: '#/definitions/internal_handler.viewMatchedFeedItem'
         type: array
     type: object
+  internal_handler.zhihuLoginQRCodeResponse:
+    properties:
+      image:
+        type: string
+      qrcodeKey:
+        type: string
+      url:
+        type: string
+    type: object
+  internal_handler.zhihuLoginStatusResponse:
+    properties:
+      cookie:
+        type: string
+      message:
+        type: string
+      status:
+        description: not_scanned | scanned | success | expired
+        type: string
+    type: object
   krss_backend_internal_model.MCPFailure:
     properties:
       bucket:
@@ -3764,6 +3783,43 @@ paths:
             $ref: '#/definitions/internal_handler.errorResponse'
       summary: Resolve a playable Bilibili MP4 url using the saved comment-plugin
         cookie
+      tags:
+      - proxy
+  /api/video/zhihu/login/qrcode:
+    get:
+      parameters:
+      - description: qrcode key
+        in: query
+        name: key
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.zhihuLoginStatusResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_handler.errorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/internal_handler.errorResponse'
+      summary: Poll Zhihu web login QR code status
+      tags:
+      - proxy
+    post:
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.zhihuLoginQRCodeResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/internal_handler.errorResponse'
+      summary: Create a Zhihu web login QR code
       tags:
       - proxy
   /auth/login:

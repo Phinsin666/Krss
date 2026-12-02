@@ -30,12 +30,14 @@ import { showToast } from "@/stores/toast-store";
 import type { Entry } from "@/types/api";
 import {
   createBilibiliLoginQRCode,
+  createZhihuLoginQRCode,
   deletePluginData,
   fetchPluginData,
   fetchPluginNet,
   fetchPluginSettings,
   listPluginData,
   pollBilibiliLoginStatus,
+  pollZhihuLoginStatus,
   putPluginData,
   savePluginSettings,
 } from "./api";
@@ -565,6 +567,39 @@ export function createPluginBridge(options: PluginBridgeOptions): PluginBridge {
     }
   }
 
+  /**
+   * 知乎网页扫码登录（知乎评论面板里也能直接登录）。
+   *
+   * 与 B 站同构：宿主代插件调扫码接口，把 `{url, qrcodeKey, image(data URL)}`
+   * 与轮询结果原样回给插件。只认 `network` 权限（与评论代抓同一档），没有就不打接口。
+   */
+  async function handleZhihuLogin(
+    action: "start" | "poll",
+    payload: Record<string, unknown>,
+    id: string,
+  ): Promise<void> {
+    if (!can("network")) {
+      post("host:zhihu.login.result", {
+        id,
+        error: "permission denied: network",
+      });
+      return;
+    }
+    try {
+      const outcome =
+        action === "start"
+          ? await withTimeout(createZhihuLoginQRCode(), timeoutMs)
+          : await withTimeout(pollZhihuLoginStatus(str(payload.key)), timeoutMs);
+      if (!outcome.ok) {
+        post("host:zhihu.login.result", { id, error: outcome.error });
+        return;
+      }
+      post("host:zhihu.login.result", { id, result: outcome.value });
+    } catch (error) {
+      post("host:zhihu.login.result", { id, error: errorMessage(error) });
+    }
+  }
+
   function handleMessage(event: MessageEvent): void {
     const frame = frameWindow();
     // ① 只认自己那个 iframe：别的窗口（含宿主自己的 top）发来的 plugin:* 是想冒充插件
@@ -612,6 +647,12 @@ export function createPluginBridge(options: PluginBridgeOptions): PluginBridge {
         return;
       case "plugin:bili.login.poll":
         void handleBiliLogin("poll", payload, id);
+        return;
+      case "plugin:zhihu.login.start":
+        void handleZhihuLogin("start", payload, id);
+        return;
+      case "plugin:zhihu.login.poll":
+        void handleZhihuLogin("poll", payload, id);
         return;
       case "plugin:ui.toast":
         toast(str(payload.message));

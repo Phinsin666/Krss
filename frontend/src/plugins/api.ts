@@ -327,3 +327,31 @@ export function pollBilibiliLoginStatus(
     `/api/video/bilibili/login/qrcode?key=${encodeURIComponent(qrcodeKey)}`,
   );
 }
+
+export interface ZhihuLoginQRCode {
+  url: string;
+  qrcodeKey: string;
+  image: string;
+}
+
+export interface ZhihuLoginStatus {
+  status: string;
+  cookie?: string;
+  message?: string;
+}
+
+/** 生成知乎网页扫码登录二维码（图片为 data URL）。 */
+export function createZhihuLoginQRCode(): Promise<ZhihuLoginQRCode> {
+  return request<ZhihuLoginQRCode>("/api/video/zhihu/login/qrcode", {
+    method: "POST",
+  });
+}
+
+/** 轮询知乎扫码状态；success 时带可用 Cookie。 */
+export function pollZhihuLoginStatus(
+  key: string,
+): Promise<ZhihuLoginStatus> {
+  return request<ZhihuLoginStatus>(
+    `/api/video/zhihu/login/qrcode?key=${encodeURIComponent(key)}`,
+  );
+}

@@ -56,6 +56,10 @@ vi.mock("@/plugins/api", () => ({
 }));
 
 // 插槽桩：只把收到的 props 记下来，断言「挂了哪个 surface、带了什么选中态」
+// 评论面板桩：本文件只测正文插槽，评论面板返回 null 即可
+vi.mock("@/plugins/PluginPanel", () => ({
+  PluginPanel: () => null,
+}));
 vi.mock("@/plugins/PluginSlot", () => ({
   PluginSlot: (props: {
     surface: Surface;

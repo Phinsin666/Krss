@@ -29,6 +29,8 @@
   var observer = null;
   var sortButtons = null;
   var loadEpoch = 0;
+  /** 子回复缓存：按顶层评论 id 存已拉到的回复，收起再展开 / 切排序重绘都不重复请求。 */
+  var replyCache = Object.create(null);
 
   function setState(s) {
     appEl.setAttribute("data-state", s);
@@ -352,6 +354,9 @@
       var key = c.id || vm.key || c.author + "|" + c.text;
       if (!key || state.seen[key]) return;
       if (!c.text) return; // 正文缺失（结构又变了）就别硬渲染半条
+      var rinfo = replyInfoFromThread(t);
+      c.replyToken = rinfo.token;
+      c.replyCount = rinfo.count;
       state.seen[key] = true;
       out.push(c);
     });
@@ -394,6 +399,290 @@
     listEl.appendChild(wrap);
   }
 
+  // ---- 子回复（楼中楼）----
+  // 从一条 commentThreadRenderer 里取「回复 continuation token」与回复数。
+  // token 只从 t.replies（commentRepliesRenderer）子树里找，避免把「加载更多评论」误当回复 token。
+  function replyInfoFromThread(t) {
+    var info = { token: "", count: 0 };
+    if (!t) return info;
+    var host = t.replies;
+    if (host) {
+      deepWalk(host, function (o) {
+        if (info.token) return;
+        var cir = o.continuationItemRenderer;
+        var cmd = cir && cir.continuationEndpoint && cir.continuationEndpoint.continuationCommand;
+        if (cmd && cmd.token) info.token = cmd.token;
+      });
+    }
+    // 回复数：优先数值字段，其次从「查看 N 条回复」按钮文字里抠。
+    deepWalk(t, function (o) {
+      if (info.count) return;
+      if (o.commentViewModel) {
+        var vm = o.commentViewModel.commentViewModel || o.commentViewModel;
+        if (vm && typeof vm.replies === "number" && vm.replies > 0) info.count = vm.replies;
+      }
+    });
+    if (!info.count && host) {
+      var texts = [];
+      deepWalk(host, function (o) {
+        if (o.buttonRenderer && o.buttonRenderer.text) texts.push(runsText(o.buttonRenderer.text));
+        if (o.moreText) texts.push(runsText(o.moreText));
+      });
+      for (var i = 0; i < texts.length; i++) {
+        var m = String(texts[i]).match(/(\d[\d,]*)/);
+        if (m) {
+          info.count = parseInt(m[1].replace(/,/g, ""), 10) || 0;
+          if (info.count) break;
+        }
+      }
+    }
+    return info;
+  }
+
+  // 一页响应里的 continuationItems（与 threadsFromPage / nextTokenFrom 同源）。
+  function pageItems(page) {
+    var items = [];
+    var endpoints = page && page.onResponseReceivedEndpoints;
+    if (Array.isArray(endpoints)) {
+      endpoints.forEach(function (ep) {
+        var list =
+          (ep.appendContinuationItemsAction && ep.appendContinuationItemsAction.continuationItems) ||
+          (ep.reloadContinuationItemsCommand && ep.reloadContinuationItemsCommand.continuationItems);
+        if (Array.isArray(list)) items = items.concat(list);
+      });
+    }
+    return items;
+  }
+
+  // 从「回复页」里解析回复评论。回复项可能是 commentRenderer（旧）、commentThreadRenderer 或
+  // 直接 commentViewModel（新）；正文走 frameworkUpdates 的 commentEntityPayload 索引。
+  function replyCommentsFromPage(page) {
+    var payloads = payloadIndex(page);
+    var out = [];
+    var keys = Object.create(null);
+    function push(c) {
+      if (!c) return;
+      var k = c.id || c.author + "|" + c.text;
+      if (!k || keys[k]) return;
+      keys[k] = true;
+      out.push(c);
+    }
+    function fromThread(t) {
+      if (!t) return;
+      var vmHost = t.commentViewModel;
+      var vm = vmHost && vmHost.commentViewModel;
+      if (vm && vm.commentKey) {
+        var c = modernComment(vm, payloads[vm.commentKey]);
+        if (!c) c = { id: vm.commentId || "", author: "匿名用户", avatar: "", text: "", time: "", like: "" };
+        push(c);
+      } else {
+        push(legacyComment(t.comment && t.comment.commentRenderer));
+      }
+    }
+    pageItems(page).forEach(function (it) {
+      if (!it) return;
+      if (it.commentThreadRenderer) return fromThread(it.commentThreadRenderer);
+      if (it.commentRenderer) return push(legacyComment(it.commentRenderer));
+      if (it.commentViewModel) {
+        var vm = it.commentViewModel.commentViewModel || it.commentViewModel;
+        if (vm && vm.commentKey) push(modernComment(vm, payloads[vm.commentKey]));
+      }
+    });
+    if (out.length === 0) {
+      deepWalk(page, function (o) {
+        if (o.commentRenderer) push(legacyComment(o.commentRenderer));
+      });
+    }
+    return out.filter(function (c) {
+      return c && c.text;
+    });
+  }
+
+  // 缓存条目字段：replies 已加载回复；token 首次回复页 token；next 下一页 token；
+  // total/count 回复数；loading/error/loaded/end 状态；expanded 展开态；view 当前 DOM 引用。
+  function getReplyEntry(id, token, count) {
+    var e = replyCache[id];
+    if (!e) {
+      e = {
+        id: id,
+        replies: [],
+        token: token || "",
+        next: "",
+        total: count || 0,
+        count: count || 0,
+        loading: false,
+        error: false,
+        loaded: false,
+        end: false,
+        expanded: false,
+        view: null,
+      };
+      replyCache[id] = e;
+    } else {
+      if (!e.token && token) e.token = token;
+      if (!e.total && count) {
+        e.total = count;
+        e.count = count;
+      }
+    }
+    return e;
+  }
+
+  function replyCountLabel(entry) {
+    var n = entry.total || entry.count;
+    return n > 0 ? " (" + n + ")" : "";
+  }
+
+  function updateReplyToggle(entry) {
+    if (!entry.view) return;
+    entry.view.toggle.textContent = entry.expanded ? "收起回复" : "查看回复" + replyCountLabel(entry);
+  }
+
+  function renderReplyItem(c) {
+    var row = make("div", "kc-reply");
+    var avatar = make("img", "kc-reply-avatar");
+    avatar.alt = "";
+    avatar.loading = "lazy";
+    avatar.referrerPolicy = "no-referrer";
+    if (c.avatar) avatar.src = c.avatar;
+    else avatar.classList.add("kc-avatar-empty");
+    avatar.addEventListener("error", function () {
+      avatar.classList.add("kc-avatar-empty");
+      avatar.removeAttribute("src");
+    });
+    var body = make("div", "kc-reply-body");
+    var head = make("div", "kc-reply-head");
+    head.appendChild(make("span", "kc-reply-name", c.author || "匿名用户"));
+    var meta = make("span", "kc-reply-meta");
+    if (c.time) meta.appendChild(make("span", "kc-reply-time", c.time));
+    if (c.like) meta.appendChild(make("span", "kc-reply-like", "赞 " + c.like));
+    head.appendChild(meta);
+    body.appendChild(head);
+    body.appendChild(make("div", "kc-reply-content", c.text || ""));
+    row.appendChild(avatar);
+    row.appendChild(body);
+    return row;
+  }
+
+  function drawReplies(entry) {
+    var v = entry.view;
+    if (!v) return;
+    clear(v.box);
+    entry.replies.forEach(function (c) {
+      v.box.appendChild(renderReplyItem(c));
+    });
+    if (entry.loading) {
+      v.box.appendChild(make("div", "kc-reply-more kc-reply-loading", "加载中…"));
+      return;
+    }
+    if (entry.error) {
+      var errRow = make("div", "kc-reply-more");
+      var canRetry = !!(entry.token || entry.next);
+      errRow.appendChild(make("span", "kc-reply-error", canRetry ? "回复加载失败" : "暂无法加载回复，请去原站查看"));
+      if (canRetry) {
+        var retry = make("button", "kc-reply-more-btn", "重试");
+        retry.type = "button";
+        retry.addEventListener("click", function () {
+          loadReplies(entry, entry.next || entry.token);
+        });
+        errRow.appendChild(retry);
+      }
+      v.box.appendChild(errRow);
+      return;
+    }
+    if (!entry.end && (entry.next || (!entry.loaded && entry.token))) {
+      var moreRow = make("div", "kc-reply-more");
+      var moreBtn = make("button", "kc-reply-more-btn", "查看更多回复");
+      moreBtn.type = "button";
+      moreBtn.addEventListener("click", function () {
+        loadReplies(entry, entry.next || entry.token);
+      });
+      moreRow.appendChild(moreBtn);
+      v.box.appendChild(moreRow);
+    }
+  }
+
+  function loadReplies(entry, token) {
+    if (entry.loading || !token) return;
+    entry.loading = true;
+    entry.error = false;
+    drawReplies(entry);
+    innertube({ context: clientContext(), continuation: token })
+      .then(function (page) {
+        var list = replyCommentsFromPage(page);
+        var seen = Object.create(null);
+        entry.replies.forEach(function (x) {
+          seen[x.id || x.author + "|" + x.text] = true;
+        });
+        list.forEach(function (x) {
+          var k = x.id || x.author + "|" + x.text;
+          if (!seen[k]) {
+            entry.replies.push(x);
+            seen[k] = true;
+          }
+        });
+        entry.next = nextTokenFrom(page);
+        entry.loaded = true;
+        entry.loading = false;
+        if (!entry.next) entry.end = true;
+        if (entry.total && entry.replies.length >= entry.total) entry.end = true;
+        if (list.length === 0) entry.end = true;
+        drawReplies(entry);
+        updateReplyToggle(entry);
+      })
+      .catch(function () {
+        entry.loading = false;
+        entry.error = true;
+        drawReplies(entry);
+      });
+  }
+
+  function buildReplies(c, body) {
+    var id = c.id || c.author + "|" + c.text;
+    var token = c.replyToken || "";
+    var count = Number(c.replyCount) || 0;
+    if (!id || (!token && count <= 0)) return;
+    var entry = getReplyEntry(id, token, count);
+
+    var section = make("div", "kc-replies-section");
+    var toggle = make("button", "kc-reply-toggle", "");
+    toggle.type = "button";
+    var box = make("div", "kc-replies");
+    box.style.display = "none";
+    entry.view = { toggle: toggle, box: box };
+
+    toggle.addEventListener("click", function () {
+      if (entry.expanded) {
+        entry.expanded = false;
+        box.style.display = "none";
+        updateReplyToggle(entry);
+        return;
+      }
+      entry.expanded = true;
+      box.style.display = "";
+      updateReplyToggle(entry);
+      if (!entry.loaded && !entry.loading) {
+        if (entry.token) loadReplies(entry, entry.token);
+        else {
+          entry.error = true;
+          drawReplies(entry);
+        }
+      } else {
+        drawReplies(entry);
+      }
+    });
+
+    updateReplyToggle(entry);
+    if (entry.expanded) {
+      box.style.display = "";
+      if (entry.loaded) drawReplies(entry);
+    }
+
+    section.appendChild(toggle);
+    section.appendChild(box);
+    body.appendChild(section);
+  }
+
   function renderItem(c) {
     var li = make("li", "kc-item");
 
@@ -420,6 +709,10 @@
     head.appendChild(meta);
     body.appendChild(head);
     body.appendChild(make("div", "kc-content", c.text || ""));
+
+    // 有子回复就挂上「查看回复」开关（缓存按评论 id 命中，展开不重复拉取）。
+    buildReplies(c, body);
+
     li.appendChild(avatar);
     li.appendChild(body);
     return li;

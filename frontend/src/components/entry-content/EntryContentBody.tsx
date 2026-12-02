@@ -8,6 +8,7 @@ import type { ArticleContentBlock } from "@/components/ui/article-content";
 import { CalendarIcon, ClockIcon } from "@/components/ui/icons";
 import { FeedIcon } from "@/components/ui/feed-icon";
 import { PluginSlot } from "@/plugins/PluginSlot";
+import { PluginPanel } from "@/plugins/PluginPanel";
 import { useEntryDecorations } from "@/components/reader/useEntryDecorations";
 import { useReaderTextRange } from "@/components/reader/useReaderTextRange";
 import { AiSummaryBox } from "./AiSummaryBox";
@@ -241,6 +242,23 @@ export function EntryContentBody({
           bodyRef={setBodyNode}
         />
       </article>
+      {/**
+       * 评论面板（`entry.detail.footer`）：文章/社交媒体/通知视图的正文详情也挂上，
+       * 让声明了 page 且条目 URL 命中主机后缀的评论插件（B 站 / YouTube / 知乎）在
+       * 非视频视图同样能展示。没有启用/不匹配时 PluginPanel 返回 null，不留空壳。
+       * 宽度对齐正文栏，与阅读器排版一致。
+       */}
+      <div className="mx-auto w-full max-w-[clamp(45ch,60vw,65ch)] px-4 pb-8 sm:px-5">
+        <PluginPanel
+          surface="entry.detail.footer"
+          entry={{
+            id: entry.id,
+            title: entry.title,
+            url: entry.url,
+            feedId: entry.feedId,
+          }}
+        />
+      </div>
       {scrollNode && <BackToTopButton scrollNode={scrollNode} />}
     </div>
   );

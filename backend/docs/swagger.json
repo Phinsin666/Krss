@@ -1804,6 +1804,63 @@
                 }
             }
         },
+        "/api/video/zhihu/login/qrcode": {
+            "get": {
+                "tags": [
+                    "proxy"
+                ],
+                "summary": "Poll Zhihu web login QR code status",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "qrcode key",
+                        "name": "key",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.zhihuLoginStatusResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.errorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.errorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "proxy"
+                ],
+                "summary": "Create a Zhihu web login QR code",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.zhihuLoginQRCodeResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.errorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/auth/login": {
             "post": {
                 "description": "Authenticate a user with username or email and get a JWT token",
@@ -7789,6 +7846,35 @@
                     "items": {
                         "$ref": "#/definitions/internal_handler.viewMatchedFeedItem"
                     }
+                }
+            }
+        },
+        "internal_handler.zhihuLoginQRCodeResponse": {
+            "type": "object",
+            "properties": {
+                "image": {
+                    "type": "string"
+                },
+                "qrcodeKey": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_handler.zhihuLoginStatusResponse": {
+            "type": "object",
+            "properties": {
+                "cookie": {
+                    "type": "string"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "status": {
+                    "description": "not_scanned | scanned | success | expired",
+                    "type": "string"
                 }
             }
         },
