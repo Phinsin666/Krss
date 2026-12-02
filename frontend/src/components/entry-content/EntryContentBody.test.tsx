@@ -11,6 +11,10 @@ vi.mock("react-i18next", () => ({
   }),
 }));
 
+vi.mock("@/plugins/PluginPanel", () => ({
+  PluginPanel: () => null,
+}));
+
 vi.mock("@/hooks/useCodeHighlight", () => ({
   useCodeHighlight: vi.fn(),
 }));
