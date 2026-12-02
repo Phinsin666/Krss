@@ -129,9 +129,13 @@ export function RoleStyleControls({
     }
 
     const digits = fractionDigits(def.step);
+    // 未显式设置时，控件直接显示该属性的默认数值（而不是留空）；
+    // 这样 + / - 从默认值起算（如圆角默认 4，点 + 变 5），「恢复默认」也只是清掉覆盖、回到这里。
+    const numericDefault = typeof defaults[prop] === "number" ? defaults[prop] : undefined;
+    const numericValue = typeof current === "number" ? current : numericDefault;
     return (
       <NumberField
-        value={typeof current === "number" ? current : undefined}
+        value={numericValue}
         minValue={def.min}
         maxValue={def.max}
         step={def.step ?? 1}

@@ -88,8 +88,10 @@ export function ReadingStylePreview({
     <div
       ref={containerRef}
       onClick={handleClick}
-      className={`reading-role-preview relative overflow-hidden rounded-xl border bg-background px-4 py-3 ${
-        interactive ? "cursor-pointer border-primary/30 ring-1 ring-primary/10" : "border-border/60"
+      className={`reading-role-preview relative rounded-xl border bg-background px-4 py-3 ${
+        interactive
+          ? "h-full cursor-pointer overflow-y-auto border-primary/30 ring-1 ring-primary/10"
+          : "overflow-hidden border-border/60"
       }`}
     >
       {css ? <style>{css}</style> : null}

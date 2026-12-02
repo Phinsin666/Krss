@@ -1245,7 +1245,7 @@
     "inline_editing": "Editing:",
     "inline_close": "Close",
     "inline_hint": "Tap a heading, paragraph, quote, code block or table in the article to adjust it in place; turn the switch off to read normally.",
-    "role_default_hint": "Unset properties keep the default style; use Reset to clear this role.",
+    "role_default_hint": "Unset properties keep the default style; Reset restores this role's default style.",
     "role_title": "Title",
     "role_meta": "Meta",
     "role_heading": "Headings",

@@ -92,24 +92,27 @@ export function ReadingAppearanceEditor({
     return (
       <div
         className={cn(
-          "grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]",
+          "grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-stretch",
           className,
         )}
+        style={{ height: "min(70vh, 620px)" }}
       >
-        <div className="space-y-2">
-          <ReadingStylePreview
-            style={readingStyle}
-            legacy={legacy}
-            interactive
-            onSelectRole={setRole}
-          />
-          <p className="px-1 text-xs text-muted-foreground">
+        <div className="flex min-h-0 flex-col gap-2">
+          <div className="min-h-0 flex-1">
+            <ReadingStylePreview
+              style={readingStyle}
+              legacy={legacy}
+              interactive
+              onSelectRole={setRole}
+            />
+          </div>
+          <p className="shrink-0 px-1 text-xs text-muted-foreground">
             {t("appearance_reading.role_edit_hint")}
           </p>
         </div>
-        <div className="space-y-2">
+        <div className="flex min-h-0 flex-col gap-2">
           {roleRail}
-          {panel}
+          <div className="min-h-0 flex-1 overflow-y-auto pr-1">{panel}</div>
         </div>
       </div>
     );

@@ -8,7 +8,7 @@ import {
   Languages,
   Lightbulb,
   MoreHorizontal,
-  SlidersHorizontal,
+  ALargeSmall,
   Sparkles,
   Star,
   Type,
@@ -261,25 +261,6 @@ export function EntryContentHeader({
                 </div>
               </div>
 
-              {inlineEditVisible && onToggleInlineEdit ? (
-                <button
-                  type="button"
-                  onClick={onToggleInlineEdit}
-                  aria-pressed={inlineEditMode}
-                  aria-label={t(
-                    inlineEditMode
-                      ? "appearance_reading.inline_exit"
-                      : "appearance_reading.inline_enter",
-                  )}
-                  className={cn(
-                    "flex size-9 shrink-0 items-center justify-center rounded-full transition-colors active:bg-item-hover",
-                    inlineEditMode ? "bg-primary/15 text-primary" : "text-muted-foreground",
-                  )}
-                >
-                  <SlidersHorizontal className="size-5" />
-                </button>
-              ) : null}
-
               {starReplacement ? (
                 <PluginItem
                   item={starReplacement}
@@ -342,6 +323,25 @@ export function EntryContentHeader({
               >
                 <MoreHorizontal className="size-5" />
               </button>
+
+              {inlineEditVisible && onToggleInlineEdit ? (
+                <button
+                  type="button"
+                  onClick={onToggleInlineEdit}
+                  aria-pressed={inlineEditMode}
+                  aria-label={t(
+                    inlineEditMode
+                      ? "appearance_reading.inline_exit"
+                      : "appearance_reading.inline_enter",
+                  )}
+                  className={cn(
+                    "flex size-9 shrink-0 items-center justify-center rounded-full transition-colors active:bg-item-hover",
+                    inlineEditMode ? "bg-primary/15 text-primary" : "text-muted-foreground",
+                  )}
+                >
+                  <ALargeSmall className="size-5" />
+                </button>
+              ) : null}
             </div>
           </div>
         </div>
@@ -941,32 +941,6 @@ export function EntryContentHeader({
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
-          {inlineEditVisible && onToggleInlineEdit ? (
-            <button
-              type="button"
-              onClick={onToggleInlineEdit}
-              aria-pressed={inlineEditMode}
-              title={t(
-                inlineEditMode
-                  ? "appearance_reading.inline_exit"
-                  : "appearance_reading.inline_enter",
-              )}
-              aria-label={t(
-                inlineEditMode
-                  ? "appearance_reading.inline_exit"
-                  : "appearance_reading.inline_enter",
-              )}
-              className={cn(
-                "no-drag-region flex size-9 items-center justify-center rounded-full transition-colors duration-200 active:scale-95",
-                inlineEditMode
-                  ? "bg-primary/15 text-primary"
-                  : "text-muted-foreground hover:bg-item-hover hover:text-foreground",
-              )}
-            >
-              <SlidersHorizontal className="size-5" />
-            </button>
-          ) : null}
-
           {toolbarItems.map((item) =>
             item.placement === "toolbar" ? (
               <Fragment key={item.id}>{renderToolbarItem(item.id)}</Fragment>
@@ -1000,6 +974,32 @@ export function EntryContentHeader({
             variant="toolbar"
             selection={{ entryIds: [entry.id] }}
           />
+
+          {inlineEditVisible && onToggleInlineEdit ? (
+            <button
+              type="button"
+              onClick={onToggleInlineEdit}
+              aria-pressed={inlineEditMode}
+              title={t(
+                inlineEditMode
+                  ? "appearance_reading.inline_exit"
+                  : "appearance_reading.inline_enter",
+              )}
+              aria-label={t(
+                inlineEditMode
+                  ? "appearance_reading.inline_exit"
+                  : "appearance_reading.inline_enter",
+              )}
+              className={cn(
+                "no-drag-region flex size-9 items-center justify-center rounded-full transition-colors duration-200 active:scale-95",
+                inlineEditMode
+                  ? "bg-primary/15 text-primary"
+                  : "text-muted-foreground hover:bg-item-hover hover:text-foreground",
+              )}
+            >
+              <ALargeSmall className="size-5" />
+            </button>
+          ) : null}
         </div>
       </div>
     </div>
