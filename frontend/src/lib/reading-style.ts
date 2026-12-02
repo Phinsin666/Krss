@@ -458,3 +458,212 @@ export function readingStyleToCssVars(style: ReadingStyleSettings): Record<strin
   }
   return vars;
 }
+
+/**
+ * 把样式表生成为**按角色的 CSS 规则文本**（比逐变量回退更可靠）。
+ *
+ * 为什么生成规则而不是全靠 CSS 变量：变量的 `var(--x, 默认)` 回退必须逐属性
+ * 复刻「当前实际渲染值」，颜色/阴影这类一旦 fallback 对不齐就是肉眼可见的回归。
+ * 生成规则只在**用户显式设置**时输出一条声明，空样式表 → 空字符串 → 注入的
+ * `<style>` 为空（被移除）→ 与改造前**逐像素完全一致**，天然保证纯增量。
+ *
+ * 选择器用「双写类名」把特异度提到 (0,2,0)，稳赢 Tailwind prose 工具类（(0,1,0)）
+ * 与 L0 的令牌规则（(0,1,0)），但仍低于 inline style（正文 body 的 inline 仍最高）。
+ *
+ * @param style 按角色样式表（会先过 sanitize）
+ * @param options.resolveFontStack 把字体标识（""|sans|serif|mono|local:<id>|…）解析为 CSS 字体栈
+ */
+export interface CssBuildOptions {
+  resolveFontStack?: (token: string) => string | undefined;
+}
+
+export function readingStyleToCss(
+  style: ReadingStyleSettings,
+  options: CssBuildOptions = {},
+): string {
+  const s = sanitizeReadingStyle(style);
+  const rules: string[] = [];
+  const add = (selector: string, decls: string[]) => {
+    if (decls.length) rules.push(`${selector} {\n  ${decls.join(";\n  ")};\n}`);
+  };
+  const family = (token: string | undefined): string | undefined => {
+    if (!token) return undefined;
+    return options.resolveFontStack?.(token);
+  };
+
+  // 标题（h1）
+  if (s.title) {
+    const t = s.title;
+    const d: string[] = [];
+    const ff = family(t.fontFamily);
+    if (ff) d.push(`font-family: ${ff}`);
+    if (t.fontSize !== undefined) d.push(`font-size: ${t.fontSize}px`);
+    if (t.fontWeight !== undefined) d.push(`font-weight: ${t.fontWeight}`);
+    if (t.lineHeight !== undefined) d.push(`line-height: ${t.lineHeight}`);
+    if (t.color) d.push(`color: ${t.color}`);
+    if (t.letterSpacing !== undefined) d.push(`letter-spacing: ${t.letterSpacing}px`);
+    if (t.textAlign) d.push(`text-align: ${t.textAlign}`);
+    if (t.marginBottom !== undefined) d.push(`margin-bottom: ${t.marginBottom}px`);
+    add(".entry-content .entry-title", d);
+  }
+
+  // 元信息行
+  if (s.meta) {
+    const m = s.meta;
+    const d: string[] = [];
+    if (m.fontSize !== undefined) d.push(`font-size: ${m.fontSize}px`);
+    if (m.fontWeight !== undefined) d.push(`font-weight: ${m.fontWeight}`);
+    if (m.lineHeight !== undefined) d.push(`line-height: ${m.lineHeight}`);
+    if (m.color) d.push(`color: ${m.color}`);
+    add(".entry-content .entry-meta", d);
+  }
+
+  // 正文基础样式（字号/行高/字重/颜色/字距/对齐/字体）走 ArticleProse 根节点 inline，
+  // 这里只补「段落下间距」这一项（作用于 p，inline 覆盖不到）。
+  if (s.body && s.body.marginBottom !== undefined) {
+    add(".reading-prose.reading-prose :where(p)", [
+      `margin-bottom: ${s.body.marginBottom}px`,
+    ]);
+  }
+
+  // 小标题（h2–h6 合并）：字重/颜色/字距/字体共用一个规则；scale 逐级用 calc；
+  // 上下间距带 :not(:first-child)/:not(:last-child) 守卫（同 L0，避免顶掉首末归零）。
+  if (s.heading) {
+    const h = s.heading;
+    const shared: string[] = [];
+    const ff = family(h.fontFamily);
+    if (ff) shared.push(`font-family: ${ff}`);
+    if (h.fontWeight !== undefined) shared.push(`font-weight: ${h.fontWeight}`);
+    if (h.color) shared.push(`color: ${h.color}`);
+    if (h.letterSpacing !== undefined) shared.push(`letter-spacing: ${h.letterSpacing}px`);
+    add(".reading-prose.reading-prose :where(h2, h3, h4, h5, h6)", shared);
+    if (h.scale !== undefined) {
+      const levels: Array<[string, number]> = [
+        ["h2", 1.5],
+        ["h3", 1.25],
+        ["h4", 1],
+        ["h5", 1],
+        ["h6", 1],
+      ];
+      for (const [tag, base] of levels) {
+        add(`.reading-prose.reading-prose :where(${tag})`, [
+          `font-size: calc(${base}em * ${h.scale})`,
+        ]);
+      }
+    }
+    if (h.marginTop !== undefined) {
+      add(".reading-prose.reading-prose :where(h2, h3, h4, h5, h6):not(:first-child)", [
+        `margin-top: ${h.marginTop}px`,
+      ]);
+    }
+    if (h.marginBottom !== undefined) {
+      add(".reading-prose.reading-prose :where(h2, h3, h4, h5, h6):not(:last-child)", [
+        `margin-bottom: ${h.marginBottom}px`,
+      ]);
+    }
+  }
+
+  // 引用块
+  if (s.quote) {
+    const q = s.quote;
+    const d: string[] = [];
+    const ff = family(q.fontFamily);
+    if (ff) d.push(`font-family: ${ff}`);
+    if (q.fontSize !== undefined) d.push(`font-size: ${q.fontSize}px`);
+    if (q.lineHeight !== undefined) d.push(`line-height: ${q.lineHeight}`);
+    if (q.color) d.push(`color: ${q.color}`);
+    if (q.backgroundColor) d.push(`background-color: ${q.backgroundColor}`);
+    if (q.borderColor) d.push(`border-left-color: ${q.borderColor}`);
+    if (q.fontStyle) d.push(`font-style: ${q.fontStyle}`);
+    add(".reading-prose.reading-prose :where(blockquote)", d);
+  }
+
+  // 代码块（pre 内 code：字体；pre：底色/圆角；padding 拆成 cell 内边距）
+  if (s.code) {
+    const c = s.code;
+    const dCode: string[] = [];
+    const ff = family(c.fontFamily);
+    if (ff) dCode.push(`font-family: ${ff}`);
+    if (c.fontSize !== undefined) dCode.push(`font-size: ${c.fontSize}px`);
+    if (c.lineHeight !== undefined) dCode.push(`line-height: ${c.lineHeight}`);
+    if (c.color) dCode.push(`color: ${c.color}`);
+    if (c.paddingY !== undefined) {
+      dCode.push(`padding-top: ${c.paddingY}px`, `padding-bottom: ${c.paddingY}px`);
+    }
+    if (c.paddingX !== undefined) {
+      dCode.push(`padding-left: ${c.paddingX}px`, `padding-right: ${c.paddingX}px`);
+    }
+    add(".entry-content .prose pre code", dCode);
+    const dPre: string[] = [];
+    if (c.backgroundColor) dPre.push(`background-color: ${c.backgroundColor}`);
+    if (c.borderRadius !== undefined) dPre.push(`border-radius: ${c.borderRadius}px`);
+    // 用 `.prose pre`（元素选择器，特异度 (0,2,1)）而非 :where(pre)，才赢过
+    // 既有 `.entry-content .prose pre` 的边框/圆角规则（(0,2,1) 平手、靠注入顺序）。
+    add(".entry-content .prose pre", dPre);
+  }
+
+  // 表格
+  if (s.table) {
+    const tb = s.table;
+    const dTable: string[] = [];
+    if (tb.fontSize !== undefined) dTable.push(`font-size: ${tb.fontSize}px`);
+    if (tb.color) dTable.push(`color: ${tb.color}`);
+    add(".reading-prose.reading-prose :where(table)", dTable);
+    const dCell: string[] = [];
+    if (tb.paddingX !== undefined) {
+      dCell.push(`padding-left: ${tb.paddingX}px`, `padding-right: ${tb.paddingX}px`);
+    }
+    if (tb.paddingY !== undefined) {
+      dCell.push(`padding-top: ${tb.paddingY}px`, `padding-bottom: ${tb.paddingY}px`);
+    }
+    if (tb.borderColor) dCell.push(`border-color: ${tb.borderColor}`);
+    add(".reading-prose.reading-prose :where(th, td)", dCell);
+    if (tb.backgroundColor) {
+      add(".reading-prose.reading-prose :where(th)", [
+        `background-color: ${tb.backgroundColor}`,
+      ]);
+    }
+  }
+
+  // 图片
+  if (s.image) {
+    const im = s.image;
+    const d: string[] = [];
+    if (im.borderRadius !== undefined) d.push(`border-radius: ${im.borderRadius}px`);
+    if (im.maxWidth !== undefined) d.push(`max-width: ${im.maxWidth}%`);
+    if (im.marginTop !== undefined) d.push(`margin-top: ${im.marginTop}px`);
+    if (im.marginBottom !== undefined) d.push(`margin-bottom: ${im.marginBottom}px`);
+    if (im.shadow !== undefined) {
+      d.push(
+        `box-shadow: ${im.shadow ? "0 4px 20px rgba(0, 0, 0, 0.08)" : "none"}`,
+      );
+    }
+    add(".reading-prose.reading-prose :where(img)", d);
+  }
+
+  // 链接
+  if (s.link) {
+    const l = s.link;
+    const d: string[] = [];
+    if (l.color) d.push(`color: ${l.color}`);
+    if (l.underline !== undefined) {
+      d.push(`text-decoration-line: ${l.underline ? "underline" : "none"}`);
+    }
+    if (l.underlineColor) d.push(`text-decoration-color: ${l.underlineColor}`);
+    if (l.underlineOffset !== undefined) {
+      d.push(`text-underline-offset: ${l.underlineOffset}px`);
+    }
+    add(".reading-prose.reading-prose :where(a)", d);
+  }
+
+  // 加粗
+  if (s.strong) {
+    const st = s.strong;
+    const d: string[] = [];
+    if (st.fontWeight !== undefined) d.push(`font-weight: ${st.fontWeight}`);
+    if (st.color) d.push(`color: ${st.color}`);
+    add(".reading-prose.reading-prose strong", d);
+  }
+
+  return rules.join("\n");
+}

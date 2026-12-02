@@ -9,7 +9,9 @@ import { useTranslation } from "react-i18next";
 import { useCodeHighlight } from "@/hooks/useCodeHighlight";
 import { removeContentSeparators } from "@/lib/social-content";
 import { useUISettingKey } from "@/hooks/useUISettings";
+import { useReadingStyleSheet } from "@/hooks/useReadingStyleSheet";
 import { resolveReadingFontStack } from "@/lib/reading-fonts";
+import { resolveReadingStyle } from "@/lib/reading-style";
 import { ArticleContent } from "@/components/ui/article-content";
 import type { ArticleContentBlock } from "@/components/ui/article-content";
 import { ArticleIframe } from "@/components/ui/article-iframe";
@@ -76,7 +78,28 @@ export function ArticleProse({
   const entryBoldFontColor = useUISettingKey("entryBoldFontColor");
   const entryFontWeight = useUISettingKey("entryFontWeight");
   const iframeVideoHosts = useUISettingKey("iframeVideoHosts");
-  const readingFontStack = resolveReadingFontStack(entryFontFamily);
+
+  // ② 按角色样式表（已把旧扁平 entry* 迁移进 body/strong）：
+  // 正文基础样式走根节点 inline（最高优先级、与旧渲染一致）；其余角色由注入的
+  // `<style>` 规则承载（空样式表 → 不注入 → 与改造前逐像素一致）。
+  const readingStyle = resolveReadingStyle(useUISettingKey("readingStyle"), {
+    entryFontFamily,
+    entryFontSize,
+    entryLineHeight,
+    entryFontWeight,
+    entryFontColor,
+    entryBoldFontColor,
+  });
+  const bodyStyle = readingStyle.body ?? {};
+  const bodyFontFamily = resolveReadingFontStack(
+    bodyStyle.fontFamily ?? entryFontFamily,
+  );
+  const bodyFontSize = bodyStyle.fontSize ?? entryFontSize;
+  const bodyLineHeight = bodyStyle.lineHeight ?? entryLineHeight;
+  const bodyFontColor = bodyStyle.color ?? entryFontColor;
+  const bodyFontWeight = bodyStyle.fontWeight ?? entryFontWeight;
+  const strongColor = readingStyle.strong?.color ?? entryBoldFontColor;
+  useReadingStyleSheet(readingStyle);
 
   // 正文也走一遍规范化：去掉 <hr> 分隔线、把引文作者拆成单独一行
   const normalizedContent = useMemo(
@@ -111,20 +134,25 @@ export function ArticleProse({
     <div
       ref={setContainer}
       style={{
-        fontSize: `${entryFontSize}px`,
-        lineHeight: entryLineHeight,
+        fontSize: `${bodyFontSize}px`,
+        lineHeight: bodyLineHeight,
         // 排版细节：开启字距/连字微调与更优字形渲染（不改变字体家族）
         fontFeatureSettings: '"kern" 1, "liga" 1',
         textRendering: "optimizeLegibility",
         // 正文字体颜色：有值才覆盖 `.reading-prose` 默认的 68% 前景色混合。
-        ...(entryFontColor ? { color: entryFontColor } : {}),
+        ...(bodyFontColor ? { color: bodyFontColor } : {}),
         // 正文字重：默认 400 与现状一致，不写进 style；用户改动才生效。
-        ...(entryFontWeight !== 400 ? { fontWeight: entryFontWeight } : {}),
-        // 加粗色：以 CSS 变量下发，`.reading-prose strong` 通过回退消费。
-        ...(entryBoldFontColor
-          ? ({ "--reading-strong-color": entryBoldFontColor } as CSSProperties)
+        ...(bodyFontWeight !== 400 ? { fontWeight: bodyFontWeight } : {}),
+        // 正文对齐 / 字距（新角色模型的 body 覆盖项）
+        ...(bodyStyle.textAlign ? { textAlign: bodyStyle.textAlign } : {}),
+        ...(bodyStyle.letterSpacing !== undefined
+          ? { letterSpacing: `${bodyStyle.letterSpacing}px` }
           : {}),
-        ...(readingFontStack ? { fontFamily: readingFontStack } : {}),
+        // 加粗色：以 CSS 变量下发，`.reading-prose strong` 通过回退消费。
+        ...(strongColor
+          ? ({ "--reading-strong-color": strongColor } as CSSProperties)
+          : {}),
+        ...(bodyFontFamily ? { fontFamily: bodyFontFamily } : {}),
       }}
       className={cn(
         "prose dark:prose-invert max-w-none text-pretty hyphens-auto break-words reading-prose prose-img:!max-w-full prose-img:!h-auto prose-img:shadow-[0_4px_20px_rgba(0,0,0,0.08)] prose-video:!max-w-full prose-video:!h-auto prose-video:shadow-[0_4px_20px_rgba(0,0,0,0.08)] prose-figure:!max-w-full prose-a:underline prose-a:decoration-primary/30 prose-a:underline-offset-[3px] prose-a:break-words prose-blockquote:not-italic prose-blockquote:border-l-2 prose-blockquote:border-muted-foreground/30 prose-blockquote:bg-transparent prose-blockquote:text-foreground/85 prose-blockquote:py-1 prose-blockquote:pl-5 prose-blockquote:ml-0 prose-blockquote:rounded-none prose-th:bg-secondary/60 prose-code:bg-secondary/60 prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded-md prose-code:break-all prose-code:before:content-none prose-code:after:content-none prose-pre:p-0 prose-pre:rounded-lg prose-pre:border prose-pre:border-border prose-pre:overflow-hidden",
