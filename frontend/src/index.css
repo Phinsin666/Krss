@@ -501,23 +501,59 @@ body.mobile-document-scroll-locked {
 }
 
 .entry-content {
-  --entry-border: --border;
-  --entry-muted: --muted;
-  --entry-link: --accent;
-  --entry-code-bg: color-mix(in srgb, var(--surface-secondary) 60%, transparent);
-  --entry-code-border: --border;
-  --entry-quote-bg: color-mix(in srgb, var(--surface-secondary) 45%, transparent);
-  --entry-table-head: color-mix(in srgb, var(--surface-secondary) 60%, transparent);
+  /* 正文外观自定义体系 · L0 令牌（--reading-*）。
+     每个令牌的默认值 = 改造前该属性实际渲染的值；改这里必须同步核对外观。
+     旧的一组 --entry-* 变量（--entry-border/--entry-muted/--entry-link/
+     --entry-code-bg/--entry-code-border/--entry-quote-bg/--entry-table-head）
+     全项目无人消费，已在 2026-12-02 的 L0 收口时删除，不要再加回来。 */
+  --reading-body-color: color-mix(in srgb, var(--foreground) 68%, transparent);
+  --reading-strong-color: var(--foreground);
+  --reading-strong-font-weight: 800;
+  --reading-code-font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo,
+    Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  --reading-code-font-size: 0.875rem;
+  --reading-code-line-height: 1.6;
+  /* 标题（h1）：两档字号行高（原 Tailwind: text-[24px] sm:text-[28px] 等） */
+  --reading-title-font-size: 24px;
+  --reading-title-font-weight: 600;
+  --reading-title-line-height: 1.22;
+  --reading-title-letter-spacing: -0.02em;
+  --reading-title-sm-font-size: 28px;
+  --reading-title-sm-line-height: 1.2;
+  /* 元信息行（来源·作者·日期·阅读时长） */
+  --reading-meta-font-size: 13px;
+  --reading-meta-line-height: 1.25rem;
+  /* 语法高亮底/字（shiki，亮暗各一份） */
   --shiki-foreground: #1f2328;
   --shiki-background: #f6f8fa;
 }
 
 .dark .entry-content {
-  --entry-code-bg: color-mix(in srgb, var(--surface-secondary) 55%, transparent);
-  --entry-quote-bg: color-mix(in srgb, var(--surface-secondary) 50%, transparent);
-  --entry-table-head: color-mix(in srgb, var(--surface-secondary) 65%, transparent);
   --shiki-foreground: #e6edf3;
   --shiki-background: #0d1117;
+}
+
+/* L0：标题 / 元信息按角色读令牌。
+   这里只令牌化数值/结构属性；颜色暂留 Tailwind 工具类（phase③ 再令牌化并用 computed style 核对）。
+   与 Tailwind 工具类等价：text-[24px] sm:text-[28px] font-semibold leading-[1.22]
+   tracking-[-0.02em] / text-[13px] leading-5。 */
+.entry-title {
+  font-size: var(--reading-title-font-size, 24px);
+  font-weight: var(--reading-title-font-weight, 600);
+  line-height: var(--reading-title-line-height, 1.22);
+  letter-spacing: var(--reading-title-letter-spacing, -0.02em);
+}
+
+@media (min-width: 640px) {
+  .entry-title {
+    font-size: var(--reading-title-sm-font-size, 28px);
+    line-height: var(--reading-title-sm-line-height, 1.2);
+  }
+}
+
+.entry-meta {
+  font-size: var(--reading-meta-font-size, 13px);
+  line-height: var(--reading-meta-line-height, 1.25rem);
 }
 
 /* Custom prose styling to match shadcn/ui theme */
@@ -568,11 +604,11 @@ body.mobile-document-scroll-locked {
   display: grid;
   overflow-x: auto;
   padding: 0.75rem 0;
-  font-family:
+  font-family: var(--reading-code-font-family,
     "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
-    "Liberation Mono", "Courier New", monospace;
-  font-size: 0.875rem;
-  line-height: 1.6;
+    "Liberation Mono", "Courier New", monospace);
+  font-size: var(--reading-code-font-size, 0.875rem);
+  line-height: var(--reading-code-line-height, 1.6);
   background: transparent;
   color: var(--shiki-foreground);
 }
@@ -1024,11 +1060,11 @@ body.mobile-document-scroll-locked {
  *     切了 divider / card 就听他的，那两档一行不动。
  * ------------------------------------------------------------------------ */
 .reading-prose {
-  color: color-mix(in srgb, var(--foreground) 68%, transparent);
+  color: var(--reading-body-color, color-mix(in srgb, var(--foreground) 68%, transparent));
 }
 
 .reading-prose strong {
-  font-weight: 800;
+  font-weight: var(--reading-strong-font-weight, 800);
   /* 「正文加粗字体颜色」有值时由 ArticleProse 以 --reading-strong-color 下发；
      缺省回退到前景色，保持现状不变。 */
   color: var(--reading-strong-color, var(--foreground));

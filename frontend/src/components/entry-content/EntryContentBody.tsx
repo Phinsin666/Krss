@@ -189,7 +189,7 @@ export function EntryContentBody({
           <SocialAuthorHeader entry={entry} content={displayContent} />
         ) : (
         <header className="mb-6">
-          <h1 className="text-[24px] font-semibold leading-[1.22] tracking-[-0.02em] text-foreground wrap-anywhere sm:text-[28px] sm:leading-[1.2]">
+          <h1 className="entry-title text-foreground wrap-anywhere">
             {entry.url && isSafeUrl(entry.url) ? (
               <a
                 href={entry.url}
@@ -205,7 +205,7 @@ export function EntryContentBody({
           </h1>
 
           {bylineFields.length > 0 && (
-            <div className="mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-2 text-[13px] leading-5 text-foreground/80">
+            <div className="entry-meta mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-2 text-foreground/80">
               {bylineFields.map((field, index) => (
                 <Fragment key={field.key}>
                   {index > 0 && (
