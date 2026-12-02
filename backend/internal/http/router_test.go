@@ -76,6 +76,7 @@ func TestNewRouter_RegistersRoutes(t *testing.T) {
 		exportHandler,
 		backupHandler,
 		handler.NewUpdateHandler(nil),
+		handler.NewThemeMarketplaceHandler(service.NewThemeMarketplaceService(nil)),
 		authService,
 		"",
 		true,
@@ -93,6 +94,9 @@ func TestNewRouter_RegistersRoutes(t *testing.T) {
 	require.True(t, hasRoute(e, http.MethodPost, "/mcp"))
 	// 检查自身更新
 	require.True(t, hasRoute(e, http.MethodGet, "/api/update/check"))
+	// 主题商店：搜索 + 导入（VS Code Marketplace，只取配色）
+	require.True(t, hasRoute(e, http.MethodGet, "/api/theme/marketplace/search"))
+	require.True(t, hasRoute(e, http.MethodPost, "/api/theme/marketplace/import"))
 }
 
 func TestNewRouter_SwaggerDisabled(t *testing.T) {
@@ -155,6 +159,7 @@ func TestNewRouter_SwaggerDisabled(t *testing.T) {
 		exportHandler,
 		backupHandler,
 		handler.NewUpdateHandler(nil),
+		handler.NewThemeMarketplaceHandler(service.NewThemeMarketplaceService(nil)),
 		authService,
 		"",
 		false,
@@ -227,6 +232,7 @@ func TestNewRouter_LogoutRouteIsPublic(t *testing.T) {
 		exportHandler,
 		backupHandler,
 		handler.NewUpdateHandler(nil),
+		handler.NewThemeMarketplaceHandler(service.NewThemeMarketplaceService(nil)),
 		authService,
 		"",
 		false,
@@ -313,6 +319,7 @@ func TestNewRouter_UpdateCheckRequiresAuth(t *testing.T) {
 		exportHandler,
 		backupHandler,
 		handler.NewUpdateHandler(nil),
+		handler.NewThemeMarketplaceHandler(service.NewThemeMarketplaceService(nil)),
 		authService,
 		"",
 		false,
