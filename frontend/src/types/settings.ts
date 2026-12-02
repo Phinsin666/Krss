@@ -161,6 +161,18 @@ export interface UISettingsPackage {
   };
 }
 
+/** 导入主题库（VS Code 商店导入的配色 token，跨端同步）。形状与 ImportedTheme 结构一致。 */
+export interface UISettingsThemeLibrary {
+  themes: Array<{
+    id: string;
+    name: string;
+    mode: "light" | "dark";
+    source: string;
+    tokens: Record<string, string>;
+    importedAt: number;
+  }>;
+}
+
 /** 主题三件套（对应 useTheme 的三项） */
 export interface UISettingsTheme {
   mode: string;
@@ -174,6 +186,7 @@ export interface UISettingsResponse {
   theme: Partial<UISettingsTheme>;
   lang: string;
   sidebarState: Record<string, boolean>;
+  themeLibrary?: UISettingsThemeLibrary;
   updatedAt?: string;
   empty: boolean;
 }
@@ -184,6 +197,7 @@ export interface UISettingsPayload {
   theme?: UISettingsTheme;
   lang?: string;
   sidebarState?: Record<string, boolean>;
+  themeLibrary?: UISettingsThemeLibrary;
 }
 
 /** 导出的设置文件（可读 JSON；凭证类不进文件，键名列在 excludedKeys 里） */

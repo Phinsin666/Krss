@@ -308,7 +308,30 @@
     "accent_area": "Color area",
     "accent_hue": "Hue",
     "accent_hex": "Hex color",
-    "accent_shuffle": "Shuffle color"
+    "accent_shuffle": "Shuffle color",
+    "import": {
+      "button": "Import theme from VS Code Marketplace",
+      "button_hint": "Search VS Code Marketplace colors and import in one click",
+      "title": "Import VS Code theme",
+      "desc": "Search color themes on the VS Code Marketplace; only colors are imported (no syntax highlighting)",
+      "search_placeholder": "Search themes, e.g. One Dark Pro",
+      "search": "Search",
+      "import": "Import",
+      "importing": "Importing…",
+      "installs": "{{n}} installs",
+      "success": "Imported {{n}} theme(s)",
+      "skipped_include": "{{n}} theme(s) depend on include and were skipped",
+      "failed": "{{n}} theme(s) failed to import",
+      "empty": "No importable color theme found",
+      "no_results": "No matching themes",
+      "delete": "Delete imported theme",
+      "delete_title": "Delete imported theme",
+      "delete_confirm": "Delete this imported theme? It will be removed from all your devices.",
+      "imported": "Imported",
+      "sync_note": "Imported colors sync to all your devices",
+      "cancel": "Cancel",
+      "close": "Close"
+    }
   },
   "language": {
     "label": "Language",

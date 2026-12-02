@@ -1418,6 +1418,18 @@ definitions:
       summary:
         type: string
     type: object
+  internal_handler.themeImportRequest:
+    properties:
+      id:
+        type: string
+    type: object
+  internal_handler.themeSearchResponse:
+    properties:
+      themes:
+        items:
+          $ref: '#/definitions/krss_backend_internal_service.ThemeSearchItem'
+        type: array
+    type: object
   internal_handler.translateRequest:
     properties:
       content:
@@ -1446,6 +1458,10 @@ definitions:
         type: array
       theme:
         $ref: '#/definitions/internal_handler.uiThemePayload'
+      themeLibrary:
+        items:
+          type: integer
+        type: array
       ui:
         items:
           type: integer
@@ -1464,6 +1480,10 @@ definitions:
         type: array
       theme:
         $ref: '#/definitions/internal_handler.uiThemePayload'
+      themeLibrary:
+        items:
+          type: integer
+        type: array
       ui:
         items:
           type: integer
@@ -2136,6 +2156,17 @@ definitions:
       total:
         type: integer
     type: object
+  krss_backend_internal_service.ImportedTheme:
+    properties:
+      contents:
+        type: string
+      hasInclude:
+        type: boolean
+      label:
+        type: string
+      uiTheme:
+        type: string
+    type: object
   krss_backend_internal_service.MCPInspectResult:
     properties:
       cursorParam:
@@ -2484,6 +2515,28 @@ definitions:
         type: object
       version:
         type: integer
+    type: object
+  krss_backend_internal_service.ThemeImportResult:
+    properties:
+      extensionId:
+        type: string
+      themes:
+        items:
+          $ref: '#/definitions/krss_backend_internal_service.ImportedTheme'
+        type: array
+    type: object
+  krss_backend_internal_service.ThemeSearchItem:
+    properties:
+      description:
+        type: string
+      displayName:
+        type: string
+      extensionId:
+        type: string
+      installs:
+        type: integer
+      publisher:
+        type: string
     type: object
   krss_backend_internal_service.UpdateAsset:
     properties:
@@ -6052,6 +6105,68 @@ paths:
       summary: Get starred count
       tags:
       - entries
+  /theme/marketplace/import:
+    post:
+      consumes:
+      - application/json
+      description: 下载指定扩展（publisher.extension）的最新 vsix，解析 package.json 的 contributes.themes，返回每个主题的
+        label / uiTheme / 是否 include / 主题 JSON 原文。只取配色，不执行任何主题代码。
+      parameters:
+      - description: 扩展 id，形如 publisher.extension
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.themeImportRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/krss_backend_internal_service.ThemeImportResult'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_handler.errorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_handler.errorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/internal_handler.errorResponse'
+      summary: Import a VS Code Marketplace theme
+      tags:
+      - theme
+  /theme/marketplace/search:
+    get:
+      description: 在 Marketplace 的 Themes 类目下搜索配色主题（自动过滤文件/产品图标类主题）。q 为空返回最热门的一批；limit
+        默认 20，夹在 1..40。
+      parameters:
+      - description: 搜索关键字
+        in: query
+        name: q
+        type: string
+      - description: 返回条数（默认 20，最大 40）
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.themeSearchResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/internal_handler.errorResponse'
+      summary: Search VS Code Marketplace themes
+      tags:
+      - theme
   /unread-counts:
     get:
       description: Get a map of feed IDs to their respective unread entry counts

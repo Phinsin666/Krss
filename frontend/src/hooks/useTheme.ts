@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { LS_KEYS, readLocalValue, writeLocalValue } from "@/lib/settings-storage";
 import { registerSettingsGroup, scheduleSettingsFlush } from "@/lib/settings-sync";
+import { getImportedTheme, themeOptionsFromImported } from "@/themes/imported-themes";
 import { THEME_COLORS } from "@/styles/theme-colors";
 
 /**
@@ -16,9 +17,12 @@ import { THEME_COLORS } from "@/styles/theme-colors";
  */
 
 export type Theme = "light" | "dark" | "system";
-export type ThemeId = "light" | "stone" | "leaf" | "dark" | "nord-dark";
+/** 内置主题 id（保留具体字面量，供内置枚举校验与向后兼容用）。 */
+export type BuiltinThemeId = "light" | "stone" | "leaf" | "dark" | "nord-dark";
 export type LightThemeId = "light" | "stone" | "leaf";
 export type DarkThemeId = "dark" | "nord-dark";
+/** 主题 id 放宽为 string：内置主题与从 VS Code 商店导入的主题共存。 */
+export type ThemeId = string;
 
 export interface ThemeOption {
   id: ThemeId;
@@ -44,18 +48,35 @@ const DARK_SPEC = LS_KEYS.darkTheme;
 
 interface ThemeConfig {
   mode: Theme;
-  lightTheme: LightThemeId;
-  darkTheme: DarkThemeId;
+  lightTheme: ThemeId;
+  darkTheme: ThemeId;
 }
 
 const isMode = (value: string | null): value is Theme =>
   value === "light" || value === "dark" || value === "system";
 
-const isLightTheme = (value: string | null): value is LightThemeId =>
+const isBuiltinLightTheme = (value: string | null): value is LightThemeId =>
   themes.light.some((item) => item.id === value);
 
-const isDarkTheme = (value: string | null): value is DarkThemeId =>
+const isBuiltinDarkTheme = (value: string | null): value is DarkThemeId =>
   themes.dark.some((item) => item.id === value);
+
+/**
+ * 内置主题按原枚举校验；导入主题按本地存的主题 mode 校验。
+ * 两者都不满足时视为无效（例如换设备还没导入该主题）。
+ */
+const isLightTheme = (value: string | null): value is ThemeId =>
+  value !== null &&
+  (isBuiltinLightTheme(value) || getImportedTheme(value)?.mode === "light");
+
+const isDarkTheme = (value: string | null): value is ThemeId =>
+  value !== null &&
+  (isBuiltinDarkTheme(value) || getImportedTheme(value)?.mode === "dark");
+
+/** 合并内置与已导入主题，供 AppearanceSettings 的主题瓷砖列表使用。 */
+export function getThemeOptions(mode: "light" | "dark"): ThemeOption[] {
+  return [...themes[mode], ...themeOptionsFromImported(mode)];
+}
 
 function readStored(): ThemeConfig {
   const fallback: ThemeConfig = {
@@ -243,11 +264,11 @@ export function setTheme(mode: Theme): void {
   update({ mode });
 }
 
-export function setLightTheme(lightTheme: LightThemeId): void {
+export function setLightTheme(lightTheme: ThemeId): void {
   update({ lightTheme });
 }
 
-export function setDarkTheme(darkTheme: DarkThemeId): void {
+export function setDarkTheme(darkTheme: ThemeId): void {
   update({ darkTheme });
 }
 
@@ -296,11 +317,11 @@ export function useTheme() {
 
   const setThemeValue = useCallback((mode: Theme) => setTheme(mode), []);
   const setLightThemeValue = useCallback(
-    (id: LightThemeId) => setLightTheme(id),
+    (id: ThemeId) => setLightTheme(id),
     [],
   );
   const setDarkThemeValue = useCallback(
-    (id: DarkThemeId) => setDarkTheme(id),
+    (id: ThemeId) => setDarkTheme(id),
     [],
   );
 
@@ -331,12 +352,10 @@ export function applyThemeFromServer(value: {
   darkTheme: string;
 }): void {
   const mode: Theme = isMode(value.mode) ? value.mode : cached.mode;
-  const lightTheme: LightThemeId = isLightTheme(value.lightTheme)
-    ? value.lightTheme
-    : cached.lightTheme;
-  const darkTheme: DarkThemeId = isDarkTheme(value.darkTheme)
-    ? value.darkTheme
-    : cached.darkTheme;
+  // 既不是内置主题也不是本地已导入主题（例如换设备还没导入）→ 回退到内置默认，
+  // 绝不让 data-theme 指向一个不存在的主题。
+  const lightTheme: ThemeId = isLightTheme(value.lightTheme) ? value.lightTheme : "light";
+  const darkTheme: ThemeId = isDarkTheme(value.darkTheme) ? value.darkTheme : "dark";
 
   cached = { mode, lightTheme, darkTheme };
   persist(cached);

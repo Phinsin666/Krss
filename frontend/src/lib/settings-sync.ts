@@ -24,6 +24,7 @@ import type {
   UISettingsPayload,
   UISettingsResponse,
   UISettingsTheme,
+  UISettingsThemeLibrary,
 } from "@/types/settings";
 import { LS_KEYS, readLocalValue, removeLocalValue, writeLocalValue } from "./settings-storage";
 import { notifySettingsSyncFailed } from "./settings-saved";
@@ -46,6 +47,8 @@ export interface SettingsGroupValues {
   "ui.theme": UISettingsTheme;
   "ui.lang": string;
   "ui.sidebar_state": Record<string, boolean>;
+  /** 导入主题库（VS Code 商店导入的配色 token），跨端同步共享 */
+  "ui.theme_library": UISettingsThemeLibrary;
 }
 
 export type SettingsGroupKey = keyof SettingsGroupValues;
@@ -72,6 +75,7 @@ const ALL_GROUP_KEYS: SettingsGroupKey[] = [
   "ui.theme",
   "ui.lang",
   "ui.sidebar_state",
+  "ui.theme_library",
 ];
 
 const groups = new Map<SettingsGroupKey, RegisteredSettingsGroup>();
@@ -249,6 +253,25 @@ function seedPendingForRecovery(seedAll: boolean): SettingsGroupKey[] {
 }
 
 /**
+ * 服务端主题库还是空的、而本机已有导入过的主题时，把本地这份补推上去。
+ *
+ * 场景：v2 之前导入的主题只存在 localStorage，服务端 `themeLibrary` 是 `{}`；
+ * 如果只在「导入/删除」时推送，老用户换设备会看不到这些主题。这里在初始化时补一次，
+ * 让存量数据也能跨端。服务端非空则以服务端为准（applyRemote 已覆盖本地），不推。
+ */
+function pushLocalThemeLibraryIfRemoteEmpty(remote: UISettingsResponse): void {
+  const group = groups.get("ui.theme_library");
+  if (!group) return;
+  const remoteEmpty =
+    !isThemeLibrary(remote.themeLibrary) || remote.themeLibrary.themes.length === 0;
+  if (!remoteEmpty) return;
+  const local = group.read();
+  if (isThemeLibrary(local) && local.themes.length > 0) {
+    scheduleSettingsFlush("ui.theme_library");
+  }
+}
+
+/**
  * 登录后（或页面加载后已登录）调一次。
  *
  * - 服务端一条都没存过 → **首次迁移**：把本地这份当基线推上去；
@@ -289,6 +312,7 @@ export async function initSettingsSync(): Promise<void> {
         clearDirtyFlag();
         clearChangedUiKeys();
         clearChangedGroups();
+        pushLocalThemeLibraryIfRemoteEmpty(remote);
       } else {
         await flushSettings();
       }
@@ -300,6 +324,7 @@ export async function initSettingsSync(): Promise<void> {
     clearChangedUiKeys();
     clearChangedGroups();
     active = true;
+    pushLocalThemeLibraryIfRemoteEmpty(remote);
   } catch (error) {
     // 拉不到就维持「未启用」：本地照旧可用。只有确实有未推的改动时才标脏，
     // 否则「网络失败 → 假脏 → 下次成功启动四组全推」会覆盖别的设备的设置。
@@ -322,6 +347,9 @@ function collectLocalValues(): Partial<SettingsGroupValues> {
 
   const sidebar = groups.get("ui.sidebar_state")?.read();
   if (isSidebarState(sidebar)) out["ui.sidebar_state"] = sidebar;
+
+  const library = groups.get("ui.theme_library")?.read();
+  if (isThemeLibrary(library)) out["ui.theme_library"] = library;
 
   return out;
 }
@@ -521,6 +549,9 @@ export function buildSettingsPayload(
   if (touched.has("ui.sidebar_state") && local["ui.sidebar_state"]) {
     payload.sidebarState = local["ui.sidebar_state"];
   }
+  if (touched.has("ui.theme_library") && local["ui.theme_library"]) {
+    payload.themeLibrary = local["ui.theme_library"];
+  }
 
   return payload;
 }
@@ -590,6 +621,16 @@ function applyRemote(remote: UISettingsResponse): void {
     if (sidebarGroup && isSidebarState(remote.sidebarState)) {
       sidebarGroup.apply(remote.sidebarState);
     }
+
+    // 导入主题库：服务端为空（还没同步过）时不覆盖本地，避免把本机已导入的主题清掉。
+    const libraryGroup = groups.get("ui.theme_library");
+    if (
+      libraryGroup &&
+      isThemeLibrary(remote.themeLibrary) &&
+      remote.themeLibrary.themes.length > 0
+    ) {
+      libraryGroup.apply(remote.themeLibrary);
+    }
   } finally {
     applying = false;
   }
@@ -628,6 +669,12 @@ export function isTheme(value: unknown): value is UISettingsTheme {
 export function isSidebarState(value: unknown): value is Record<string, boolean> {
   if (!isPlainObject(value)) return false;
   return Object.values(value).every((item) => typeof item === "boolean");
+}
+
+/** 导入主题库的取值校验：themes 必须是数组，空数组也算合法（合法的空库）。 */
+export function isThemeLibrary(value: unknown): value is UISettingsThemeLibrary {
+  if (!isPlainObject(value)) return false;
+  return Array.isArray(value.themes);
 }
 
 /** 测试用：清掉模块级状态（每次用例之间互不影响）。 */

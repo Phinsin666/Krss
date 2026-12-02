@@ -12,6 +12,7 @@ import type {
   UISettingsPayload,
   UISettingsResponse,
   UISettingsTheme,
+  UISettingsThemeLibrary,
 } from "@/types/settings";
 import { SETTINGS_SYNC_FAILED_EVENT } from "./settings-saved";
 import { LS_KEYS, readLocalValue, removeLocalValue, writeLocalValue } from "./settings-storage";
@@ -46,6 +47,7 @@ interface FakeGroupValues {
   theme: UISettingsTheme;
   lang: string;
   sidebar: Record<string, boolean>;
+  themeLibrary: UISettingsThemeLibrary;
 }
 
 const local: FakeGroupValues = {
@@ -56,6 +58,7 @@ const local: FakeGroupValues = {
   theme: { mode: "dark", lightTheme: "stone", darkTheme: "nord-dark" },
   lang: "zh",
   sidebar: { tech: true },
+  themeLibrary: { themes: [] },
 };
 
 let applied: Partial<FakeGroupValues> = {};
@@ -91,6 +94,13 @@ function registerFakeGroups(): void {
     apply: (value) => {
       applied.sidebar = value;
       local.sidebar = value;
+    },
+  });
+  registerSettingsGroup({
+    key: "ui.theme_library",
+    read: () => local.themeLibrary,
+    apply: (value) => {
+      local.themeLibrary = value;
     },
   });
 }
@@ -142,6 +152,7 @@ beforeEach(() => {
   local.theme = { mode: "dark", lightTheme: "stone", darkTheme: "nord-dark" };
   local.lang = "zh";
   local.sidebar = { tech: true };
+  local.themeLibrary = { themes: [] };
 
   mockedGetAuthToken.mockReturnValue("token");
   mockedGetUISettings.mockResolvedValue(emptyRemote());
@@ -234,6 +245,7 @@ describe("buildSettingsPayload（只发改过的组）", () => {
       "ui.theme": local.theme,
       "ui.lang": local.lang,
       "ui.sidebar_state": local.sidebar,
+      "ui.theme_library": { themes: [] },
     };
   }
 
@@ -313,6 +325,52 @@ describe("initSettingsSync：首次迁移 vs 服务端为准", () => {
     expect(applied.lang).toBe("en");
     expect(applied.sidebar).toEqual({ news: false });
     expect(local.ui).toEqual(serverRemote().ui);
+  });
+
+  it("服务端 themeLibrary 为空、本地已有导入主题 → 初始化时补推到服务端（v2 存量迁移）", async () => {
+    local.themeLibrary = {
+      themes: [
+        {
+          id: "vsc-dracula-theme-theme-dracula-dracula-theme-soft",
+          name: "Dracula Theme Soft",
+          mode: "dark",
+          source: "dracula-theme.theme-dracula",
+          tokens: { "--background": "#282a36" },
+          importedAt: 1,
+        },
+      ],
+    };
+    mockedGetUISettings.mockResolvedValue(serverRemote());
+
+    await initSettingsSync();
+    await vi.advanceTimersByTimeAsync(SETTINGS_FLUSH_DEBOUNCE_MS);
+
+    expect(mockedPutUISettings).toHaveBeenCalledTimes(1);
+    expect(sentPayload().themeLibrary?.themes).toHaveLength(1);
+  });
+
+  it("服务端 themeLibrary 已有主题 → 以服务端为准，不反向补推", async () => {
+    local.themeLibrary = { themes: [] };
+    const remote = serverRemote();
+    remote.themeLibrary = {
+      themes: [
+        {
+          id: "vsc-one-dark-pro",
+          name: "One Dark Pro",
+          mode: "dark",
+          source: "zhuangtongfa.material-theme",
+          tokens: { "--background": "#282c34" },
+          importedAt: 2,
+        },
+      ],
+    };
+    mockedGetUISettings.mockResolvedValue(remote);
+
+    await initSettingsSync();
+    await vi.advanceTimersByTimeAsync(SETTINGS_FLUSH_DEBOUNCE_MS);
+
+    expect(mockedPutUISettings).not.toHaveBeenCalled();
+    expect(local.themeLibrary.themes).toHaveLength(1);
   });
 
   it("本地有脏标记（离线时改的 / 上次推失败）→ 以本地为准补推一次（含 shared 子键）", async () => {
