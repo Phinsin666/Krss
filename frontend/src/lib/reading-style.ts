@@ -216,6 +216,24 @@ const ROLE_DEFS: Record<ReadingRole, RoleDef> = {
   },
 };
 
+/**
+ * 各角色数值属性的「默认参考值」——仅用于在控件上提示"不设置时长这样"，
+ * 不参与样式计算（真正的默认仍由 L0 的 --reading-* 令牌 / 上游 CSS 决定）。
+ * 取值来自 L0 实测（正文基准 16px 时的 computed style），标为约数。
+ */
+export const ROLE_DEFAULTS: Partial<Record<ReadingRole, Partial<Record<RoleStyleKey, number>>>> = {
+  title: { fontSize: 24, fontWeight: 600, lineHeight: 1.22, letterSpacing: -0.02 },
+  meta: { fontSize: 13, fontWeight: 400, lineHeight: 1.25 },
+  body: { fontSize: 16, fontWeight: 400, lineHeight: 1.8 },
+  heading: { fontWeight: 700, scale: 1 },
+  quote: { fontSize: 16, lineHeight: 1.8 },
+  code: { fontSize: 14, lineHeight: 1.6, borderRadius: 6, paddingX: 6, paddingY: 2 },
+  table: { fontSize: 14, lineHeight: 1.71 },
+  image: { borderRadius: 4, maxWidth: 100 },
+  link: { underlineOffset: 3 },
+  strong: { fontWeight: 800 },
+};
+
 /** 只读元信息（供设置页 / 就地编辑生成控件）：角色允许的属性 + 每个属性的类型与区间。 */
 export function getRoleDef(role: ReadingRole): {
   props: RoleStyleKey[];

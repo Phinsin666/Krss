@@ -1,0 +1,45 @@
+import { Button } from "@heroui/react";
+import { useTranslation } from "react-i18next";
+
+import { RoleStyleControls } from "@/components/settings/tabs/RoleStyleControls";
+import type { ReadingRole, RoleStyle, RoleStyleKey } from "@/lib/reading-style";
+
+/**
+ * 「单个角色的属性编辑面板」——设置页右栏与正文就地编辑的悬浮检查器共用。
+ *
+ * 只渲染控件 + 底部的说明/恢复默认；外层的标题栏（角色名、关闭按钮、浮层定位）
+ * 由各自的容器负责。这样两处只维护一套控件与重置逻辑。
+ */
+export function ReadingRolePanel({
+  role,
+  value,
+  onSetProp,
+  onReset,
+  canReset,
+}: {
+  role: ReadingRole;
+  value: RoleStyle;
+  onSetProp: (prop: RoleStyleKey, value: unknown) => void;
+  onReset: () => void;
+  canReset: boolean;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="space-y-2">
+      <RoleStyleControls role={role} value={value} onSetProp={onSetProp} />
+      <div className="flex items-center justify-between gap-2 px-1">
+        <p className="text-xs text-muted-foreground">
+          {t("appearance_reading.role_default_hint")}
+        </p>
+        <Button
+          size="sm"
+          variant="tertiary"
+          isDisabled={!canReset}
+          onPress={onReset}
+        >
+          {t("appearance_reading.role_reset")}
+        </Button>
+      </div>
+    </div>
+  );
+}

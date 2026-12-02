@@ -85,18 +85,18 @@ vi.mock("@/components/settings/tabs/EntryColorPicker", () => ({
 import { ReadingRoleSettings } from "@/components/settings/tabs/ReadingRoleSettings";
 
 describe("ReadingRoleSettings", () => {
-  it("渲染实时预览，默认角色标题，切到引用后可选斜体并写入 readingStyle", () => {
+  it("渲染可点击预览与角色按钮，切到引用后可选斜体并写入 readingStyle", () => {
     render(<ReadingRoleSettings />);
 
     // 预览存在
     expect(screen.getByText("示例标题：正文外观实时预览")).toBeTruthy();
 
-    // 默认 title 角色有「字体」属性标签
+    // 默认 body 角色有「字体」属性标签
     expect(
       screen.getByText("appearance_reading.role_prop_fontFamily"),
     ).toBeTruthy();
 
-    // 切到「引用」角色（Select mock 把每个选项渲染成按钮，label 即 i18n key）
+    // 切到「引用」角色（角色按钮的 label 即 i18n key）
     fireEvent.click(screen.getByText("appearance_reading.role_quote"));
 
     // 引用角色暴露「字体样式」属性

@@ -1,4 +1,7 @@
+import { useRef, type MouseEvent as ReactMouseEvent } from "react";
 import { resolveReadingFontStack } from "@/lib/reading-fonts";
+import { findInlineRole } from "@/lib/inline-role";
+import type { ReadingRole } from "@/lib/reading-style";
 import {
   readingStyleToCss,
   resolveReadingStyle,
@@ -49,6 +52,8 @@ function bodyInlineStyle(body: RoleStyle | undefined) {
 export function ReadingStylePreview({
   style,
   legacy,
+  interactive = false,
+  onSelectRole,
 }: {
   /** 原始 readingStyle（存储值）。预览会先与旧扁平键合并，保证正文/加粗与线上一致。 */
   style: ReadingStyleSettings;
@@ -61,7 +66,17 @@ export function ReadingStylePreview({
     entryFontColor: string;
     entryBoldFontColor: string;
   };
+  /** 可点击选角色（设置页「按角色精修」用）。 */
+  interactive?: boolean;
+  onSelectRole?: (role: ReadingRole) => void;
 }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const handleClick = (event: ReactMouseEvent) => {
+    if (!interactive || !onSelectRole || !containerRef.current) return;
+    event.preventDefault();
+    const hit = findInlineRole(event.target as Element, containerRef.current);
+    if (hit) onSelectRole(hit.role);
+  };
   const resolved = resolveReadingStyle(style, legacy);
   const css = readingStyleToCss(resolved, {
     resolveFontStack: resolveReadingFontStack,
@@ -70,7 +85,13 @@ export function ReadingStylePreview({
   const bodyStyle = bodyInlineStyle(resolved.body);
 
   return (
-    <div className="reading-role-preview max-h-[300px] overflow-auto rounded-xl border border-border/60 bg-background px-4 py-3">
+    <div
+      ref={containerRef}
+      onClick={handleClick}
+      className={`reading-role-preview relative max-h-[300px] overflow-auto rounded-xl border bg-background px-4 py-3 ${
+        interactive ? "cursor-pointer border-primary/30 ring-1 ring-primary/10" : "border-border/60"
+      }`}
+    >
       {css ? <style>{css}</style> : null}
       <div className="entry-content">
       <header className="mb-3 border-b border-border/50 pb-3">

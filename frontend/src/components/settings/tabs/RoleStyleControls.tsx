@@ -1,11 +1,12 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { Label, NumberField } from "@heroui/react";
+import { Button, Label, NumberField } from "@heroui/react";
+import { RotateCcw } from "lucide-react";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select } from "@/components/ui/select";
 import { EntryColorPicker } from "@/components/settings/tabs/EntryColorPicker";
 import { useLocalFonts } from "@/hooks/useLocalFonts";
-import { getRoleDef, type ReadingRole, type RoleStyle } from "@/lib/reading-style";
+import { getRoleDef, ROLE_DEFAULTS, type ReadingRole, type RoleStyle } from "@/lib/reading-style";
 import type { RoleStyleKey } from "@/lib/reading-style";
 import { localFontValue, readingFonts } from "@/lib/reading-fonts";
 
@@ -58,6 +59,7 @@ export function RoleStyleControls({
   const { t } = useTranslation();
   const localFonts = useLocalFonts();
   const { props, defs } = getRoleDef(role);
+  const defaults = ROLE_DEFAULTS[role] ?? {};
 
   const fontFamilyOptions = [
     { value: "", label: t("appearance_reading.entry_color_follow_default") },
@@ -152,11 +154,38 @@ export function RoleStyleControls({
 
   return (
     <div className="divide-y divide-border/50 rounded-xl border border-border/60 px-2">
-      {props.map((prop) => (
-        <RolePropRow key={prop} label={t(`appearance_reading.role_prop_${prop}`)}>
-          {renderControl(prop)}
-        </RolePropRow>
-      ))}
+      {props.map((prop) => {
+        const current = (value as Record<string, unknown>)[prop];
+        const isSet = current !== undefined && current !== null && current !== "";
+        const def = defs[prop];
+        const defaultVal = defaults[prop];
+        return (
+          <RolePropRow
+            key={prop}
+            label={t(`appearance_reading.role_prop_${prop}`)}
+            hint={
+              def.type === "number" && defaultVal !== undefined
+                ? t("appearance_reading.role_prop_default", { value: defaultVal })
+                : undefined
+            }
+          >
+            <div className="flex items-center gap-1">
+              {renderControl(prop)}
+              {isSet ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  isIconOnly
+                  aria-label={t("appearance_reading.role_reset")}
+                  onPress={() => onSetProp(prop, undefined)}
+                >
+                  <RotateCcw className="size-3.5" />
+                </Button>
+              ) : null}
+            </div>
+          </RolePropRow>
+        );
+      })}
     </div>
   );
 }

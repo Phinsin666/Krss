@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Button } from "@heroui/react";
 import { X } from "lucide-react";
-import { RoleStyleControls } from "@/components/settings/tabs/RoleStyleControls";
+import { ReadingRolePanel } from "@/components/settings/tabs/ReadingRolePanel";
 import { useReadingStyleEditor } from "@/hooks/useReadingStyleEditor";
 import type { ReadingRole } from "@/lib/reading-style";
 
@@ -80,14 +80,6 @@ export function ReadingInlineInspector({
       <div className="flex items-center gap-1">
         <Button
           size="sm"
-          variant="tertiary"
-          isDisabled={!hasOverride}
-          onPress={() => resetRole(role)}
-        >
-          {t("appearance_reading.role_reset")}
-        </Button>
-        <Button
-          size="sm"
           variant="ghost"
           isIconOnly
           autoFocus
@@ -102,10 +94,12 @@ export function ReadingInlineInspector({
 
   const body = (
     <div className="px-2 py-1">
-      <RoleStyleControls
+      <ReadingRolePanel
         role={role}
         value={roleStyle}
         onSetProp={(prop, value) => setProp(role, prop, value)}
+        onReset={() => resetRole(role)}
+        canReset={hasOverride}
       />
     </div>
   );

@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@heroui/react";
-import { Select } from "@/components/ui/select";
+
 import { ReadingStylePreview } from "@/components/settings/tabs/ReadingStylePreview";
-import { RolePropRow, RoleStyleControls } from "@/components/settings/tabs/RoleStyleControls";
+import { ReadingRolePanel } from "@/components/settings/tabs/ReadingRolePanel";
 import { useReadingStyleEditor } from "@/hooks/useReadingStyleEditor";
 import { useUISettingKey } from "@/hooks/useUISettings";
 import { READING_ROLES, type ReadingRole } from "@/lib/reading-style";
@@ -11,22 +11,19 @@ import { READING_ROLES, type ReadingRole } from "@/lib/reading-style";
 /**
  * 设置 → 外观 →「按角色精修」。
  *
- * 只负责收「角色 × 精选属性」的编辑，正文（body）与加粗（strong）仍由上方
- * 「阅读与列表」里的字体/字号/行高/颜色/字重那几行负责（走旧扁平键），
- * 这样既不重复、也保证老用户升级后外观不变。
+ * 和正文里的「编辑外观」是同一个心智模型：**点哪里改哪里**。上方是可点击的
+ * 实时样例（含全部角色），点某一块 → 右侧/下方面板改该角色的样式。
+ * 不再用「角色下拉 + 预览」这种与就地编辑重复的形态，两处共用
+ * `ReadingRolePanel` + `RoleStyleControls` + `useReadingStyleEditor`。
  *
- * 控件与正文就地编辑共用 `RoleStyleControls`；写入走 `useReadingStyleEditor`。
+ * 正文（body）与加粗（strong）在上方「阅读与列表」里也有入口，但这里同样可改，
+ * 且写入同一份真实来源（旧扁平键），不会互相冻结。
  */
-
-/** 提供 UI 的角色（body/strong 交给上方阅读与列表）。顺序即展示顺序。 */
-const EDIT_ROLES = READING_ROLES.filter(
-  (role) => role !== "body" && role !== "strong",
-) as ReadingRole[];
-
 export function ReadingRoleSettings() {
   const { t } = useTranslation();
-  const [role, setRole] = useState<ReadingRole>("title");
-  const { readingStyle, setProp, resetRole } = useReadingStyleEditor();
+  const [role, setRole] = useState<ReadingRole>("body");
+  const { readingStyle, effectiveStyle, setProp, resetRole, hasRoleOverride } =
+    useReadingStyleEditor();
 
   const entryFontFamily = useUISettingKey("entryFontFamily") as string;
   const entryFontSize = useUISettingKey("entryFontSize") as number;
@@ -44,44 +41,41 @@ export function ReadingRoleSettings() {
     entryBoldFontColor,
   };
 
-  const roleStyle = readingStyle[role] ?? {};
-  const hasOverride = Object.keys(roleStyle).length > 0;
-
   return (
-    <div className="space-y-3 py-2">
-      <ReadingStylePreview style={readingStyle} legacy={legacy} />
-
-      <RolePropRow label={t("appearance_reading.role_label")}>
-        <Select
-          className="w-44"
-          ariaLabel={t("appearance_reading.role_label")}
-          value={role}
-          onChange={(next) => setRole(next as ReadingRole)}
-          options={EDIT_ROLES.map((r) => ({
-            value: r,
-            label: t(`appearance_reading.role_${r}`),
-          }))}
+    <div className="grid gap-4 py-2 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="space-y-2">
+        <ReadingStylePreview
+          style={readingStyle}
+          legacy={legacy}
+          interactive
+          onSelectRole={setRole}
         />
-      </RolePropRow>
-
-      <RoleStyleControls
-        role={role}
-        value={roleStyle}
-        onSetProp={(prop, value) => setProp(role, prop, value)}
-      />
-
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-xs text-muted-foreground">
-          {t("appearance_reading.role_default_hint")}
+        <p className="px-1 text-xs text-muted-foreground">
+          {t("appearance_reading.role_edit_hint")}
         </p>
-        <Button
-          size="sm"
-          variant="tertiary"
-          isDisabled={!hasOverride}
-          onPress={() => resetRole(role)}
-        >
-          {t("appearance_reading.role_reset")}
-        </Button>
+      </div>
+
+      <div className="space-y-2">
+        <div className="flex flex-wrap gap-1" role="tablist" aria-label={t("appearance_reading.role_label")}>
+          {READING_ROLES.map((r) => (
+            <Button
+              key={r}
+              size="sm"
+              variant={r === role ? "secondary" : "ghost"}
+              onPress={() => setRole(r)}
+            >
+              {t(`appearance_reading.role_${r}`)}
+            </Button>
+          ))}
+        </div>
+
+        <ReadingRolePanel
+          role={role}
+          value={effectiveStyle[role] ?? {}}
+          onSetProp={(prop, value) => setProp(role, prop, value)}
+          onReset={() => resetRole(role)}
+          canReset={hasRoleOverride(role)}
+        />
       </div>
     </div>
   );
