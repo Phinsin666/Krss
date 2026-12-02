@@ -41,7 +41,7 @@ describe("EntryToc 正文悬浮目录", () => {
     const container = makeViewport(articleHtml);
     render(<EntryToc scrollNode={container} entryId="e1" tocDefaultExpanded />);
 
-    const nav = await screen.findByLabelText("entry.toc");
+    const nav = await screen.findByLabelText("appearance_reading.toc_panel");
     await waitFor(() => {
       expect(within(nav).getAllByRole("button")).toHaveLength(3);
     });
@@ -103,6 +103,26 @@ describe("EntryToc 正文悬浮目录", () => {
       expect(document.querySelector("[data-toc-bar]")).toBeTruthy();
     });
     expect(document.querySelector("[data-toc-panel]")).toBeNull();
+  });
+
+  it("展开/收起时通过 onExpandedChange 通知外部（供正文让位判断）", async () => {
+    const container = makeViewport(articleHtml);
+    const onExpandedChange = vi.fn();
+    render(
+      <EntryToc
+        scrollNode={container}
+        entryId="e1"
+        onExpandedChange={onExpandedChange}
+      />,
+    );
+
+    const bar = await screen.findByLabelText("entry.toc");
+    fireEvent.click(bar);
+    expect(onExpandedChange).toHaveBeenLastCalledWith(true);
+
+    const collapse = await screen.findByLabelText("appearance_reading.toc_collapse");
+    fireEvent.click(collapse);
+    expect(onExpandedChange).toHaveBeenLastCalledWith(false);
   });
 
   it("点固定按钮回调 onTocChange 带 pinned:true 并出现固定样式", async () => {
