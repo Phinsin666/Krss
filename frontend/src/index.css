@@ -1072,16 +1072,27 @@ body.mobile-document-scroll-locked {
   background-image: none;
 }
 
-/* 正文内小标题（h2 / h3）。默认值 = prose 插件当前实际渲染值（用 em 使其随正文字号缩放），
-   未分层规则赢过 @layer utilities 里的 prose-* 工具类。颜色暂不在此处设置（保持继承，
-   与原状逐像素一致），留到阶段③「按角色样式表」时再令牌化 --reading-hN-color。
-   h4–h6 因当前语料无样本，待补 fixture 实测后再加，避免凭肉眼估。 */
+/* ------------------------------------------------------------------------
+   正文各角色排版令牌（L0 第二批：标题/表格/行内代码/图片/链接/列表）。
+   默认值 = prose 插件当前实际渲染值，纯重构、改前改后像素一致。
+   两条设计约定：
+   1) 未分层规则赢过 @layer utilities 里的 prose-* 工具类（这是能覆盖的前提）。
+   2) 纵向 margin 与 prose 的 `> :first-child/:last-child` 归零逻辑纠缠，
+      故 set 纵向 margin 时一律加 `:not(:first-child)/:not(:last-child)` 守卫，
+      让首/末子的归零仍然生效（否则会把首元素顶出多余间距，跨文章出错）。
+   颜色/描边暂不在此处设（color 空间序列化易差、且属阶段③用户可调），保持继承。
+   h4–h6 因当前语料无样本，待补 fixture 实测后再加，避免凭肉眼估。
+   ------------------------------------------------------------------------ */
 .reading-prose :where(h2) {
   font-size: var(--reading-h2-font-size, 1.5em);
   font-weight: var(--reading-h2-font-weight, 700);
   line-height: var(--reading-h2-line-height, 1.3333333);
   letter-spacing: var(--reading-h2-letter-spacing, normal);
+}
+.reading-prose :where(h2):not(:first-child) {
   margin-top: var(--reading-h2-margin-top, 2em);
+}
+.reading-prose :where(h2):not(:last-child) {
   margin-bottom: var(--reading-h2-margin-bottom, 1em);
 }
 
@@ -1090,8 +1101,49 @@ body.mobile-document-scroll-locked {
   font-weight: var(--reading-h3-font-weight, 600);
   line-height: var(--reading-h3-line-height, 1.6);
   letter-spacing: var(--reading-h3-letter-spacing, normal);
+}
+.reading-prose :where(h3):not(:first-child) {
   margin-top: var(--reading-h3-margin-top, 1.6em);
+}
+.reading-prose :where(h3):not(:last-child) {
   margin-bottom: var(--reading-h3-margin-bottom, 0.6em);
+}
+
+/* 表格：整体字号/行高随正文缩放；表头字重 600（单元格内外边距与首末列归零属
+   prose 流式规则，L0 不动，留待阶段③的表格控件统一处理）。 */
+.reading-prose :where(table) {
+  font-size: var(--reading-table-font-size, 0.875em);
+  line-height: var(--reading-table-line-height, 1.7142857);
+}
+.reading-prose :where(th) {
+  font-weight: var(--reading-table-head-font-weight, 600);
+}
+
+/* 行内代码（排除 pre 内代码，pre 的字体已单独令牌化）。 */
+.reading-prose :where(:not(pre) > code) {
+  font-size: var(--reading-inline-code-font-size, 0.875em);
+  font-weight: var(--reading-inline-code-font-weight, 600);
+  line-height: var(--reading-inline-code-line-height, 1.8);
+  padding: var(--reading-inline-code-padding, 2px 6px);
+  border-radius: var(--reading-inline-code-radius, 6px);
+}
+
+/* 图片圆角（外边距/阴影属布局与配色，留待阶段③）。 */
+.reading-prose :where(img) {
+  border-radius: var(--reading-img-radius, 4px);
+}
+
+/* 链接下划线偏移。 */
+.reading-prose :where(a) {
+  text-underline-offset: var(--reading-link-underline-offset, 3px);
+}
+
+/* 列表缩进。 */
+.reading-prose :where(ol, ul) {
+  padding-left: var(--reading-list-padding-left, 1.625em);
+}
+.reading-prose :where(li) {
+  padding-left: var(--reading-li-padding-left, 0.375em);
 }
 
 html[data-quote-style="block"] .reading-prose blockquote {
