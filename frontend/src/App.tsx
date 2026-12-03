@@ -525,9 +525,11 @@ function AuthenticatedApp() {
     applyUiScaleToDocument(uiScale);
   }, [uiScale]);
 
-  // 悬浮目录（桌面第三栏）：位置/默认展开/垂直比例/固定 —— 全部走 shared，跨设备同步。
+  // 悬浮目录（桌面第三栏）：位置/垂直比例/固定 —— 全部走 shared，跨设备同步。
+  // 「进场默认展开」（tocDefaultExpanded）的设置项已随「文章目录」分组一起删掉，
+  // 故这里恒取默认值 false：进场是目录条，展开/固定由目录条自身接管。
   const tocSide = useUISettingKey("tocSide");
-  const tocDefaultExpanded = useUISettingKey("tocDefaultExpanded");
+  const tocDefaultExpanded = false;
   const tocOffsetY = useUISettingKey("tocOffsetY");
   const tocPinned = useUISettingKey("tocPinned");
   const handleTocChange = useCallback(

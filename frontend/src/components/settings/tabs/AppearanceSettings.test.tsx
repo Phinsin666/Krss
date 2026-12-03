@@ -285,7 +285,7 @@ describe("AppearanceSettings 按视图设置", () => {
     ).not.toBeNull();
   });
 
-  it("「文章目录」分组已从设置里移除（位置与默认展开改由正文里的目录条自身控制）", () => {
+  it("「文章目录」分组已从设置里移除（目录位置改由正文里的目录条自身控制）", () => {
     render(<AppearanceSettings />);
 
     expect(screen.queryByText("appearance_reading.group_toc")).toBeNull();
