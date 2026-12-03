@@ -1297,7 +1297,11 @@
     "role_enum_fontStyle_normal": "Normal",
     "role_enum_fontStyle_italic": "Italic",
     "role_unset": "Default",
-    "role_select_font": "Select font"
+    "role_select_font": "Select font",
+    "role_reset_all": "Reset all",
+    "role_reset_all_title": "Reset everything?",
+    "role_reset_all_description": "Clears custom styles for every role (title, body, quote, code, table, image, link, bold and the rest) and restores the default appearance.",
+    "role_reset_all_confirm": "Reset all"
   },
   "reading_font": {
     "theme_default": "Theme default",

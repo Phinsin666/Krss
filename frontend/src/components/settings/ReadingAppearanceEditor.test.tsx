@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const setUISetting = vi.hoisted(() => vi.fn());
 
@@ -7,19 +7,44 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: "zh" } }),
 }));
 
-vi.mock("@/hooks/useUISettings", () => ({
-  useUISettingKey: (key: string) =>
-    ({
-      readingStyle: {},
-      entryFontFamily: "",
-      entryFontSize: 16,
-      entryLineHeight: 1.7,
-      entryFontWeight: 400,
-      entryFontColor: "",
-      entryBoldFontColor: "",
-    })[key],
-  setUISetting,
-}));
+vi.mock("@/hooks/useUISettings", async () => {
+  const { useSyncExternalStore } = await import("react");
+  const initial = () => ({
+    readingStyle: {},
+    entryFontFamily: "",
+    entryFontSize: 16,
+    entryLineHeight: 1.8,
+    entryFontWeight: 400,
+    entryFontColor: "",
+    entryBoldFontColor: "",
+  });
+  // 有状态的小 store：setUISetting 之后要真的能重渲染，否则「全部恢复默认」的可用态无法断言。
+  let store: Record<string, unknown> = initial();
+  const listeners = new Set<() => void>();
+  const subscribe = (fn: () => void) => {
+    listeners.add(fn);
+    return () => {
+      listeners.delete(fn);
+    };
+  };
+  return {
+    __resetUIStore: () => {
+      store = initial();
+      listeners.forEach((fn) => fn());
+    },
+    useUISettingKey: (key: string) =>
+      useSyncExternalStore(
+        subscribe,
+        () => store[key],
+        () => store[key],
+      ),
+    setUISetting: (key: string, value: unknown) => {
+      setUISetting(key, value);
+      store = { ...store, [key]: value };
+      listeners.forEach((fn) => fn());
+    },
+  };
+});
 
 vi.mock("@/hooks/useLocalFonts", () => ({
   useLocalFonts: () => [],
@@ -83,8 +108,19 @@ vi.mock("@/components/settings/tabs/EntryColorPicker", () => ({
 }));
 
 import { ReadingAppearanceEditor } from "@/components/settings/ReadingAppearanceEditor";
+import * as uiSettingsModule from "@/hooks/useUISettings";
+
+// 这个导出只存在于上面的 vi.mock 工厂里，真实模块没有，所以按测试专用形状断言一下。
+const { __resetUIStore } = uiSettingsModule as unknown as {
+  __resetUIStore: () => void;
+};
 
 describe("ReadingAppearanceEditor", () => {
+  beforeEach(() => {
+    setUISetting.mockClear();
+    __resetUIStore();
+  });
+
   it("渲染可点击预览与角色按钮，切到引用后可选斜体并写入 readingStyle", () => {
     render(<ReadingAppearanceEditor showSample />);
 
@@ -109,5 +145,39 @@ describe("ReadingAppearanceEditor", () => {
     expect(setUISetting).toHaveBeenCalledWith("readingStyle", {
       quote: { fontStyle: "italic" },
     });
+  });
+
+  it("没有任何覆盖时「全部恢复默认」不可点", () => {
+    render(<ReadingAppearanceEditor showSample />);
+    const button = screen
+      .getByText("appearance_reading.role_reset_all")
+      .closest("button");
+    expect(button?.disabled).toBe(true);
+  });
+
+  it("「全部恢复默认」确认后清空 readingStyle 并把旧扁平键写回默认", async () => {
+    render(<ReadingAppearanceEditor showSample />);
+
+    // 先改一项，让按钮可用（引用角色的斜体）
+    fireEvent.click(screen.getByText("appearance_reading.role_quote"));
+    fireEvent.click(screen.getByTestId("seg-italic"));
+    setUISetting.mockClear();
+
+    const button = screen
+      .getByText("appearance_reading.role_reset_all")
+      .closest("button") as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+    fireEvent.click(button);
+
+    // 确认弹窗出现后点确认
+    fireEvent.click(await screen.findByText("appearance_reading.role_reset_all_confirm"));
+
+    expect(setUISetting).toHaveBeenCalledWith("readingStyle", {});
+    expect(setUISetting).toHaveBeenCalledWith("entryFontSize", 16);
+    expect(setUISetting).toHaveBeenCalledWith("entryLineHeight", 1.8);
+    expect(setUISetting).toHaveBeenCalledWith("entryFontWeight", 400);
+    expect(setUISetting).toHaveBeenCalledWith("entryFontFamily", "");
+    expect(setUISetting).toHaveBeenCalledWith("entryFontColor", "");
+    expect(setUISetting).toHaveBeenCalledWith("entryBoldFontColor", "");
   });
 });

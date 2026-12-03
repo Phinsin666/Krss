@@ -155,5 +155,40 @@ export function useReadingStyleEditor() {
     [readingStyle, legacy],
   );
 
-  return { readingStyle, effectiveStyle, setProp, resetRole, hasRoleOverride };
+  /** 是否任意角色有覆盖（决定「全部恢复默认」是否可点）。 */
+  const hasAnyOverride = useMemo(() => {
+    if (Object.keys(readingStyle).length > 0) return true;
+    return (
+      legacy.entryFontFamily !== "" ||
+      legacy.entryFontSize !== DEFAULT_ENTRY_FONT_SIZE ||
+      legacy.entryLineHeight !== DEFAULT_ENTRY_LINE_HEIGHT ||
+      legacy.entryFontWeight !== DEFAULT_ENTRY_FONT_WEIGHT ||
+      legacy.entryFontColor !== "" ||
+      legacy.entryBoldFontColor !== ""
+    );
+  }, [readingStyle, legacy]);
+
+  /**
+   * 全部恢复默认：清空 readingStyle，并把 body / strong 接管的旧扁平键写回默认。
+   * 连写多个键不会弹多次「已保存」——App 侧 onSaved 有 700ms 防抖。
+   */
+  const resetAll = useCallback(() => {
+    for (const key of Object.values(BODY_LEGACY_KEYS)) {
+      setUISetting(key as keyof LegacyEntryFlat, legacyDefault(key as keyof LegacyEntryFlat));
+    }
+    for (const key of Object.values(STRONG_LEGACY_KEYS)) {
+      setUISetting(key as keyof LegacyEntryFlat, legacyDefault(key as keyof LegacyEntryFlat));
+    }
+    setUISetting("readingStyle", {});
+  }, []);
+
+  return {
+    readingStyle,
+    effectiveStyle,
+    setProp,
+    resetRole,
+    hasRoleOverride,
+    hasAnyOverride,
+    resetAll,
+  };
 }

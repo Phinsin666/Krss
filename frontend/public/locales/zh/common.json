@@ -1294,7 +1294,11 @@
     "role_enum_fontStyle_normal": "正常",
     "role_enum_fontStyle_italic": "斜体",
     "role_unset": "默认",
-    "role_select_font": "选择字体"
+    "role_select_font": "选择字体",
+    "role_reset_all": "全部恢复默认",
+    "role_reset_all_title": "全部恢复默认？",
+    "role_reset_all_description": "会清掉所有角色（标题、正文、引用、代码、表格、图片、链接、加粗等）的自定义样式，恢复成默认外观。",
+    "role_reset_all_confirm": "全部恢复"
   },
   "reading_font": {
     "theme_default": "跟随主题",

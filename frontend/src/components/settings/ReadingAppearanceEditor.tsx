@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Button } from "@heroui/react";
+import { AlertDialog, Button } from "@heroui/react";
+import { RotateCcw } from "lucide-react";
 
 import { ReadingStylePreview } from "@/components/settings/tabs/ReadingStylePreview";
 import { ReadingRolePanel } from "@/components/settings/tabs/ReadingRolePanel";
@@ -33,6 +34,7 @@ export function ReadingAppearanceEditor({
 }) {
   const { t } = useTranslation();
   const [role, setRole] = useState<ReadingRole>(initialRole);
+  const [confirmResetAll, setConfirmResetAll] = useState(false);
   // 正文里点了别的元素时，外部传入的 initialRole 变了要在渲染期同步（不用 effect，避免级联渲染）。
   const [seenInitial, setSeenInitial] = useState<ReadingRole>(initialRole);
   if (initialRole !== seenInitial) {
@@ -40,7 +42,7 @@ export function ReadingAppearanceEditor({
     setRole(initialRole);
   }
 
-  const { readingStyle, effectiveStyle, setProp, resetRole, hasRoleOverride } =
+  const { readingStyle, effectiveStyle, setProp, resetRole, hasRoleOverride, hasAnyOverride, resetAll } =
     useReadingStyleEditor();
 
   const entryFontFamily = useUISettingKey("entryFontFamily") as string;
@@ -85,6 +87,23 @@ export function ReadingAppearanceEditor({
     </div>
   );
 
+  // 角色栏 + 「全部恢复默认」：按钮常驻（不可用时置灰），不用先切到某个角色再一个个清。
+  const roleRailRow = (
+    <div className="flex items-start justify-between gap-2">
+      {roleRail}
+      <Button
+        size="sm"
+        variant="ghost"
+        className="shrink-0"
+        isDisabled={!hasAnyOverride}
+        onPress={() => setConfirmResetAll(true)}
+      >
+        <RotateCcw className="size-3.5" />
+        {t("appearance_reading.role_reset_all")}
+      </Button>
+    </div>
+  );
+
   const panel = (
     <ReadingRolePanel
       role={role}
@@ -94,6 +113,45 @@ export function ReadingAppearanceEditor({
       canReset={hasRoleOverride(role)}
       defaultOverrides={roleDefaults}
     />
+  );
+
+  const confirmDialog = (
+    <AlertDialog>
+      <Button className="hidden" aria-hidden />
+      <AlertDialog.Backdrop
+        isOpen={confirmResetAll}
+        onOpenChange={(open) => !open && setConfirmResetAll(false)}
+      >
+        <AlertDialog.Container>
+          <AlertDialog.Dialog className="max-w-lg">
+            <AlertDialog.Header>
+              <AlertDialog.Heading>
+                {t("appearance_reading.role_reset_all_title")}
+              </AlertDialog.Heading>
+            </AlertDialog.Header>
+            <AlertDialog.Body>
+              <div className="text-sm text-muted-foreground">
+                {t("appearance_reading.role_reset_all_description")}
+              </div>
+            </AlertDialog.Body>
+            <AlertDialog.Footer>
+              <Button size="sm" variant="ghost" onPress={() => setConfirmResetAll(false)}>
+                {t("actions.cancel")}
+              </Button>
+              <Button
+                size="sm"
+                onPress={() => {
+                  resetAll();
+                  setConfirmResetAll(false);
+                }}
+              >
+                {t("appearance_reading.role_reset_all_confirm")}
+              </Button>
+            </AlertDialog.Footer>
+          </AlertDialog.Dialog>
+        </AlertDialog.Container>
+      </AlertDialog.Backdrop>
+    </AlertDialog>
   );
 
   if (showSample) {
@@ -119,17 +177,19 @@ export function ReadingAppearanceEditor({
           </p>
         </div>
         <div className="flex min-h-0 flex-col gap-2">
-          {roleRail}
+          {roleRailRow}
           <div className="min-h-0 flex-1 overflow-y-auto pr-1">{panel}</div>
         </div>
+        {confirmDialog}
       </div>
     );
   }
 
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col gap-3", className)}>
-      {roleRail}
+      {roleRailRow}
       <div className="min-h-0 flex-1 overflow-y-auto pr-1">{panel}</div>
+      {confirmDialog}
     </div>
   );
 }

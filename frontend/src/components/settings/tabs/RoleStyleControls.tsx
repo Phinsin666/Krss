@@ -65,7 +65,10 @@ export function RoleStyleControls({
   const defaults = { ...(ROLE_DEFAULTS[role] ?? {}), ...(defaultOverrides ?? {}) };
 
   const fontFamilyOptions = [
-    { value: "", label: t("appearance_reading.entry_color_follow_default") },
+    // 空值项写「跟随主题」而不是「跟随默认」：字体没有独立的默认值，未设置时就是继承主题正文栈
+    //（index.css 里 body 的 system-ui 一族）。它必须是选项里真实存在的一项，
+    // 否则 Select 会退回 placeholder「选择字体」，用户看不出当前用的是哪套字体。
+    { value: "", label: t("reading_font.theme_default") },
     ...readingFonts
       .filter((font) => font.value !== "")
       .map((font) => ({ value: font.value, label: t(`reading_font.${font.labelKey}`) })),

@@ -7,7 +7,8 @@ import { cn } from "@/lib/utils";
  *
  * 为什么不再手搓 <select>：项目铁律是「界面一律走 HeroUI v3 与 Nextflux 既有实现」，
  * 而原生 select 没有样式、没有弹层动效、键盘/触摸行为也不统一。这里只做一层薄包装：
- *   - 值契约保持 string（空串 = 未选择，翻成 null 交给 react-aria 显示 placeholder）
+ *   - 值契约保持 string（空串 = 未选择；选项里有空串项时用哨兵 key 让它真正选中并显示名称，
+ *     没有空串项时翻成 null 交给 react-aria 显示 placeholder）
  *   - 选项是 {value, label} 数组，调用方不用关心 ListBoxItem 的 id/key 约定
  * 样式留白：不改 HeroUI 的 token 与动效，只允许调用方补宽度/对齐（className）。
  */
@@ -53,14 +54,31 @@ export function Select({
 }: SelectProps) {
   const multiple = selectionMode === "multiple";
   /**
+   * 空串选项的哨兵 key。
+   *
+   * 值契约里空串 = 未选择（如字体「跟随主题」），react-aria 拿到 null 会显示 placeholder，
+   * 于是「跟随主题」这一项永远选不中、下拉框写着「选择字体」——用户看不出当前用的是哪套字体。
+   * 只要选项里确实有 value === "" 的项，就把它换成这个哨兵交给 react-aria 选中，
+   * 选中后再换回空串，调用方的值契约不变；没有空串选项的下拉仍走 null + placeholder。
+   */
+  const EMPTY_KEY = "__krss_select_empty__";
+  const hasEmptyOption = options.some((option) => option.value === "");
+  const keyOf = (optionValue: string) =>
+    hasEmptyOption && optionValue === "" ? EMPTY_KEY : optionValue;
+  const valueOf = (key: string) => (key === EMPTY_KEY ? "" : key);
+
+  /**
    * 多选的 props 要显式补一次类型：HeroUI 的 SelectRootProps 只带出了 `selectedKey`，
    * 而它内部直接包的是 react-aria-components 的 Select（运行时支持 `selectionMode` / `selectedKeys`，实测多选可用）。
    */
   const selectionProps = (multiple
-    ? { selectionMode: "multiple" as const, selectedKeys: new Set(values ?? []) }
+    ? {
+        selectionMode: "multiple" as const,
+        selectedKeys: new Set((values ?? []).map(keyOf)),
+      }
     : {
         selectionMode: "single" as const,
-        selectedKey: value === "" ? null : value,
+        selectedKey: value === "" ? (hasEmptyOption ? EMPTY_KEY : null) : value,
       }) as ComponentProps<typeof HeroSelect>;
   return (
     <HeroSelect
@@ -76,11 +94,11 @@ export function Select({
             onValuesChange?.(options.map((option) => option.value));
             return;
           }
-          onValuesChange?.(raw instanceof Set ? [...raw].map(String) : []);
+          onValuesChange?.(raw instanceof Set ? [...raw].map(String).map(valueOf) : []);
           return;
         }
         const key = raw === "all" ? null : (raw as string | null);
-        onChange(key === null ? "" : String(key));
+        onChange(key === null ? "" : valueOf(String(key)));
       }}
       className={cn("w-full", className)}
     >
@@ -92,8 +110,8 @@ export function Select({
         <ListBox>
           {options.map((option) => (
             <ListBoxItem
-              key={option.value}
-              id={option.value}
+              key={keyOf(option.value)}
+              id={keyOf(option.value)}
               textValue={option.label}
               isDisabled={option.disabled}
             >
