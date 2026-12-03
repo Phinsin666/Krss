@@ -23,7 +23,7 @@ export interface SelectOption {
 
 /**
  * 分组选项：组标题不可选，只用来给一长串选项分段（例如正文外观的 13 个角色）。
- * `id` 缺省时退化成 `label`：**同一组**里的 label 必须唯一，否则 Section 的 id 会撞车；
+ * `id` 缺省时退化成 `label`：整个列表（跨所有分组）的 label 必须唯一，否则 Section 的 id 会撞车；
  * 给 `id` 就能把「集合标识」与「展示文案」分开（文案随语言变、id 不变）。
  */
 export interface SelectSection {
@@ -44,7 +44,7 @@ interface SelectProps {
   selectionMode?: "single" | "multiple";
   values?: string[];
   onValuesChange?: (values: string[]) => void;
-  /** 平铺选项；与 sections 二选一（都不给会渲染成空下拉，编译期拦不住，别这么用） */
+  /** 平铺选项；与 sections 必传其一（由下面的判别联合在编译期强制） */
   options?: SelectOption[];
   /** 分组选项；与 options 二选一 */
   sections?: SelectSection[];

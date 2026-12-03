@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const setUISetting = vi.hoisted(() => vi.fn());
@@ -87,21 +87,25 @@ vi.mock("@/components/ui/select", () => ({
     options?: { value: string; label: string }[];
     sections?: { label: string; options: { value: string; label: string }[] }[];
   }) => {
-    const items = sections ? sections.flatMap((section) => section.options) : (options ?? []);
-    return (
-      <div data-value={value}>
-        {sections?.map((section) => (
-          <div key={section.label} data-testid="select-group">
-            {section.label}
-          </div>
-        ))}
-        {items.map((option) => (
-          <button key={option.value} type="button" onClick={() => onChange(option.value)}>
-            {option.label}
-          </button>
-        ))}
-      </div>
+    // 分组按原结构渲染（不拍平），这样用例才能断言「某个角色确实落在它那一组里」。
+    const renderOption = (option: { value: string; label: string }) => (
+      <button key={option.value} type="button" onClick={() => onChange(option.value)}>
+        {option.label}
+      </button>
     );
+    if (sections) {
+      return (
+        <div data-value={value}>
+          {sections.map((section) => (
+            <div key={section.label} data-testid={`select-group-${section.label}`}>
+              <span>{section.label}</span>
+              {section.options.map(renderOption)}
+            </div>
+          ))}
+        </div>
+      );
+    }
+    return <div data-value={value}>{(options ?? []).map(renderOption)}</div>;
   },
 }));
 
@@ -153,30 +157,35 @@ describe("ReadingAppearanceEditor", () => {
     });
   });
 
-  it("角色下拉分组覆盖全部 13 个角色", () => {
+  it("角色下拉按 4 组覆盖全部 13 个角色，且每个角色落在自己的组里", () => {
     render(<ReadingAppearanceEditor showSample />);
-    for (const role of [
-      "title",
-      "h2",
-      "h3",
-      "h4",
-      "headingSmall",
-      "body",
-      "meta",
-      "quote",
-      "code",
-      "table",
-      "image",
-      "link",
-      "strong",
-    ]) {
-      expect(screen.getByText(`appearance_reading.role_${role}`)).toBeTruthy();
+    const expected: Record<string, string[]> = {
+      headings: ["title", "h2", "h3", "h4", "headingSmall"],
+      paragraphs: ["body", "meta"],
+      blocks: ["quote", "code", "table", "image"],
+      inline: ["link", "strong"],
+    };
+    const seen = new Set<string>();
+    for (const [group, roles] of Object.entries(expected)) {
+      const groupNode = screen.getByTestId(
+        `select-group-appearance_reading.role_group_${group}`,
+      );
+      for (const role of roles) {
+        // 组标题也在组容器里，所以限定查 button
+        const option = within(groupNode).getByRole("button", {
+          name: `appearance_reading.role_${role}`,
+        });
+        expect(option).toBeTruthy();
+        seen.add(role);
+      }
     }
-    // 光是 13 项都在还不够：全塞进一个无分组的 section 也能过，所以再断言 4 个组标题确实渲染了
-    for (const group of ["headings", "paragraphs", "blocks", "inline"]) {
-      expect(screen.getByText(`appearance_reading.role_group_${group}`)).toBeTruthy();
-    }
-    expect(screen.getAllByTestId("select-group")).toHaveLength(4);
+    // 13 个角色一个不多一个不少，且没有落单到组外的
+    expect(seen.size).toBe(13);
+    const rendered = screen
+      .getAllByRole("button")
+      .map((button) => button.textContent ?? "")
+      .filter((label) => label.startsWith("appearance_reading.role_") && label !== "appearance_reading.role_reset");
+    expect(rendered).toHaveLength(13);
   });
 
   it("没有任何覆盖时「全部恢复默认」不可点", () => {

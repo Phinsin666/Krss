@@ -9,7 +9,7 @@ import { Select, type SelectSection } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useReadingStyleEditor } from "@/hooks/useReadingStyleEditor";
 import { useUISettingKey } from "@/hooks/useUISettings";
-import { resolveRoleDefaults, type ReadingRole } from "@/lib/reading-style";
+import { isReadingRole, resolveRoleDefaults, type ReadingRole } from "@/lib/reading-style";
 import { cn } from "@/lib/utils";
 
 /**
@@ -70,8 +70,11 @@ export function ReadingAppearanceEditor({
       typeof entryLineHeight === "number" && entryLineHeight > 0 ? entryLineHeight : 1.8,
   });
 
+  // 分组 id 用固定 slug，不拿翻译文案当集合标识：换语言时 id 不变，也不会因为两种语言把两组
+  // 翻成同一个词而撞车。
   const roleSections: SelectSection[] = [
     {
+      id: "headings",
       label: t("appearance_reading.role_group_headings"),
       options: ["title", "h2", "h3", "h4", "headingSmall"].map((r) => ({
         value: r,
@@ -79,6 +82,7 @@ export function ReadingAppearanceEditor({
       })),
     },
     {
+      id: "paragraphs",
       label: t("appearance_reading.role_group_paragraphs"),
       options: ["body", "meta"].map((r) => ({
         value: r,
@@ -86,6 +90,7 @@ export function ReadingAppearanceEditor({
       })),
     },
     {
+      id: "blocks",
       label: t("appearance_reading.role_group_blocks"),
       options: ["quote", "code", "table", "image"].map((r) => ({
         value: r,
@@ -93,6 +98,7 @@ export function ReadingAppearanceEditor({
       })),
     },
     {
+      id: "inline",
       label: t("appearance_reading.role_group_inline"),
       options: ["link", "strong"].map((r) => ({
         value: r,
@@ -109,7 +115,11 @@ export function ReadingAppearanceEditor({
         className="min-w-0 flex-1"
         ariaLabel={t("appearance_reading.role_select_label")}
         value={role}
-        onChange={(value) => setRole(value as ReadingRole)}
+        onChange={(value) => {
+          // 单选分支在极少数情况（清除/异常 key）会回 ""；直接断言会把 role 写成空串，
+          // 面板取不到 `role_` 键就成破坏态，所以先过一遍角色守卫。
+          if (isReadingRole(value)) setRole(value);
+        }}
         sections={roleSections}
       />
       <TooltipProvider delayDuration={300}>

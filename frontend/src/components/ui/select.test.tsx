@@ -6,6 +6,9 @@ import { Select, type SelectSection } from "./select";
 /**
  * 这一层是真组件测试（不 mock HeroUI）：`ReadingAppearanceEditor` 那边把 Select mock 成按钮列表，
  * 分组渲染、空串哨兵、选中回写这些**只有真组件才会出错**的部分覆盖不到。
+ *
+ * 未覆盖「多选 + sections」：react-aria 的 ListBox 在 jsdom 里点选项只改 aria-selected、
+ * 不触发 onSelectionChange（真浏览器正常，e2e 已实测），写出来是假绿用例，故不写。
  */
 
 const sections: SelectSection[] = [
