@@ -45,6 +45,13 @@ describe("readingStyleToCss · 生成按角色 CSS", () => {
     expect(css).toContain("font-weight: 700");
   });
 
+  it("加粗规则同时覆盖 <strong> 与 <b>（生产库大量文章用 <b>）", () => {
+    const css = readingStyleToCss({ strong: { fontWeight: 900, color: "#222222" } });
+    expect(css).toContain(".reading-prose.reading-prose :where(strong, b) {");
+    expect(css).toContain("font-weight: 900");
+    expect(css).toContain("color: #222222");
+  });
+
   it("链接 underline=false → text-decoration-line: none", () => {
     const css = readingStyleToCss({
       link: { underline: false, underlineOffset: 2, color: "#3366cc" },

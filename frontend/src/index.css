@@ -1063,7 +1063,10 @@ body.mobile-document-scroll-locked {
   color: var(--reading-body-color, color-mix(in srgb, var(--foreground) 68%, transparent));
 }
 
-.reading-prose strong {
+/* `<b>` 与 `<strong>` 一起写：生产库里 1060 篇用 <b>、775 篇用 <strong>，
+   Tailwind typography 只覆盖 strong，<b> 会掉回浏览器默认的 bolder + 继承的
+   68% 正文色 —— 表现为「加粗设置对一部分文章不生效、颜色还偏浅」。 */
+.reading-prose :where(strong, b) {
   font-weight: var(--reading-strong-font-weight, 800);
   /* 「正文加粗字体颜色」有值时由 ArticleProse 以 --reading-strong-color 下发；
      缺省回退到前景色，保持现状不变。 */

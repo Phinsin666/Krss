@@ -149,7 +149,7 @@ export function ArticleProse({
         ...(bodyStyle.letterSpacing !== undefined
           ? { letterSpacing: `${bodyStyle.letterSpacing}px` }
           : {}),
-        // 加粗色：以 CSS 变量下发，`.reading-prose strong` 通过回退消费。
+        // 加粗色：以 CSS 变量下发，`.reading-prose :where(strong, b)` 通过回退消费。
         ...(strongColor
           ? ({ "--reading-strong-color": strongColor } as CSSProperties)
           : {}),

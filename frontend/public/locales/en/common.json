@@ -1272,6 +1272,7 @@
     "role_prop_fontFamily": "Font",
     "role_prop_fontSize": "Size",
     "role_prop_fontWeight": "Weight",
+    "role_prop_fontWeight_hint": "Most Chinese fonts have only regular and bold, so 600 and up usually look identical",
     "role_prop_lineHeight": "Line height",
     "role_prop_color": "Color",
     "role_prop_letterSpacing": "Letter spacing",

@@ -841,13 +841,17 @@ export function readingStyleToCss(
     add(".reading-prose.reading-prose :where(a)", d);
   }
 
-  // 加粗
+  // 加粗：`<b>` 与 `<strong>` 必须同权。生产库里 1060 篇用 `<b>`、775 篇用
+  // `<strong>`，Tailwind typography 只给 strong 写了规则，`<b>` 只能吃浏览器默认
+  // 的 `font-weight: bolder`（≈700）并继承正文 68% 前景色 —— 表现为「加粗设置
+  // 对三分之一的文章无效、而且颜色比别的加粗浅」。这里用 `:where(strong, b)`
+  // 把两个标签合并成一条规则（特异度仍是双写类名的 (0,2,0)）。
   if (s.strong) {
     const st = s.strong;
     const d: string[] = [];
     if (st.fontWeight !== undefined) d.push(`font-weight: ${st.fontWeight}`);
     if (st.color) d.push(`color: ${st.color}`);
-    add(".reading-prose.reading-prose strong", d);
+    add(".reading-prose.reading-prose :where(strong, b)", d);
   }
 
   return rules.join("\n");

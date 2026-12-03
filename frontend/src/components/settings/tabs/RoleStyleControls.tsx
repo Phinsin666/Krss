@@ -190,7 +190,11 @@ export function RoleStyleControls({
           <RolePropRow
             key={prop}
             label={t(`appearance_reading.role_prop_${prop}`)}
-
+            hint={
+              prop === "fontWeight" || prop === "headerFontWeight"
+                ? t("appearance_reading.role_prop_fontWeight_hint")
+                : undefined
+            }
           >
             <div className="flex items-center gap-1">
               {renderControl(prop)}

@@ -111,11 +111,12 @@ export function ReadingStylePreview({
       </header>
       <div className={ARTICLE_PROSE_CLASS} style={bodyStyle}>
         <p>
-          这是一段正文示例，包含<strong>加粗文字</strong>和
+          这是一段正文示例，包含<strong>加粗文字</strong>、
+          <b>加粗标签文字</b>和
           <a href="#preview" onClick={(event) => event.preventDefault()}>
             一个链接
           </a>
-          ，方便观察正文、加粗与链接各自的角色样式。
+          ，方便观察正文、加粗与链接各自的角色样式（两种加粗标签应完全一致）。
         </p>
         <h2>二级标题示例</h2>
         <p>第二段正文，用来看行距与段间距是否顺眼。调整上方任一角色，立即生效。</p>

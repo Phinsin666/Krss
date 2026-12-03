@@ -1269,6 +1269,7 @@
     "role_prop_fontFamily": "字体",
     "role_prop_fontSize": "字号",
     "role_prop_fontWeight": "字重",
+    "role_prop_fontWeight_hint": "中文字体多数只有常规/粗体两档，600 以上通常看不出差别",
     "role_prop_lineHeight": "行高",
     "role_prop_color": "颜色",
     "role_prop_letterSpacing": "字距",
