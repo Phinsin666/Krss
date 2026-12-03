@@ -281,6 +281,45 @@ export const ROLE_DEFAULTS: Partial<
   strong: { fontWeight: 800 },
 };
 
+/**
+ * 按当前正文基准字号解析某个角色的「真实默认值」。
+ *
+ * L0 里不少角色的尺寸是相对正文字号的 em：小标题 1.5em、引用 1em、表格 0.875em、
+ * 正文段落下间距 1.25em、h2 上下间距 2em/1em。用户改过全局字号后，这些默认值会随之变化，
+ * 控件上必须显示当前真实值，否则「恢复默认」看起来仍然跳变、显示也不准。
+ * 只覆盖随基准变化的项；标题、元信息、代码、图片、链接等固定像素的仍用 ROLE_DEFAULTS。
+ */
+export function resolveRoleDefaults(
+  role: ReadingRole,
+  base: { fontSize: number; lineHeight?: number },
+): Partial<Record<RoleStyleKey, RoleDefaultValue>> {
+  const fontSize = Number.isFinite(base.fontSize) && base.fontSize > 0 ? base.fontSize : 16;
+  const lineHeight =
+    Number.isFinite(base.lineHeight) && (base.lineHeight as number) > 0
+      ? (base.lineHeight as number)
+      : 1.8;
+  const defaults: Partial<Record<RoleStyleKey, RoleDefaultValue>> = {
+    ...(ROLE_DEFAULTS[role] ?? {}),
+  };
+  if (role === "body") {
+    // 正文段落默认 margin-bottom 1.25em。
+    defaults.marginBottom = Math.round(fontSize * 1.25);
+  }
+  if (role === "heading") {
+    // h2 = 1.5em，上下间距分别为 h2 的 2em / 1em → 正文字号的 3em / 1.5em。
+    defaults.marginTop = Math.round(fontSize * 3);
+    defaults.marginBottom = Math.round(fontSize * 1.5);
+  }
+  if (role === "quote") {
+    defaults.fontSize = Math.round(fontSize);
+    defaults.lineHeight = lineHeight;
+  }
+  if (role === "table") {
+    defaults.fontSize = Math.round(fontSize * 0.875);
+  }
+  return defaults;
+}
+
 /** 只读元信息（供设置页 / 就地编辑生成控件）：角色允许的属性 + 每个属性的类型与区间。 */
 export function getRoleDef(role: ReadingRole): {
   props: RoleStyleKey[];

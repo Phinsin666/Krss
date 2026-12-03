@@ -7,7 +7,7 @@ import { Select } from "@/components/ui/select";
 import { EntryColorPicker } from "@/components/settings/tabs/EntryColorPicker";
 import { useLocalFonts } from "@/hooks/useLocalFonts";
 import { getRoleDef, ROLE_DEFAULTS, type ReadingRole, type RoleStyle } from "@/lib/reading-style";
-import type { RoleStyleKey } from "@/lib/reading-style";
+import type { RoleDefaultValue, RoleStyleKey } from "@/lib/reading-style";
 import { localFontValue, readingFonts } from "@/lib/reading-fonts";
 
 /**
@@ -51,15 +51,18 @@ export function RoleStyleControls({
   role,
   value,
   onSetProp,
+  defaultOverrides,
 }: {
   role: ReadingRole;
   value: RoleStyle;
   onSetProp: (prop: RoleStyleKey, value: unknown) => void;
+  /** 随全局字号变化的动态默认值（覆盖 ROLE_DEFAULTS 中同类项）。 */
+  defaultOverrides?: Partial<Record<RoleStyleKey, RoleDefaultValue>>;
 }) {
   const { t } = useTranslation();
   const localFonts = useLocalFonts();
   const { props, defs } = getRoleDef(role);
-  const defaults = ROLE_DEFAULTS[role] ?? {};
+  const defaults = { ...(ROLE_DEFAULTS[role] ?? {}), ...(defaultOverrides ?? {}) };
 
   const fontFamilyOptions = [
     { value: "", label: t("appearance_reading.entry_color_follow_default") },

@@ -2,7 +2,7 @@ import { Button } from "@heroui/react";
 import { useTranslation } from "react-i18next";
 
 import { RoleStyleControls } from "@/components/settings/tabs/RoleStyleControls";
-import type { ReadingRole, RoleStyle, RoleStyleKey } from "@/lib/reading-style";
+import type { ReadingRole, RoleDefaultValue, RoleStyle, RoleStyleKey } from "@/lib/reading-style";
 
 /**
  * 「单个角色的属性编辑面板」——设置页右栏与正文就地编辑的悬浮检查器共用。
@@ -16,17 +16,25 @@ export function ReadingRolePanel({
   onSetProp,
   onReset,
   canReset,
+  defaultOverrides,
 }: {
   role: ReadingRole;
   value: RoleStyle;
   onSetProp: (prop: RoleStyleKey, value: unknown) => void;
   onReset: () => void;
   canReset: boolean;
+  /** 随全局字号变化的动态默认值。 */
+  defaultOverrides?: Partial<Record<RoleStyleKey, RoleDefaultValue>>;
 }) {
   const { t } = useTranslation();
   return (
     <div className="space-y-2">
-      <RoleStyleControls role={role} value={value} onSetProp={onSetProp} />
+      <RoleStyleControls
+        role={role}
+        value={value}
+        onSetProp={onSetProp}
+        defaultOverrides={defaultOverrides}
+      />
       <div className="flex items-center justify-between gap-2 px-1">
         <p className="text-xs text-muted-foreground">
           {t("appearance_reading.role_default_hint")}

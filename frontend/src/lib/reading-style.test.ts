@@ -7,6 +7,7 @@ import {
   resolveReadingStyle,
   sanitizeReadingStyle,
   getRoleDef,
+  resolveRoleDefaults,
 } from "@/lib/reading-style";
 
 describe("sanitizeReadingStyle", () => {
@@ -198,5 +199,44 @@ describe("ROLE_DEFAULTS 默认值", () => {
     expect(ROLE_DEFAULTS.table).toMatchObject({ fontSize: 14, paddingX: 8, paddingY: 8 });
     // 真实文章图片被 figure 包裹，img 自身无内外边距
     expect(ROLE_DEFAULTS.image).toMatchObject({ borderRadius: 4, marginTop: 0, marginBottom: 0 });
+  });
+});
+
+describe("resolveRoleDefaults 随全局字号变化", () => {
+  it("基准 16px 时与 ROLE_DEFAULTS 一致", () => {
+    expect(resolveRoleDefaults("heading", { fontSize: 16 })).toMatchObject({
+      marginTop: 48,
+      marginBottom: 24,
+    });
+    expect(resolveRoleDefaults("body", { fontSize: 16 })).toMatchObject({ marginBottom: 20 });
+    expect(resolveRoleDefaults("quote", { fontSize: 16, lineHeight: 1.8 })).toMatchObject({
+      fontSize: 16,
+      lineHeight: 1.8,
+    });
+    expect(resolveRoleDefaults("table", { fontSize: 16 })).toMatchObject({ fontSize: 14 });
+  });
+
+  it("基准 15px 时按 em 换算（h2 22.5px → 上 45 / 下 23、正文段距 19、表格 13、引用 15）", () => {
+    expect(resolveRoleDefaults("heading", { fontSize: 15 })).toMatchObject({
+      marginTop: 45,
+      marginBottom: 23,
+    });
+    expect(resolveRoleDefaults("body", { fontSize: 15 })).toMatchObject({ marginBottom: 19 });
+    expect(resolveRoleDefaults("quote", { fontSize: 15, lineHeight: 1.8 })).toMatchObject({
+      fontSize: 15,
+      lineHeight: 1.8,
+    });
+    expect(resolveRoleDefaults("table", { fontSize: 15 })).toMatchObject({ fontSize: 13 });
+  });
+
+  it("非法基准回落到 16px / 1.8", () => {
+    expect(resolveRoleDefaults("heading", { fontSize: 0 })).toMatchObject({
+      marginTop: 48,
+      marginBottom: 24,
+    });
+    expect(resolveRoleDefaults("quote", { fontSize: Number.NaN, lineHeight: 0 })).toMatchObject({
+      fontSize: 16,
+      lineHeight: 1.8,
+    });
   });
 });

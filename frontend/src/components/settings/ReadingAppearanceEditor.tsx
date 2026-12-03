@@ -6,7 +6,7 @@ import { ReadingStylePreview } from "@/components/settings/tabs/ReadingStylePrev
 import { ReadingRolePanel } from "@/components/settings/tabs/ReadingRolePanel";
 import { useReadingStyleEditor } from "@/hooks/useReadingStyleEditor";
 import { useUISettingKey } from "@/hooks/useUISettings";
-import { READING_ROLES, type ReadingRole } from "@/lib/reading-style";
+import { READING_ROLES, resolveRoleDefaults, type ReadingRole } from "@/lib/reading-style";
 import { cn } from "@/lib/utils";
 
 /**
@@ -58,6 +58,13 @@ export function ReadingAppearanceEditor({
     entryBoldFontColor,
   };
 
+  // 小标题/引用/表格/正文段间距等默认值随全局字号变化，控件上要显示当前真实值。
+  const roleDefaults = resolveRoleDefaults(role, {
+    fontSize: typeof entryFontSize === "number" && entryFontSize > 0 ? entryFontSize : 16,
+    lineHeight:
+      typeof entryLineHeight === "number" && entryLineHeight > 0 ? entryLineHeight : 1.8,
+  });
+
   const roleRail = (
     <div
       className="flex flex-wrap gap-1"
@@ -85,6 +92,7 @@ export function ReadingAppearanceEditor({
       onSetProp={(prop, value) => setProp(role, prop, value)}
       onReset={() => resetRole(role)}
       canReset={hasRoleOverride(role)}
+      defaultOverrides={roleDefaults}
     />
   );
 
