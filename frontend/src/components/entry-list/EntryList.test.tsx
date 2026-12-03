@@ -131,6 +131,15 @@ vi.mock("./EntryListHeader", () => ({
   ),
 }));
 
+// inoreader 行本体依赖大量真实 hook（菜单/过滤/插件…），本文件只验证
+// 「非虚拟分支外层带 data-index（供翻译排队扫描）」，故换成最简桩：
+// 根元素带 data-entry-id（与真实行一致，供滚动/标读逻辑用）。
+vi.mock("./ArticlePlainList", () => ({
+  ArticlePlainListRow: ({ entry }: { entry: Entry }) => (
+    <div data-entry-id={entry.id} data-testid="article-plain-row" />
+  ),
+}));
+
 // 通知视图的时间线：单测只关心「哪个视图走哪条分支 + 设置有没有透传」，
 // 时间线内部的行为由 NotificationTimeline.test.tsx 自己覆盖。
 vi.mock("./NotificationTimeline", () => ({
@@ -473,6 +482,38 @@ describe("EntryList translation scheduling", () => {
       }>;
     const ids = calledArticles.map((article) => article.id);
     expect(ids.filter((id) => id === "1")).toHaveLength(1);
+  });
+
+  it("非虚拟（移动端合列）的 inoreader 行外层带 data-index，供翻译排队扫描", () => {
+    setUISetting("articleLayout", "inoreader");
+    setUISetting("articlePushDirection", "down");
+    try {
+      const { container } = render(
+        <EntryList
+          {...defaultProps}
+          isMobile
+          renderInlineContent={() => <div data-testid="inline-pane" />}
+        />,
+      );
+
+      const list = container.querySelector(
+        '[data-testid="article-plain-list"]',
+      );
+      expect(list).not.toBeNull();
+
+      // 每行外层包裹 div 带绝对下标（从 0 起），行本体在其内部
+      const firstWrapper = list?.querySelector('[data-index="0"]');
+      expect(firstWrapper).not.toBeNull();
+      expect(
+        firstWrapper?.querySelector('[data-entry-id="1"]'),
+      ).not.toBeNull();
+
+      // 同一元素只带一个 data-index，不会重复命中导致同一行被翻两次
+      expect(container.querySelectorAll('[data-index="0"]')).toHaveLength(1);
+    } finally {
+      setUISetting("articleLayout", "list");
+      setUISetting("articlePushDirection", "right");
+    }
   });
 
   it("没有选中文章时只翻译可视项", async () => {
