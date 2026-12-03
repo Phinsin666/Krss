@@ -1241,18 +1241,34 @@ export const EntryListItemBase = forwardRef<HTMLDivElement, EntryListItemProps>(
               )}
             >
               <div className="min-w-0 flex-1">
-                {/* 标题 */}
-                <div
-                  className={cn(
-                    // 已读/未读的粗细与 Web 端保持一致：字重恒为 font-semibold，只用颜色区分。
-                    // （Web 端就是这套：改字重会让同一条标题的换行变化，进而卡片高度跳动 —— 旧 BUG-2。
-                    //   移动端直接复用 Web 端的这套写法，不再单独切字重。）
-                    "text-[16px] font-semibold leading-[23px] wrap-anywhere sm:text-base sm:leading-6",
-                    titleContainsUrl ? "line-clamp-3" : "line-clamp-2",
-                    isUnread ? "text-foreground" : "text-muted-foreground",
+                {/* 标题 + 译文徽章同一行（用户 2026-12-03：徽章放标题栏后面，
+                    不要塞在摘要行里）。徽章不放进 line-clamp 的标题块内，
+                    否则标题占满两行时会被裁掉；用 flex 让它贴标题行右端。 */}
+                <div className="flex items-start gap-1">
+                  <div
+                    className={cn(
+                      // 已读/未读的粗细与 Web 端保持一致：字重恒为 font-semibold，只用颜色区分。
+                      // （Web 端就是这套：改字重会让同一条标题的换行变化，进而卡片高度跳动 —— 旧 BUG-2。
+                      //   移动端直接复用 Web 端的这套写法，不再单独切字重。）
+                      "min-w-0 flex-1 text-[16px] font-semibold leading-[23px] wrap-anywhere sm:text-base sm:leading-6",
+                      titleContainsUrl ? "line-clamp-3" : "line-clamp-2",
+                      isUnread ? "text-foreground" : "text-muted-foreground",
+                    )}
+                  >
+                    {displayTitle || fallbackTitle}
+                  </div>
+                  {/* REQ3：摘要是机器翻译时挂三态标记（位置跟标题同行，见上） */}
+                  {summaryBadgeState && (
+                    <MachineTranslatedBadge
+                      state={summaryBadgeState}
+                      error={summaryStatus?.error}
+                      service={summaryStatus?.service}
+                      provider={summaryStatus?.provider}
+                      model={summaryStatus?.model}
+                      variant="summary"
+                      className="mt-1 shrink-0"
+                    />
                   )}
-                >
-                  {displayTitle || fallbackTitle}
                 </div>
 
               {/* 摘要（行数可在 设置 → 外观 里调，0 = 不显示） */}
@@ -1273,18 +1289,6 @@ export const EntryListItemBase = forwardRef<HTMLDivElement, EntryListItemProps>(
                   >
                     {displaySummary}
                   </div>
-                  {/* REQ3：摘要是机器翻译时挂三态标记 */}
-                  {summaryBadgeState && (
-                    <MachineTranslatedBadge
-                      state={summaryBadgeState}
-                      error={summaryStatus?.error}
-                      service={summaryStatus?.service}
-                      provider={summaryStatus?.provider}
-                      model={summaryStatus?.model}
-                      variant="summary"
-                      className="mt-0.5 shrink-0"
-                    />
-                  )}
                 </div>
               )}
 

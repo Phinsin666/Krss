@@ -55,6 +55,8 @@ vi.mock("./hover-preview", () => ({
 }));
 
 import { VideoCard } from "./VideoCard";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { useTranslationStore } from "@/stores/translation-store";
 
 function makeEntry(overrides: Partial<Entry>): Entry {
   return {
@@ -79,6 +81,13 @@ describe("VideoCard", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     r18State.value = false;
+    // 翻译 store 是全局单例：每个用例前清空，免得上一条的译文串到下一例。
+    useTranslationStore.setState({
+      data: {},
+      disabled: new Set<string>(),
+      statuses: {},
+      aiSummaryStatuses: {},
+    });
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -180,5 +189,71 @@ describe("VideoCard", () => {
     fireEvent.click(screen.getByTestId("video-card"));
     expect(onOpen).toHaveBeenCalledTimes(1);
     expect(onOpen).toHaveBeenCalledWith("1");
+  });
+
+  it("没有译文时显示原文标题，且不挂机器翻译徽章", () => {
+    const { container } = render(
+      <VideoCard entry={makeEntry({})} feed={feed} onOpen={() => undefined} />,
+    );
+    expect(screen.getByText("一个视频标题")).toBeTruthy();
+    expect(container.querySelector("[data-machine-translated]")).toBeNull();
+  });
+
+  it("store 里有目标语言译文时显示译文标题，并显示 done 态徽章", () => {
+    useTranslationStore
+      .getState()
+      .setTranslation("1", "zh-CN", { title: "翻译后的视频标题", summary: null });
+    const { container } = render(
+      <TooltipProvider>
+        <VideoCard
+          entry={makeEntry({})}
+          feed={feed}
+          onOpen={() => undefined}
+          targetLanguage="zh-CN"
+        />
+      </TooltipProvider>,
+    );
+    expect(screen.getByText("翻译后的视频标题")).toBeTruthy();
+    expect(screen.queryByText("一个视频标题")).toBeNull();
+    const badge = container.querySelector("[data-machine-translated]");
+    expect(badge?.getAttribute("data-translation-state")).toBe("done");
+  });
+
+  it("译文语言与 targetLanguage 不匹配时不采用（避免把英文译文顶到中文列表上）", () => {
+    useTranslationStore
+      .getState()
+      .setTranslation("1", "en", { title: "Translated title", summary: null });
+    const { container } = render(
+      <VideoCard
+        entry={makeEntry({})}
+        feed={feed}
+        onOpen={() => undefined}
+        targetLanguage="zh-CN"
+      />,
+    );
+    expect(screen.getByText("一个视频标题")).toBeTruthy();
+    expect(container.querySelector("[data-machine-translated]")).toBeNull();
+  });
+
+  it("条目被手动关掉翻译（store.disabled）时即使有译文也回退原文", () => {
+    useTranslationStore
+      .getState()
+      .setTranslation("1", "zh-CN", { title: "翻译后的视频标题", summary: null });
+    useTranslationStore.getState().disableTranslation("1");
+    const { container } = render(
+      <VideoCard
+        entry={makeEntry({})}
+        feed={feed}
+        onOpen={() => undefined}
+        targetLanguage="zh-CN"
+      />,
+    );
+    expect(screen.getByText("一个视频标题")).toBeTruthy();
+    expect(container.querySelector("[data-machine-translated]")).toBeNull();
+  });
+
+  it("卡片根元素带 data-entry-id（列表翻译钩子按它算可见性）", () => {
+    render(<VideoCard entry={makeEntry({ id: "abc" })} feed={feed} onOpen={() => undefined} />);
+    expect(screen.getByTestId("video-card").getAttribute("data-entry-id")).toBe("abc");
   });
 });

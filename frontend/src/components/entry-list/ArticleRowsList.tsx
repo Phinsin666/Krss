@@ -11,6 +11,7 @@ import { useFeedMenuActions } from "@/hooks/useFeedMenuActions";
 import { useUISettingKey } from "@/hooks/useUISettings";
 import { useIsR18 } from "@/hooks/useIsR18";
 import { R18Blur } from "@/components/r18/R18Blur";
+import { useTranslationStore } from "@/stores/translation-store";
 import { getEntryImages } from "@/lib/extract-images";
 import { formatRelativeTime } from "@/lib/date-utils";
 import { cn } from "@/lib/utils";
@@ -18,6 +19,7 @@ import type { Entry, Feed } from "@/types/api";
 import { EntryContextMenuContent } from "./EntryListItem";
 import { RowQuickActions } from "./RowQuickActions";
 import { UnreadIndicator, unreadRowClass } from "./unread-indicator";
+import { MachineTranslatedBadge } from "./machine-translated-badge";
 
 interface ArticleRowsListRowProps {
   entry: Entry;
@@ -32,6 +34,8 @@ interface ArticleRowsListRowProps {
   isMobile?: boolean;
   /** 该订阅未读数（给「未读数」档角标用；圆点档不需要） */
   feedUnreadCount?: number;
+  /** 目标翻译语言（由 EntryList 统一算好传入，避免每行各订阅一次 useAISettings） */
+  targetLanguage?: string;
 }
 
 /**
@@ -50,6 +54,7 @@ export function ArticleRowsListRow({
   onMarkAboveEntry,
   isMobile = false,
   feedUnreadCount,
+  targetLanguage,
 }: ArticleRowsListRowProps) {
   const { t } = useTranslation();
   const unreadStyle = useUISettingKey("unreadStyle");
@@ -72,6 +77,22 @@ export function ArticleRowsListRow({
   const selected = entry.id === selectedEntryId;
   const isUnread = !entry.read;
   const feedName = feed?.title ?? "";
+
+  /**
+   * 译文标题直接读 store（与 EntryListItem 同口径）：
+   * - 正文页手动翻译也会写 store，列表要能立刻看到；
+   * - 用户手动关掉的条目 `getTranslation` 因 disabled 返回 undefined，不会误顶译文；
+   * - 阅读模式开时正文写的是 `${language}:readability` 槽，这里回退读它。
+   */
+  const translation = useTranslationStore((state) =>
+    targetLanguage
+      ? state.getTranslation(entry.id, targetLanguage) ??
+        state.getTranslation(entry.id, targetLanguage, true)
+      : undefined,
+  );
+  // 只有真的拿到译文标题才顶替原文 / 显示徽章；紧凑列表不显示「翻译中 / 失败」噪音。
+  const translatedTitle = translation?.title;
+  const displayTitle = translatedTitle ?? entry.title;
 
   return (
     <ContextMenu>
@@ -110,8 +131,15 @@ export function ArticleRowsListRow({
       </UnreadIndicator>
       <div className="flex min-w-0 flex-1 flex-col justify-center gap-1">
         <R18Blur active={r18}>
-        <div className="line-clamp-2 text-sm font-medium leading-snug text-foreground">
-          {entry.title || entry.url || ""}
+        {/* 标题 + 译文徽章：徽章不能放进 line-clamp 的标题块内（长标题占满两行时
+            会被裁掉）；用 flex 让它贴标题行右端、始终可见。 */}
+        <div className="flex items-start gap-1">
+          <div className="line-clamp-2 min-w-0 flex-1 text-sm font-medium leading-snug text-foreground">
+            {displayTitle || entry.url || ""}
+          </div>
+          {translatedTitle && (
+            <MachineTranslatedBadge state="done" className="mt-0.5 shrink-0" />
+          )}
         </div>
         </R18Blur>
         <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
@@ -150,6 +178,8 @@ interface ArticleRowsListProps {
   selectedEntryId?: string | null;
   onMarkAboveEntry?: (entryId: string) => void;
   isMobile?: boolean;
+  /** 目标翻译语言（直接透传给行，供单测/非 EntryList 调用方使用） */
+  targetLanguage?: string;
 }
 
 /** 文章「列表」布局的非虚拟列表容器（小列表 / 单测直接用）。 */
@@ -159,6 +189,7 @@ export function ArticleRowsList({
   selectedEntryId,
   onMarkAboveEntry,
   isMobile,
+  targetLanguage,
 }: ArticleRowsListProps) {
   return (
     <ul className="w-full" data-testid="article-rows-list">
@@ -171,6 +202,7 @@ export function ArticleRowsList({
             selectedEntryId={selectedEntryId}
             onMarkAboveEntry={onMarkAboveEntry}
             isMobile={isMobile}
+            targetLanguage={targetLanguage}
           />
         </li>
       ))}

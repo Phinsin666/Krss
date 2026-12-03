@@ -74,6 +74,17 @@ vi.mock("@/hooks/useGeneralSettings", () => ({
   useGeneralSettings: vi.fn(() => ({ data: { markReadOnScroll: false } })),
 }));
 
+vi.mock("@/hooks/useAISettings", () => ({
+  useAISettings: vi.fn(() => ({
+    data: { summaryLanguage: "zh-CN", autoTranslate: false },
+  })),
+}));
+
+// 列表标题翻译钩子在 PictureMasonry 里只是个接线点，单测里 mock 掉避免打真实接口
+vi.mock("@/hooks/useListTitleTranslations", () => ({
+  useListTitleTranslations: vi.fn(),
+}));
+
 vi.mock("@/hooks/useMasonryColumn", () => ({
   useMasonryColumn: vi.fn(() => ({ currentColumn: 2, isReady: true })),
 }));
@@ -110,6 +121,7 @@ vi.mock("@/components/entry-list/EntryListHeader", () => ({
 import { PictureMasonry } from "./PictureMasonry";
 import { useEntriesInfinite } from "@/hooks/useEntries";
 import { useGeneralSettings } from "@/hooks/useGeneralSettings";
+import { useListTitleTranslations } from "@/hooks/useListTitleTranslations";
 
 function makeEntry(id: string, read = false): Entry {
   return {
@@ -294,6 +306,18 @@ describe("PictureMasonry scroll mark read", () => {
     globalThis.MutationObserver = originalMutationObserver!;
     window.scrollTo = originalWindowScrollTo;
     vi.useRealTimers();
+  });
+
+  it("挂载列表标题翻译钩子（poolKey=picture，resetKey=筛选键）", () => {
+    render(<PictureMasonry {...defaultProps} />);
+
+    expect(useListTitleTranslations).toHaveBeenCalled();
+    const arg = vi.mocked(useListTitleTranslations).mock.calls.at(-1)?.[0];
+    expect(arg?.enabled).toBe(true);
+    expect(arg?.poolKey).toBe("picture");
+    expect(arg?.targetLanguage).toBe("zh-CN");
+    expect(arg?.autoTranslate).toBe(false);
+    expect(arg?.entries.map((e) => e.id)).toEqual(["1", "2", "3"]);
   });
 
   it("移动端使用文档滚动和固定顶栏", () => {

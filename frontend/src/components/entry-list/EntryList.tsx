@@ -2187,7 +2187,7 @@ export function EntryList({
                    没有缩略图、没有摘要、没有悬停浮层（就是图片视图「悬停大图」去掉悬停）。 */
                 <div className="w-full" data-testid="article-plain-list">
                   {inlineNoVirtual ? (
-                    entries.map((entry) => {
+                    entries.map((entry, index) => {
                       const row = (
                         <ArticlePlainListRow
                           entry={entry}
@@ -2198,13 +2198,20 @@ export function EntryList({
                           isMobile={isMobile}
                           onLongPress={handleEntryLongPress}
                           feedUnreadCount={unreadCounts?.counts?.[entry.feedId]}
+                          targetLanguage={targetLanguage}
                         />
                       );
                       return (
                         <Fragment key={entry.id}>
                           {/* 合列非虚拟（行全量挂载）：离屏行用 content-visibility 跳过
                               渲染/绘制，等价于「渲染层虚拟化」，避免几百行同屏布局。 */}
-                          <div className="[content-visibility:auto] [contain-intrinsic-size:auto_64px]">
+                          {/* data-index：非虚拟行本来没有虚拟容器的 [data-index]，
+                              这里的 IntersectionObserver 翻译排队就扫不到；补上绝对下标后
+                              与虚拟态同口径，移动端合列的行也能被翻译。 */}
+                          <div
+                            data-index={index}
+                            className="[content-visibility:auto] [contain-intrinsic-size:auto_64px]"
+                          >
                             {isMobile ? (
                               <MobileSwipeEntryRow entry={entry}>{row}</MobileSwipeEntryRow>
                             ) : (
@@ -2231,6 +2238,7 @@ export function EntryList({
                             isMobile={isMobile}
                             onLongPress={handleEntryLongPress}
                             feedUnreadCount={unreadCounts?.counts?.[entry.feedId]}
+                            targetLanguage={targetLanguage}
                           />
                         );
                         /* 手机档跟其它列表一致：左滑露出已读/星标 */
@@ -2253,9 +2261,13 @@ export function EntryList({
                    走通用虚拟容器（大列表性能），jsdom 测不到尺寸时内部全量渲染。 */
                 <div className="w-full" data-testid="article-rows-list">
                   {inlineNoVirtual ? (
-                    entries.map((entry) => (
+                    entries.map((entry, index) => (
                       <Fragment key={entry.id}>
-                        <div className="[content-visibility:auto] [contain-intrinsic-size:auto_88px]">
+                        {/* data-index：非虚拟 rows 行补上绝对下标，供翻译排队 IntersectionObserver 扫描（见上）。 */}
+                        <div
+                          data-index={index}
+                          className="[content-visibility:auto] [contain-intrinsic-size:auto_88px]"
+                        >
                           <ArticleRowsListRow
                             entry={entry}
                             feed={feedsMap.get(entry.feedId)}
@@ -2264,6 +2276,7 @@ export function EntryList({
                             onMarkAboveEntry={handleMarkAboveEntry}
                             isMobile={isMobile}
                             feedUnreadCount={unreadCounts?.counts?.[entry.feedId]}
+                            targetLanguage={targetLanguage}
                           />
                         </div>
                         {inlinePaneFor(entry.id)}
@@ -2284,6 +2297,7 @@ export function EntryList({
                             onMarkAboveEntry={handleMarkAboveEntry}
                             isMobile={isMobile}
                             feedUnreadCount={unreadCounts?.counts?.[entry.feedId]}
+                            targetLanguage={targetLanguage}
                           />
                           {inlinePaneFor(entry.id)}
                         </>

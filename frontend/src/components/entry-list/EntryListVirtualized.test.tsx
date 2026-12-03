@@ -96,6 +96,11 @@ vi.mock("@/services/translation-service", () => ({
 
 vi.mock("@/stores/translation-store", () => ({
   translationActions: { get: vi.fn(() => undefined), isDisabled: () => false },
+  // 行组件（ArticlePlainListRow / ArticleRowsListRow）现在会直接读 store 取译文标题；
+  // 本文件不测译文，给个返回 undefined 的选择器即可（无译文 → 走原文标题）。
+  useTranslationStore: (
+    selector: (state: { getTranslation: () => undefined }) => unknown,
+  ) => selector({ getTranslation: () => undefined }),
 }));
 
 vi.mock("./EntryListItem", async () => {
