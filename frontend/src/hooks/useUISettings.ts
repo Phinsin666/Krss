@@ -438,6 +438,10 @@ interface UISettings {
   /**
    * 进入文章时目录是否默认展开为悬浮面板（true）/ 收起为目录条（false，默认）。
    * 只决定「进场那一刻」的形态，和目录条自身的展开/收起是两回事。
+   *
+   * 2026-12-03：设置面板里的「文章目录」分组（含本项）已删除，**当前没有任何写入口**，
+   * 实际恒为默认 false（`App.tsx` 里不再从 store 读它）。保留字段只为兼容已同步的旧数据包
+   * 与 `EntryContent` / `EntryToc` 的既有 props 契约；若要恢复可调，得先补回设置入口。
    */
   tocDefaultExpanded: boolean;
   /** 目录条 / 面板的垂直位置比例（0–1，默认 0.5 = 居中），拖动后写回、跨设备同步 */
@@ -586,7 +590,6 @@ const SILENT_SAVE_UI_KEYS = new Set<string>([
   "iframeVideoHosts",
   "iframeUnknownClickToLoad",
   // 悬浮目录：拖动/固定/吸附在阅读区当场可见，不必每次弹「已保存」
-  // （tocDefaultExpanded 仍在设置面板里点，保留提示）
   "tocSide",
   "tocOffsetY",
   "tocPinned",
