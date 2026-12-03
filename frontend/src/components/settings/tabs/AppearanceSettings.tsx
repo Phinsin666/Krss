@@ -24,10 +24,6 @@ import {
   useUISettingKey,
   resolveGridStyle,
   resolvePictureLayout,
-  ENTRY_FONT_SIZE_MIN,
-  ENTRY_FONT_SIZE_MAX,
-  ENTRY_LINE_HEIGHT_MIN,
-  ENTRY_LINE_HEIGHT_MAX,
   resolveExperimentalLayoutVisibility,
   type ArticleLayout,
   type CardImageSize,
@@ -39,10 +35,10 @@ import {
 } from "@/hooks/useUISettings";
 import { useScrollReadSetting, type ScrollReadPerViewChoice } from "@/hooks/useScrollReadSetting";
 import { AccentColorPicker } from "@/components/settings/tabs/AccentColorPicker";
-import { EntryColorPicker } from "@/components/settings/tabs/EntryColorPicker";
 import { UnreadBadgeCustomizer } from "@/components/settings/tabs/UnreadBadgeCustomizer";
 import { EntryToolbarSettings } from "@/components/settings/tabs/EntryToolbarSettings";
-import { readingFonts } from "@/lib/reading-fonts";
+import { FontManagerDialog } from "@/components/settings/FontManagerDialog";
+import { ReadingAppearancePreviewCard } from "@/components/settings/ReadingAppearancePreviewCard";
 import type {
   TimelineCollapse,
   TimelineGranularity,
@@ -58,7 +54,7 @@ import {
 import { showToast } from "@/stores/toast-store";
 import type { ThemeMarketplaceItem } from "@/types/theme-marketplace";
 import { cn } from "@/lib/utils";
-import { AlertDialog, Button, Chip, Input, Label, NumberField, Skeleton, Spinner } from "@heroui/react";
+import { AlertDialog, Button, Chip, Input, Skeleton, Spinner } from "@heroui/react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { FeedAvatar } from "@/components/ui/feed-avatar";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -660,12 +656,7 @@ export function AppearanceSettings() {
   const queryClient = useQueryClient();
   const cardImageSize = useUISettingKey("cardImageSize");
   const cardPreviewLines = useUISettingKey("cardPreviewLines");
-  const entryFontFamily = useUISettingKey("entryFontFamily");
-  const entryFontSize = useUISettingKey("entryFontSize");
-  const entryLineHeight = useUISettingKey("entryLineHeight");
-  const entryFontColor = useUISettingKey("entryFontColor");
-  const entryBoldFontColor = useUISettingKey("entryBoldFontColor");
-  const entryFontWeight = useUISettingKey("entryFontWeight");
+  const [fontManagerOpen, setFontManagerOpen] = useState(false);
   const fetchReadableByView = useUISettingKey("fetchReadableByView");
   // 进视口预载（用户 2026-10-10 原话）：条目进列表视口就后台预载正文 / 摘要 / 翻译
   const entryPrefetch = useUISettingKey("entryPrefetch") !== false;
@@ -717,12 +708,6 @@ export function AppearanceSettings() {
     setTimelineSingleSideForView,
     setCardImageSize,
     setCardPreviewLines,
-    setEntryFontFamily,
-    setEntryFontSize,
-    setEntryLineHeight,
-    setEntryFontColor,
-    setEntryBoldFontColor,
-    setEntryFontWeight,
     setPictureLayout,
     setArticleLayout,
     setArticlePushDirection,
@@ -1096,108 +1081,27 @@ export function AppearanceSettings() {
       >
         <GroupLabel>{t("appearance_reading.group_typography")}</GroupLabel>
         <div className="divide-y divide-border/50">
-          <SettingRow label={t("appearance_reading.font_family")}>
-            <SegmentedControl
-              className="shrink-0"
-              value={entryFontFamily}
-              onValueChange={setEntryFontFamily}
-              options={readingFonts.map((font) => ({
-                value: font.value,
-                label: (
-                  <span style={font.stack ? { fontFamily: font.stack } : undefined}>
-                    {t(`reading_font.${font.labelKey}`)}
-                  </span>
-                ),
-              }))}
-            />
-          </SettingRow>
-
           <SettingRow
-            label={t("appearance_reading.font_size")}
-            hint={t("appearance_reading.font_size_hint")}
+            label={t("appearance_reading.font_manage_title")}
+            hint={t("appearance_reading.font_manage_desc")}
           >
-            <NumberField
-              value={entryFontSize}
-              minValue={ENTRY_FONT_SIZE_MIN}
-              maxValue={ENTRY_FONT_SIZE_MAX}
-              step={1}
-              onChange={(value) => setEntryFontSize(Number(value))}
-              className="w-32"
+            <Button
+              size="sm"
+              variant="tertiary"
+              onPress={() => setFontManagerOpen(true)}
             >
-              <Label className="sr-only">
-                {t("appearance_reading.font_size")}
-              </Label>
-              <NumberField.Group>
-                <NumberField.DecrementButton>-</NumberField.DecrementButton>
-                <NumberField.Input />
-                <NumberField.IncrementButton>+</NumberField.IncrementButton>
-              </NumberField.Group>
-            </NumberField>
+              {t("appearance_reading.font_manage")}
+            </Button>
           </SettingRow>
-
+          <FontManagerDialog
+            open={fontManagerOpen}
+            onOpenChange={setFontManagerOpen}
+          />
           <SettingRow
-            label={t("appearance_reading.line_height")}
-            hint={t("appearance_reading.line_height_hint")}
+            label={t("appearance_reading.roles_title")}
+            hint={t("appearance_reading.roles_description")}
           >
-            <NumberField
-              value={entryLineHeight}
-              minValue={ENTRY_LINE_HEIGHT_MIN}
-              maxValue={ENTRY_LINE_HEIGHT_MAX}
-              step={0.1}
-              formatOptions={{
-                minimumFractionDigits: 1,
-                maximumFractionDigits: 1,
-              }}
-              onChange={(value) => setEntryLineHeight(Number(value))}
-              className="w-32"
-            >
-              <Label className="sr-only">
-                {t("appearance_reading.line_height")}
-              </Label>
-              <NumberField.Group>
-                <NumberField.DecrementButton>-</NumberField.DecrementButton>
-                <NumberField.Input />
-                <NumberField.IncrementButton>+</NumberField.IncrementButton>
-              </NumberField.Group>
-            </NumberField>
-          </SettingRow>
-          <SettingRow
-            label={t("appearance_reading.entry_font_color")}
-            hint={t("appearance_reading.entry_color_hint")}
-          >
-            <EntryColorPicker
-              value={entryFontColor}
-              onChange={setEntryFontColor}
-              label={t("appearance_reading.entry_font_color")}
-              followLabel={t("appearance_reading.entry_color_follow_default")}
-              resetLabel={t("appearance_reading.entry_color_follow_default")}
-            />
-          </SettingRow>
-          <SettingRow
-            label={t("appearance_reading.entry_bold_font_color")}
-            hint={t("appearance_reading.entry_color_hint")}
-          >
-            <EntryColorPicker
-              value={entryBoldFontColor}
-              onChange={setEntryBoldFontColor}
-              label={t("appearance_reading.entry_bold_font_color")}
-              followLabel={t("appearance_reading.entry_color_follow_default")}
-              resetLabel={t("appearance_reading.entry_color_follow_default")}
-            />
-          </SettingRow>
-          <SettingRow label={t("appearance_reading.entry_font_weight")}>
-            <SegmentedControl
-              className="shrink-0"
-              value={String(entryFontWeight)}
-              onValueChange={(value) => setEntryFontWeight(Number(value))}
-              options={[
-                { value: "300", label: t("appearance_reading.entry_font_weight_300") },
-                { value: "400", label: t("appearance_reading.entry_font_weight_400") },
-                { value: "500", label: t("appearance_reading.entry_font_weight_500") },
-                { value: "600", label: t("appearance_reading.entry_font_weight_600") },
-                { value: "700", label: t("appearance_reading.entry_font_weight_700") },
-              ]}
-            />
+            <ReadingAppearancePreviewCard />
           </SettingRow>
           <SettingRow label={t("appearance_reading.ui_scale")}>
             <SegmentedControl
@@ -1377,6 +1281,7 @@ export function AppearanceSettings() {
             />
           </SettingRow>
         </div>
+
       </SectionCard>
 
       {/* 移动端样式：手机有独立入口（底栏），这里只决定侧栏是否重复显示、

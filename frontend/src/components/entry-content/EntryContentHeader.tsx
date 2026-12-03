@@ -8,6 +8,7 @@ import {
   Languages,
   Lightbulb,
   MoreHorizontal,
+  Baseline,
   Sparkles,
   Star,
   Type,
@@ -79,6 +80,10 @@ interface EntryContentHeaderProps {
   /** 问题③：翻译实际使用的服务/提供商/模型，用于顶栏 Tooltip（与列表徽章同口径）。 */
   translationUsage?: { service?: string; provider?: string; model?: string } | null;
   isMobile?: boolean;
+  /** 编辑外观（阶段④/⑥）：开关放在工具栏，由父级统一控制正文的就地编辑态 */
+  inlineEditVisible?: boolean;
+  inlineEditMode?: boolean;
+  onToggleInlineEdit?: () => void;
   onBack?: () => void;
   /**
    * 28-5：桌面第三栏（正文区）左上角的关闭按钮。
@@ -169,6 +174,9 @@ export function EntryContentHeader({
   summaryUsage,
   translationUsage,
   isMobile,
+  inlineEditVisible = false,
+  inlineEditMode = false,
+  onToggleInlineEdit,
   onBack,
   onClose,
   isOriginalSiteActive = false,
@@ -315,6 +323,7 @@ export function EntryContentHeader({
               >
                 <MoreHorizontal className="size-5" />
               </button>
+
             </div>
           </div>
         </div>
@@ -426,6 +435,21 @@ export function EntryContentHeader({
               setReadingSettingsOpen(true);
             }}
           />
+          {inlineEditVisible && onToggleInlineEdit ? (
+            <MobileActionSheetItem
+              icon={<Baseline className="size-5" />}
+              label={t(
+                inlineEditMode
+                  ? "appearance_reading.inline_exit"
+                  : "appearance_reading.inline_enter",
+              )}
+              selected={inlineEditMode}
+              onClick={() => {
+                setMoreOpen(false);
+                onToggleInlineEdit();
+              }}
+            />
+          ) : null}
           {safeUrl ? (
             <MobileActionSheetItem
               icon={<ExternalLink className="size-5" />}
@@ -582,6 +606,28 @@ export function EntryContentHeader({
           >
             <ExternalLink className="size-4 shrink-0" aria-hidden="true" />
             <span>{t("entry.open_original")}</span>
+          </DropdownMenuItem>
+        );
+      case "appearance":
+        // 正文外观（切标题/正文/引用/代码的内联编辑）只在正文场景可用；
+        // 移动端走独立操作表，不经过这里。
+        if (!inlineEditVisible || !onToggleInlineEdit) return null;
+        return (
+          <DropdownMenuItem
+            className={itemClass}
+            onSelect={() => {
+              setMoreOpen(false);
+              onToggleInlineEdit();
+            }}
+          >
+            <Baseline className="size-4 shrink-0" aria-hidden="true" />
+            <span>
+              {t(
+                inlineEditMode
+                  ? "appearance_reading.inline_exit"
+                  : "appearance_reading.inline_enter",
+              )}
+            </span>
           </DropdownMenuItem>
         );
       default:
@@ -846,6 +892,33 @@ export function EntryContentHeader({
           </a>
         );
 
+      case "appearance":
+        if (!inlineEditVisible || !onToggleInlineEdit) return null;
+        return (
+          <button
+            type="button"
+            onClick={onToggleInlineEdit}
+            title={t(
+              inlineEditMode
+                ? "appearance_reading.inline_exit"
+                : "appearance_reading.inline_enter",
+            )}
+            aria-label={t(
+              inlineEditMode
+                ? "appearance_reading.inline_exit"
+                : "appearance_reading.inline_enter",
+            )}
+            className={cn(
+              "no-drag-region flex size-9 items-center justify-center rounded-full transition-colors duration-200 active:scale-95",
+              inlineEditMode
+                ? "bg-item-active text-foreground"
+                : "text-muted-foreground hover:bg-item-hover hover:text-foreground",
+            )}
+          >
+            <Baseline className="size-5" />
+          </button>
+        );
+
       default:
         return null;
     }
@@ -922,7 +995,7 @@ export function EntryContentHeader({
 
           {/* REQ1：「更多」（三点）——收进这里的不常驻工具栏，但仍在一步可达；
               永久隐藏（placement: "hidden"）的连这里也不进。为后续插件/新按钮扩容。 */}
-          {moreMenuItems.length > 0 && (
+          {(moreMenuItems.length > 0) && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
@@ -947,6 +1020,7 @@ export function EntryContentHeader({
             variant="toolbar"
             selection={{ entryIds: [entry.id] }}
           />
+
         </div>
       </div>
     </div>

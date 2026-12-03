@@ -1,10 +1,13 @@
-import { Fragment, useEffect, useState, type ReactNode, type RefCallback } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode, type RefCallback, type MouseEvent as ReactMouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useEntryMeta } from "@/hooks/useEntryMeta";
 import { useFeeds } from "@/hooks/useFeeds";
 import { apiUrl } from "@/lib/server-url";
 import { isSafeUrl } from "@/lib/url";
 import type { ArticleContentBlock } from "@/components/ui/article-content";
+import { cn } from "@/lib/utils";
+import { findInlineRole, roleElements } from "@/lib/inline-role";
+import type { ReadingRole } from "@/lib/reading-style";
 import { CalendarIcon, ClockIcon } from "@/components/ui/icons";
 import { FeedIcon } from "@/components/ui/feed-icon";
 import { PluginSlot } from "@/plugins/PluginSlot";
@@ -14,6 +17,7 @@ import { useReaderTextRange } from "@/components/reader/useReaderTextRange";
 import { AiSummaryBox } from "./AiSummaryBox";
 import { BackToTopButton } from "./BackToTopButton";
 import { ArticleProse } from "./ArticleProse";
+import { ReadingInlineInspector, type InlineAnchor } from "./ReadingInlineInspector";
 import { SocialAuthorHeader } from "./SocialAuthorHeader";
 import type { Entry } from "@/types/api";
 
@@ -39,6 +43,8 @@ interface EntryContentBodyProps {
   summaryError?: string | null;
   /** 降级提示（如正文来自列表缓存、可能被截断） */
   notice?: string;
+  /** 编辑外观模式：由父级工具栏统一开关 */
+  editMode?: boolean;
 }
 
 export function EntryContentBody({
@@ -55,6 +61,7 @@ export function EntryContentBody({
   isLoadingSummary,
   summaryError,
   notice,
+  editMode: editModeProp,
 }: EntryContentBodyProps) {
   const { t } = useTranslation();
   const { publishedLong, readingTime } = useEntryMeta(entry, displayContent);
@@ -65,6 +72,108 @@ export function EntryContentBody({
     setIconFailed(false);
   }, [entry.feedId, sourceFeed?.iconPath]);
   const title = displayTitle ?? entry.title ?? t("entry.untitled");
+
+  // ── 正文就地编辑（阶段④）────────────────────────────────────────────
+  // 只在完整文章视图开放（内嵌时间线/社交视图不显示开关），避免抢走宿主交互。
+  const canInlineEdit = !embedded && !isSocial;
+  const articleRef = useRef<HTMLElement | null>(null);
+  const editMode = editModeProp ?? false;
+  const [inlineTarget, setInlineTarget] = useState<
+    { role: ReadingRole; anchor: InlineAnchor } | null
+  >(null);
+  // 同类联动高亮：悬浮某元素时给文中「同角色」的全部元素都加描边。
+  // 用 ref 记录当前已高亮的角色与元素集合，避免每次 mousemove 都全量查询；
+  // 高频移动用 requestAnimationFrame 合并，一帧内只按最终角色应用一次。
+  const hoverRoleRef = useRef<ReadingRole | null>(null);
+  const hoverElsRef = useRef<Element[]>([]);
+  const hoverRafRef = useRef<number | null>(null);
+  const pendingRoleRef = useRef<ReadingRole | null>(null);
+
+  const clearHover = () => {
+    if (hoverRafRef.current !== null) {
+      cancelAnimationFrame(hoverRafRef.current);
+      hoverRafRef.current = null;
+    }
+    pendingRoleRef.current = null;
+    for (const el of hoverElsRef.current) el.classList.remove("reading-role-hit");
+    hoverElsRef.current = [];
+    hoverRoleRef.current = null;
+  };
+
+  // 按角色把描边套到全部同类元素上；role 未变时直接返回（不重算）。
+  const applyHoverRole = (role: ReadingRole | null) => {
+    if (role === hoverRoleRef.current) return;
+    for (const el of hoverElsRef.current) el.classList.remove("reading-role-hit");
+    hoverElsRef.current = [];
+    hoverRoleRef.current = role;
+    if (!role || !articleRef.current) return;
+    const els = roleElements(articleRef.current, role);
+    for (const el of els) el.classList.add("reading-role-hit");
+    hoverElsRef.current = els;
+  };
+
+  // 卸载时清掉可能残留的描边与待执行的动画帧。
+  useEffect(() => {
+    return () => {
+      if (hoverRafRef.current !== null) cancelAnimationFrame(hoverRafRef.current);
+      hoverElsRef.current.forEach((el) => el.classList.remove("reading-role-hit"));
+      hoverElsRef.current = [];
+    };
+  }, []);
+
+  // 退出编辑态（工具栏关掉开关）时清掉描边/浮层。
+  useEffect(() => {
+    if (!editMode) {
+      clearHover();
+      setInlineTarget(null);
+    }
+  }, [editMode, clearHover]);
+
+  // 只负责给 <html> 打标记（CSS 兜底用），卸载时移除。
+  useEffect(() => {
+    if (editMode) document.documentElement.classList.add("reading-edit-active");
+    else document.documentElement.classList.remove("reading-edit-active");
+    return () => document.documentElement.classList.remove("reading-edit-active");
+  }, [editMode]);
+
+  const handleEditClick = (event: ReactMouseEvent) => {
+    if (!editMode || !articleRef.current) return;
+    const hit = findInlineRole(event.target as Element, articleRef.current);
+    if (!hit) return;
+    // 编辑态下任何点击都不该触发链接跳转/选中文本。
+    event.preventDefault();
+    event.stopPropagation();
+    // 打开检查器时把悬停高亮收敛到刚点中的角色（清掉之前的其它角色描边）。
+    clearHover();
+    applyHoverRole(hit.role);
+    const rect = hit.el.getBoundingClientRect();
+    setInlineTarget({
+      role: hit.role,
+      anchor: {
+        left: rect.left,
+        top: rect.top,
+        right: rect.right,
+        bottom: rect.bottom,
+        width: rect.width,
+        height: rect.height,
+      },
+    });
+  };
+
+  const handleEditHover = (event: ReactMouseEvent) => {
+    if (!editMode || !articleRef.current) return;
+    const hit = findInlineRole(event.target as Element, articleRef.current);
+    const role = hit?.role ?? null;
+    // 角色没变（在同类元素之间移动）且没有待执行的帧 → 高亮无需变化。
+    if (role === pendingRoleRef.current && hoverRafRef.current === null) return;
+    pendingRoleRef.current = role;
+    if (hoverRafRef.current !== null) return;
+    // 用一帧合并高频 mousemove：只按本帧最终角色查询一次同类元素。
+    hoverRafRef.current = requestAnimationFrame(() => {
+      hoverRafRef.current = null;
+      applyHoverRole(pendingRoleRef.current);
+    });
+  };
 
   // 正文栏页头的署名行：把「源 / 作者 / 日期 / 阅读时长」里实际存在的字段收进数组，
   // 再统一用 `·` 分隔，避免出现孤立的间隔符。
@@ -179,18 +288,25 @@ export function EntryContentBody({
         </div>
       )}
       <article
-        className={
+        ref={articleRef}
+        onClickCapture={canInlineEdit ? handleEditClick : undefined}
+        onMouseMove={canInlineEdit ? handleEditHover : undefined}
+        onMouseLeave={canInlineEdit ? clearHover : undefined}
+        onDragStart={canInlineEdit && editMode ? (e: React.DragEvent) => e.preventDefault() : undefined}
+        className={cn(
+          "entry-content nf-enter mx-auto w-full max-w-[clamp(45ch,60vw,65ch)] min-w-0 overflow-x-hidden px-4 pb-[calc(10rem+env(safe-area-inset-bottom))] sm:px-5",
           embedded
-            ? "entry-content nf-enter mx-auto w-full max-w-[clamp(45ch,60vw,65ch)] min-w-0 overflow-x-hidden px-4 pb-[calc(10rem+env(safe-area-inset-bottom))] pt-3 sm:px-5 md:pb-6"
-            : "entry-content nf-enter mx-auto w-full max-w-[clamp(45ch,60vw,65ch)] min-w-0 overflow-x-hidden px-4 pb-[calc(10rem+env(safe-area-inset-bottom))] pt-[calc(3.25rem+env(safe-area-inset-top))] sm:px-5 sm:pt-20 md:pb-20"
-        }
+            ? "pt-3 md:pb-6"
+            : "pt-[calc(3.25rem+env(safe-area-inset-top))] sm:pt-20 md:pb-20",
+          editMode && "reading-edit-mode",
+        )}
       >
         {/* 37-2：社交视图不显示标题（社交条目的标题多半就是正文开头），作者行改用订阅源头像 */}
         {isSocial ? (
           <SocialAuthorHeader entry={entry} content={displayContent} />
         ) : (
         <header className="mb-6">
-          <h1 className="text-[24px] font-semibold leading-[1.22] tracking-[-0.02em] text-foreground wrap-anywhere sm:text-[28px] sm:leading-[1.2]">
+          <h1 className="entry-title text-foreground wrap-anywhere">
             {entry.url && isSafeUrl(entry.url) ? (
               <a
                 href={entry.url}
@@ -206,7 +322,7 @@ export function EntryContentBody({
           </h1>
 
           {bylineFields.length > 0 && (
-            <div className="mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-2 text-[13px] leading-5 text-foreground/80">
+            <div className="entry-meta mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-2 text-foreground/80">
               {bylineFields.map((field, index) => (
                 <Fragment key={field.key}>
                   {index > 0 && (
@@ -259,6 +375,15 @@ export function EntryContentBody({
           }}
         />
       </div>
+
+      {inlineTarget && (
+        <ReadingInlineInspector
+          role={inlineTarget.role}
+          anchor={inlineTarget.anchor}
+          onClose={() => setInlineTarget(null)}
+        />
+      )}
+
       {scrollNode && <BackToTopButton scrollNode={scrollNode} />}
     </div>
   );

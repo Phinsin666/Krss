@@ -148,15 +148,14 @@ export function EntryColorPicker({
       <ColorPicker value={current} onChange={applyColor}>
         <ColorPicker.Trigger>
           <ColorSwatch className="size-7 rounded-full border border-border/60" />
+          {/*
+            触发器是弹层锚点，宽度一变弹层就重新定位（第一次选色时「跟随默认」→ hex 那一下最明显）。
+            所以两种状态都塞进同一个定宽容器（w-14 = 56px，「跟随默认」与 #000000 都放得下），锚点不动。
+          */}
           <Label className="text-xs text-muted-foreground">
-            {value ? (
-              // 定宽 + 等宽数字：触发器是弹层锚点，宽度随内容变会让面板左右抖。
-              <span className="inline-block w-[3.5rem] tabular-nums">
-                {value}
-              </span>
-            ) : (
-              followLabel
-            )}
+            <span className="inline-block w-14 truncate tabular-nums">
+              {value || followLabel}
+            </span>
           </Label>
         </ColorPicker.Trigger>
         <ColorPicker.Popover>

@@ -32,6 +32,7 @@ const ITEM_LABEL_KEYS: Record<EntryToolbarItemId, string> = {
   originalsite: "appearance_reading.entry_toolbar_item_originalsite",
   readable: "appearance_reading.entry_toolbar_item_readable",
   openexternal: "appearance_reading.entry_toolbar_item_openexternal",
+  appearance: "appearance_reading.entry_toolbar_item_appearance",
 };
 
 function ToolbarRow({

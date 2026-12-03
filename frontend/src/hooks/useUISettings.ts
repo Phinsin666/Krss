@@ -22,6 +22,11 @@ import {
 } from "@/lib/entry-toolbar";
 import type { ArticlePaneFrame } from "@/lib/article-pane-style";
 import { normalizeIframeVideoHost } from "@/lib/video-embed";
+import {
+  resolveReadingStyle,
+  sanitizeReadingStyle,
+  type ReadingStyleSettings,
+} from "@/lib/reading-style";
 
 export type CardImageSize = "none" | "small" | "large";
 export type ScrollReadOverride = "inherit" | "on" | "off";
@@ -283,6 +288,13 @@ interface UISettings {
   entryBoldFontColor: string;
   /** 正文字体粗细（300–700；默认 400 = 沿用现状，不改外观） */
   entryFontWeight: number;
+  /**
+   * ② 按角色（内容类型）的样式覆盖表：标题/元信息/正文/小标题/引用/代码/表格/图片/链接/加粗。
+   * 未设置的属性 = 沿用默认渲染（空对象 = 与改造前逐像素一致）。随 UISettings 整包存本地 +
+   * 走 `GET/PUT /api/settings/ui` 跨设备同步（shared 区）。旧的扁平 entry* 键作为迁移来源，
+   * 由 `resolveReadingStyle()` 回填到 body / strong 角色，见 lib/reading-style.ts。
+   */
+  readingStyle: ReadingStyleSettings;
   /**
    * 移动端：侧栏是否展示视图切换（内置四类 + 插件视图）。
    * 默认关 —— 底部内容轨才是手机上的主入口，侧栏再放一份只会重复。
@@ -642,6 +654,12 @@ function sanitizeBag(input: unknown): Record<string, unknown> {
 
   for (const [key, value] of Object.entries(input)) {
     const fallback = defaults[key];
+    // ② 按角色样式表：逐角色逐字段白名单 + 区间校验（对象型，不能走下面的浅合并，
+    // 否则脏角色/脏属性会被原样带进来）。
+    if (key === "readingStyle") {
+      out.readingStyle = sanitizeReadingStyle(value);
+      continue;
+    }
     // iframe 站点白名单：数组逐项归一成主机名，丢掉空值/非法值，去重。
     if (key === "iframeVideoHosts" && Array.isArray(value)) {
       const hosts: string[] = [];
@@ -834,6 +852,8 @@ export const defaultUISettings: UISettings = {
   entryFontColor: "",
   entryBoldFontColor: "",
   entryFontWeight: 400,
+  // ② 按角色样式覆盖表：默认空 = 全部沿用现状，不改外观。
+  readingStyle: {},
   mobileSidebarShowViews: false,
   mobileEntryMenuPlacement: "sheet",
   mobileSwipeActionStyle: "flat",
@@ -1127,6 +1147,19 @@ export function useUISettingKey<K extends keyof UISettings>(
 ): UISettings[K] {
   const settings = useUISettings();
   return settings[key];
+}
+
+/**
+ * ② 当前生效的按角色样式（已把旧扁平 entry* 键回填到 body / strong）。
+ * 未设置的字段不会出现在返回对象里 —— 消费方据此「有则覆盖、无则沿用默认」。
+ */
+export function getReadingStyle(settings: UISettings = cachedSettings): ReadingStyleSettings {
+  return resolveReadingStyle(settings.readingStyle, settings);
+}
+
+export function useReadingStyle(): ReadingStyleSettings {
+  const settings = useUISettings();
+  return resolveReadingStyle(settings.readingStyle, settings);
 }
 
 export function useUISettingActions() {

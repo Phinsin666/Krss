@@ -501,23 +501,59 @@ body.mobile-document-scroll-locked {
 }
 
 .entry-content {
-  --entry-border: --border;
-  --entry-muted: --muted;
-  --entry-link: --accent;
-  --entry-code-bg: color-mix(in srgb, var(--surface-secondary) 60%, transparent);
-  --entry-code-border: --border;
-  --entry-quote-bg: color-mix(in srgb, var(--surface-secondary) 45%, transparent);
-  --entry-table-head: color-mix(in srgb, var(--surface-secondary) 60%, transparent);
+  /* 正文外观自定义体系 · L0 令牌（--reading-*）。
+     每个令牌的默认值 = 改造前该属性实际渲染的值；改这里必须同步核对外观。
+     旧的一组 --entry-* 变量（--entry-border/--entry-muted/--entry-link/
+     --entry-code-bg/--entry-code-border/--entry-quote-bg/--entry-table-head）
+     全项目无人消费，已在 2026-12-02 的 L0 收口时删除，不要再加回来。 */
+  --reading-body-color: color-mix(in srgb, var(--foreground) 68%, transparent);
+  --reading-strong-color: var(--foreground);
+  --reading-strong-font-weight: 800;
+  --reading-code-font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo,
+    Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  --reading-code-font-size: 0.875rem;
+  --reading-code-line-height: 1.6;
+  /* 标题（h1）：两档字号行高（原 Tailwind: text-[24px] sm:text-[28px] 等） */
+  --reading-title-font-size: 24px;
+  --reading-title-font-weight: 600;
+  --reading-title-line-height: 1.22;
+  --reading-title-letter-spacing: -0.02em;
+  --reading-title-sm-font-size: 28px;
+  --reading-title-sm-line-height: 1.2;
+  /* 元信息行（来源·作者·日期·阅读时长） */
+  --reading-meta-font-size: 13px;
+  --reading-meta-line-height: 1.25rem;
+  /* 语法高亮底/字（shiki，亮暗各一份） */
   --shiki-foreground: #1f2328;
   --shiki-background: #f6f8fa;
 }
 
 .dark .entry-content {
-  --entry-code-bg: color-mix(in srgb, var(--surface-secondary) 55%, transparent);
-  --entry-quote-bg: color-mix(in srgb, var(--surface-secondary) 50%, transparent);
-  --entry-table-head: color-mix(in srgb, var(--surface-secondary) 65%, transparent);
   --shiki-foreground: #e6edf3;
   --shiki-background: #0d1117;
+}
+
+/* L0：标题 / 元信息按角色读令牌。
+   这里只令牌化数值/结构属性；颜色暂留 Tailwind 工具类（phase③ 再令牌化并用 computed style 核对）。
+   与 Tailwind 工具类等价：text-[24px] sm:text-[28px] font-semibold leading-[1.22]
+   tracking-[-0.02em] / text-[13px] leading-5。 */
+.entry-title {
+  font-size: var(--reading-title-font-size, 24px);
+  font-weight: var(--reading-title-font-weight, 600);
+  line-height: var(--reading-title-line-height, 1.22);
+  letter-spacing: var(--reading-title-letter-spacing, -0.02em);
+}
+
+@media (min-width: 640px) {
+  .entry-title {
+    font-size: var(--reading-title-sm-font-size, 28px);
+    line-height: var(--reading-title-sm-line-height, 1.2);
+  }
+}
+
+.entry-meta {
+  font-size: var(--reading-meta-font-size, 13px);
+  line-height: var(--reading-meta-line-height, 1.25rem);
 }
 
 /* Custom prose styling to match shadcn/ui theme */
@@ -568,11 +604,11 @@ body.mobile-document-scroll-locked {
   display: grid;
   overflow-x: auto;
   padding: 0.75rem 0;
-  font-family:
+  font-family: var(--reading-code-font-family,
     "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
-    "Liberation Mono", "Courier New", monospace;
-  font-size: 0.875rem;
-  line-height: 1.6;
+    "Liberation Mono", "Courier New", monospace);
+  font-size: var(--reading-code-font-size, 0.875rem);
+  line-height: var(--reading-code-line-height, 1.6);
   background: transparent;
   color: var(--shiki-foreground);
 }
@@ -1024,11 +1060,14 @@ body.mobile-document-scroll-locked {
  *     切了 divider / card 就听他的，那两档一行不动。
  * ------------------------------------------------------------------------ */
 .reading-prose {
-  color: color-mix(in srgb, var(--foreground) 68%, transparent);
+  color: var(--reading-body-color, color-mix(in srgb, var(--foreground) 68%, transparent));
 }
 
-.reading-prose strong {
-  font-weight: 800;
+/* `<b>` 与 `<strong>` 一起写：生产库里 1060 篇用 <b>、775 篇用 <strong>，
+   Tailwind typography 只覆盖 strong，<b> 会掉回浏览器默认的 bolder + 继承的
+   68% 正文色 —— 表现为「加粗设置对一部分文章不生效、颜色还偏浅」。 */
+.reading-prose :where(strong, b) {
+  font-weight: var(--reading-strong-font-weight, 800);
   /* 「正文加粗字体颜色」有值时由 ArticleProse 以 --reading-strong-color 下发；
      缺省回退到前景色，保持现状不变。 */
   color: var(--reading-strong-color, var(--foreground));
@@ -1036,8 +1075,125 @@ body.mobile-document-scroll-locked {
   background-image: none;
 }
 
+/* ------------------------------------------------------------------------
+   正文各角色排版令牌（L0 第二批：标题/表格/行内代码/图片/链接/列表）。
+   默认值 = prose 插件当前实际渲染值，纯重构、改前改后像素一致。
+   两条设计约定：
+   1) 未分层规则赢过 @layer utilities 里的 prose-* 工具类（这是能覆盖的前提）。
+   2) 纵向 margin 与 prose 的 `> :first-child/:last-child` 归零逻辑纠缠，
+      故 set 纵向 margin 时一律加 `:not(:first-child)/:not(:last-child)` 守卫，
+      让首/末子的归零仍然生效（否则会把首元素顶出多余间距，跨文章出错）。
+   颜色/描边暂不在此处设（color 空间序列化易差、且属阶段③用户可调），保持继承。
+   h4–h6 因当前语料无样本，待补 fixture 实测后再加，避免凭肉眼估。
+   ------------------------------------------------------------------------ */
+.reading-prose :where(h2) {
+  font-size: var(--reading-h2-font-size, 1.5em);
+  font-weight: var(--reading-h2-font-weight, 700);
+  line-height: var(--reading-h2-line-height, 1.3333333);
+  letter-spacing: var(--reading-h2-letter-spacing, normal);
+}
+.reading-prose :where(h2):not(:first-child) {
+  margin-top: var(--reading-h2-margin-top, 2em);
+}
+.reading-prose :where(h2):not(:last-child) {
+  margin-bottom: var(--reading-h2-margin-bottom, 1em);
+}
+
+.reading-prose :where(h3) {
+  font-size: var(--reading-h3-font-size, 1.25em);
+  font-weight: var(--reading-h3-font-weight, 600);
+  line-height: var(--reading-h3-line-height, 1.6);
+  letter-spacing: var(--reading-h3-letter-spacing, normal);
+}
+.reading-prose :where(h3):not(:first-child) {
+  margin-top: var(--reading-h3-margin-top, 1.6em);
+}
+.reading-prose :where(h3):not(:last-child) {
+  margin-bottom: var(--reading-h3-margin-bottom, 0.6em);
+}
+
+/* h4（prose 定义为 1em/600/1.5，上下间距 1.5em/0.5em）。h5/h6 prose 未单独定义，
+   等同正文（1em/500/1.8、无间距），令牌化以便阶段③可调。 */
+.reading-prose :where(h4) {
+  font-size: var(--reading-h4-font-size, 1em);
+  font-weight: var(--reading-h4-font-weight, 600);
+  line-height: var(--reading-h4-line-height, 1.5);
+  letter-spacing: var(--reading-h4-letter-spacing, normal);
+}
+.reading-prose :where(h4):not(:first-child) {
+  margin-top: var(--reading-h4-margin-top, 1.5em);
+}
+.reading-prose :where(h4):not(:last-child) {
+  margin-bottom: var(--reading-h4-margin-bottom, 0.5em);
+}
+.reading-prose :where(h5) {
+  font-size: var(--reading-h5-font-size, inherit);
+  font-weight: var(--reading-h5-font-weight, inherit);
+  line-height: var(--reading-h5-line-height, inherit);
+  letter-spacing: var(--reading-h5-letter-spacing, normal);
+}
+.reading-prose :where(h6) {
+  font-size: var(--reading-h6-font-size, inherit);
+  font-weight: var(--reading-h6-font-weight, inherit);
+  line-height: var(--reading-h6-line-height, inherit);
+  letter-spacing: var(--reading-h6-letter-spacing, normal);
+}
+
+/* 表格：整体字号/行高随正文缩放；表头字重 600（单元格内外边距与首末列归零属
+   prose 流式规则，L0 不动，留待阶段③的表格控件统一处理）。 */
+.reading-prose :where(table) {
+  font-size: var(--reading-table-font-size, 0.875em);
+  line-height: var(--reading-table-line-height, 1.7142857);
+}
+.reading-prose :where(th) {
+  font-weight: var(--reading-table-head-font-weight, 600);
+}
+
+/* 行内代码（排除 pre 内代码，pre 的字体已单独令牌化）。 */
+.reading-prose :where(:not(pre) > code) {
+  font-size: var(--reading-inline-code-font-size, 0.875em);
+  font-weight: var(--reading-inline-code-font-weight, 600);
+  line-height: var(--reading-inline-code-line-height, 1.8);
+  padding: var(--reading-inline-code-padding, 2px 6px);
+  border-radius: var(--reading-inline-code-radius, 6px);
+}
+
+/* 图片圆角（外边距/阴影属布局与配色，留待阶段③）。 */
+.reading-prose :where(img) {
+  border-radius: var(--reading-img-radius, 4px);
+}
+
+/* 链接下划线偏移。 */
+.reading-prose :where(a) {
+  text-underline-offset: var(--reading-link-underline-offset, 3px);
+}
+
+/* 列表缩进。 */
+.reading-prose :where(ol, ul) {
+  padding-left: var(--reading-list-padding-left, 1.625em);
+}
+.reading-prose :where(li) {
+  padding-left: var(--reading-li-padding-left, 0.375em);
+}
+
 html[data-quote-style="block"] .reading-prose blockquote {
   font-style: italic;
+}
+
+/* 正文就地编辑（阶段④）：编辑态禁选中、光标提示可点，悬浮角色打虚线框。
+   放在 @layer 之外，保证能压过 prose 工具类的 hover 效果。 */
+.reading-edit-mode {
+  user-select: none;
+  -webkit-user-select: none;
+}
+.reading-edit-mode * {
+  cursor: crosshair;
+}
+.reading-role-hit {
+  outline: 2px dashed var(--accent-ink);
+  outline-offset: 3px;
+  border-radius: 3px;
+  background-color: color-mix(in srgb, var(--accent-ink) 9%, transparent);
 }
 
 /* 卡片里的视频与正文详情页一致：等比完整显示（contain），不再裁切放大。

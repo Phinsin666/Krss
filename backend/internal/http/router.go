@@ -17,6 +17,7 @@ func NewRouter(
 	entryHandler *handler.EntryHandler,
 	opmlHandler *handler.OPMLHandler,
 	iconHandler *handler.IconHandler,
+	fontHandler *handler.FontHandler,
 	proxyHandler *handler.ProxyHandler,
 	settingsHandler *handler.SettingsHandler,
 	aiHandler *handler.AIHandler,
@@ -64,6 +65,7 @@ func NewRouter(
 	settingsHandler.RegisterRoutes(api)
 	aiHandler.RegisterRoutes(api)
 	iconHandler.RegisterAPIRoutes(api)
+	fontHandler.RegisterAPIRoutes(api)
 	authHandler.RegisterProtectedRoutes(api)
 	domainRateLimitHandler.RegisterRoutes(api)
 	filterHandler.RegisterRoutes(api)
@@ -89,6 +91,8 @@ func NewRouter(
 
 	// Icon routes with cache recovery
 	iconHandler.RegisterRoutes(e)
+	// 自托管字体：公开只读静态资源（@font-face 不带 Authorization），须在 registerStatic 兜底之前注册
+	fontHandler.RegisterRoutes(e)
 
 	registerStatic(e, staticDir)
 

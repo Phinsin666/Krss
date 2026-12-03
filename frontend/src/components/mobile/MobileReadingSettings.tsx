@@ -1,7 +1,12 @@
 import { Minus, Plus, Type } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
-import { readingFonts, resolveReadingFontStack } from "@/lib/reading-fonts";
+import {
+  localFontValue,
+  readingFonts,
+  resolveReadingFontStack,
+} from "@/lib/reading-fonts";
+import { useLocalFonts } from "@/hooks/useLocalFonts";
 import {
   ENTRY_FONT_SIZE_MAX,
   ENTRY_FONT_SIZE_MIN,
@@ -59,6 +64,7 @@ export function MobileReadingSettings({
 }: MobileReadingSettingsProps) {
   const { t } = useTranslation();
   const entryFontFamily = useUISettingKey("entryFontFamily");
+  const localFonts = useLocalFonts();
   const entryFontSize = useUISettingKey("entryFontSize");
   const entryLineHeight = useUISettingKey("entryLineHeight");
   const { setEntryFontFamily, setEntryFontSize, setEntryLineHeight } =
@@ -108,6 +114,21 @@ export function MobileReadingSettings({
                 {t(`reading_font.${font.labelKey}`)}
               </ChoiceButton>
             ))}
+            {localFonts.map((font) => {
+              const value = localFontValue(font.id);
+              return (
+                <ChoiceButton
+                  key={value}
+                  active={entryFontFamily === value}
+                  onClick={() => setEntryFontFamily(value)}
+                  style={{
+                    fontFamily: resolveReadingFontStack(value) ?? undefined,
+                  }}
+                >
+                  {font.name}
+                </ChoiceButton>
+              );
+            })}
           </div>
         </section>
 

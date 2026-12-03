@@ -266,28 +266,23 @@ describe("AppearanceSettings 按视图设置", () => {
     expect(setReduceMotion).toHaveBeenCalledWith(true);
   });
 
-  it("正文字号 / 行高改为数字步进器（不再是固定几档），带范围提示", () => {
+  it("正文字体改为自托管管理入口，字号/行高等排版移入统一「编辑外观」编辑器", () => {
     render(<AppearanceSettings />);
 
-    const sizeRow = rowOf("appearance_reading.font_size");
-    // 提示文案在，且控件不再是 SegmentedControl（mock 会渲染 data-value）
+    // 字体管理入口仍在「阅读与列表」：标题行 + 「管理字体」按钮
+    const manageRow = rowOf("appearance_reading.font_manage_title");
     expect(
-      within(sizeRow).getByText("appearance_reading.font_size_hint"),
+      within(manageRow).getByText("appearance_reading.font_manage"),
     ).not.toBeNull();
-    expect(sizeRow.querySelector("[data-value]")).toBeNull();
-    const sizeInput = sizeRow.querySelector("input");
-    expect(sizeInput).not.toBeNull();
-    expect(sizeInput?.value).toBe("16");
 
-    const lhRow = rowOf("appearance_reading.line_height");
+    // 老的「正文字号 / 行高」控件已并入统一编辑器，设置页不再单独出现
+    expect(screen.queryByText("appearance_reading.font_size")).toBeNull();
+    expect(screen.queryByText("appearance_reading.line_height")).toBeNull();
+
+    // 「按角色精修」不再是内联大编辑器，而是一张预览卡 + 「编辑外观」按钮
     expect(
-      within(lhRow).getByText("appearance_reading.line_height_hint"),
+      screen.getByText("appearance_reading.role_editor_open"),
     ).not.toBeNull();
-    expect(lhRow.querySelector("[data-value]")).toBeNull();
-    const lhInput = lhRow.querySelector("input");
-    expect(lhInput).not.toBeNull();
-    // entryLineHeight=1.7，formatOptions 保留一位小数
-    expect(lhInput?.value).toBe("1.7");
   });
 
   it("「列表图片」「摘要行数」挪进文章视图专属块（卡片分组不再出现，各只剩一处）", () => {
