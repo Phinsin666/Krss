@@ -1,0 +1,251 @@
+import { render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Entry, Feed } from "@/types/api";
+
+/**
+ * #8 回归：视频网格要把「列表翻译」钩子接上，并且把同一个目标语言下发给每张卡。
+ *
+ * 卡片自身的译文渲染由 `VideoCard.test.tsx` 覆盖；这里只验证接线：
+ * - 钩子拿到的 entries / feedsById / autoTranslate / targetLanguage / poolKey / resetKey 对不对；
+ * - 卡片拿到的 targetLanguage 与钩子一致（否则会出现「翻了但不显示」）。
+ */
+
+const hookCalls = vi.hoisted(
+  () =>
+    [] as Array<{
+      entryIds: string[];
+      feedIds: string[];
+      autoTranslate: boolean;
+      targetLanguage: string;
+      enabled: boolean;
+      resetKey: string;
+      poolKey: string;
+      hasContainer: boolean;
+    }>,
+);
+
+const cardProps = vi.hoisted(
+  () => [] as Array<{ id: string; targetLanguage?: string }>,
+);
+
+const state = vi.hoisted(() => ({
+  entries: [] as Entry[],
+  feeds: [] as Feed[],
+  aiSettings: {
+    summaryLanguage: "zh-CN",
+    autoTranslate: false,
+    autoSummary: false,
+  } as Record<string, unknown>,
+}));
+
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: "zh" } }),
+}));
+
+vi.mock("@/hooks/useEntries", () => ({
+  useEntriesInfinite: () => ({
+    data: { pages: [{ entries: state.entries }] },
+    fetchNextPage: vi.fn(),
+    hasNextPage: false,
+    isFetchingNextPage: false,
+    isLoading: false,
+  }),
+  useMarkManyAsRead: () => ({ mutate: vi.fn() }),
+  useUnreadCounts: () => ({ data: { counts: {} } }),
+}));
+
+vi.mock("@/hooks/useFeeds", () => ({
+  useFeeds: () => ({ data: state.feeds }),
+}));
+
+vi.mock("@/hooks/useFolders", () => ({
+  useFolders: () => ({ data: [] }),
+}));
+
+vi.mock("@/hooks/useViewRefresh", () => ({
+  useViewRefresh: () => ({
+    onRefresh: vi.fn(),
+    isRefreshing: false,
+    refreshTotal: 0,
+    refreshCompleted: 0,
+  }),
+}));
+
+vi.mock("@/hooks/useScrollToTop", () => ({
+  useScrollToTop: () => undefined,
+}));
+
+vi.mock("@/hooks/useAISettings", () => ({
+  useAISettings: () => ({ data: state.aiSettings }),
+}));
+
+// 列表翻译钩子换成探针：真实调度由 base 分支的实现 + 它自己的单测负责。
+vi.mock("@/hooks/useListTitleTranslations", () => ({
+  useListTitleTranslations: (options: {
+    entries: Entry[];
+    feedsById: Map<string, Feed>;
+    autoTranslate: boolean;
+    targetLanguage: string;
+    enabled: boolean;
+    resetKey: string;
+    poolKey: string;
+    containerRef?: { current: HTMLElement | null };
+  }) => {
+    hookCalls.push({
+      entryIds: options.entries.map((entry) => entry.id),
+      feedIds: [...options.feedsById.keys()],
+      autoTranslate: options.autoTranslate,
+      targetLanguage: options.targetLanguage,
+      enabled: options.enabled,
+      resetKey: options.resetKey,
+      poolKey: options.poolKey,
+      hasContainer: Boolean(options.containerRef),
+    });
+  },
+}));
+
+vi.mock("@/components/entry-list/EntryListHeader", () => ({
+  EntryListHeader: () => <div data-testid="entry-list-header" />,
+}));
+
+vi.mock("@/components/layout/MobileDocumentHeader", () => ({
+  MobileDocumentHeader: ({ children }: { children: React.ReactNode }) => (
+    <div>{children}</div>
+  ),
+}));
+
+vi.mock("@/components/entry-list/scroll-surface", () => ({
+  useEntryListScrollSurface: () => ({
+    kind: "element",
+    subscribe: () => () => undefined,
+    getScrollTop: () => 0,
+    getScrollHeight: () => 0,
+    getDistanceToBottom: () => Number.POSITIVE_INFINITY,
+    getViewportRect: () => ({ top: 0, bottom: 0, height: 0 }),
+    getIntersectionRoot: () => null,
+    scrollTo: () => undefined,
+    scrollBy: () => undefined,
+  }),
+}));
+
+// 卡片换成探针：只记录下发的 targetLanguage，渲染细节归 VideoCard.test.tsx。
+vi.mock("./VideoCard", () => ({
+  VideoCard: (props: { entry: Entry; targetLanguage?: string }) => {
+    cardProps.push({ id: props.entry.id, targetLanguage: props.targetLanguage });
+    return <div data-testid={`video-card-${props.entry.id}`} />;
+  },
+}));
+
+vi.mock("@/components/mobile/MobileEntryActions", () => ({
+  MobileEntryActions: () => null,
+}));
+
+import { VideoGrid } from "./VideoGrid";
+
+const feed = {
+  id: "10",
+  title: "频道名",
+  type: "video",
+  autoTranslate: false,
+} as unknown as Feed;
+
+function makeEntry(id: string, overrides: Partial<Entry> = {}): Entry {
+  return {
+    id,
+    feedId: "10",
+    title: `标题 ${id}`,
+    url: `https://example.com/${id}`,
+    content: "",
+    read: false,
+    starred: false,
+    muted: false,
+    createdAt: "2026-01-01T00:00:00Z",
+    updatedAt: "2026-01-01T00:00:00Z",
+    ...overrides,
+  } as Entry;
+}
+
+function renderGrid(
+  props: Partial<{ unreadOnly: boolean; selection: { type: "all" } }> = {},
+) {
+  return render(
+    <VideoGrid
+      selection={props.selection ?? { type: "all" }}
+      contentType="video"
+      unreadOnly={props.unreadOnly ?? false}
+      onToggleUnreadOnly={() => undefined}
+      onMarkAllRead={() => undefined}
+      onSelectEntry={() => undefined}
+    />,
+  );
+}
+
+function lastHookCall() {
+  const call = hookCalls[hookCalls.length - 1];
+  if (!call) throw new Error("useListTitleTranslations 没有被调用");
+  return call;
+}
+
+describe("VideoGrid 列表翻译接线", () => {
+  beforeEach(() => {
+    hookCalls.length = 0;
+    cardProps.length = 0;
+    state.entries = [makeEntry("a"), makeEntry("b")];
+    state.feeds = [feed];
+    state.aiSettings = {
+      summaryLanguage: "zh-CN",
+      autoTranslate: false,
+      autoSummary: false,
+    };
+  });
+
+  it("把 entries / feeds 映射 / 目标语言 / poolKey 传给列表翻译钩子", () => {
+    state.aiSettings = {
+      summaryLanguage: "ja",
+      autoTranslate: true,
+      autoSummary: false,
+    };
+    renderGrid();
+    const call = lastHookCall();
+    expect(call.entryIds).toEqual(["a", "b"]);
+    expect(call.feedIds).toEqual(["10"]);
+    expect(call.autoTranslate).toBe(true);
+    expect(call.targetLanguage).toBe("ja");
+    expect(call.enabled).toBe(true);
+    // 与信息流分开的池，避免两处批量请求互相 abort
+    expect(call.poolKey).toBe("video");
+    expect(call.hasContainer).toBe(true);
+  });
+
+  it("AI 设置未加载时按 zh-CN / 关闭自动翻译处理（不阻塞列表）", () => {
+    state.aiSettings = {};
+    renderGrid();
+    const call = lastHookCall();
+    expect(call.targetLanguage).toBe("zh-CN");
+    expect(call.autoTranslate).toBe(false);
+    expect(screen.getByTestId("video-card-a")).toBeTruthy();
+  });
+
+  it("resetKey 随筛选与未读范围变化（换列表要让上一轮作废）", () => {
+    renderGrid();
+    const allKey = lastHookCall().resetKey;
+    renderGrid({ unreadOnly: true });
+    const unreadKey = lastHookCall().resetKey;
+    renderGrid({ selection: { type: "all" } });
+    expect(allKey).toContain("all:video");
+    expect(unreadKey).not.toBe(allKey);
+  });
+
+  it("每张卡都拿到与钩子一致的目标语言（否则会出现翻了不显示）", () => {
+    state.aiSettings = {
+      summaryLanguage: "en",
+      autoTranslate: true,
+      autoSummary: false,
+    };
+    renderGrid();
+    expect(cardProps.map((props) => props.id)).toEqual(["a", "b"]);
+    for (const props of cardProps) {
+      expect(props.targetLanguage).toBe("en");
+    }
+  });
+});

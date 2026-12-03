@@ -14,6 +14,9 @@ import { cn } from "@/lib/utils";
 import { EntryListHeader } from "@/components/entry-list/EntryListHeader";
 import { MobileDocumentHeader } from "@/components/layout/MobileDocumentHeader";
 import { useEntryListScrollSurface } from "@/components/entry-list/scroll-surface";
+import { selectionScrollKey } from "@/components/entry-list/scroll-key";
+import { useAISettings } from "@/hooks/useAISettings";
+import { useListTitleTranslations } from "@/hooks/useListTitleTranslations";
 import { useViewRefresh } from "@/hooks/useViewRefresh";
 import { VideoIcon } from "@/components/ui/icons";
 import { VideoCard } from "./VideoCard";
@@ -77,6 +80,9 @@ export function VideoGrid({
 
   const { data: feeds = [] } = useFeeds();
   const { data: folders = [] } = useFolders();
+  // 列表标题翻译：设置只在列表层取一次，往下发给每张卡（避免 N 张卡各跑一个 query）
+  const { data: aiSettings } = useAISettings();
+  const targetLanguage = aiSettings?.summaryLanguage ?? "zh-CN";
   const { onRefresh, isRefreshing, refreshTotal, refreshCompleted } =
     useViewRefresh(selection, contentType);
   const { data: unreadCounts } = useUnreadCounts();
@@ -95,6 +101,24 @@ export function VideoGrid({
     for (const folder of folders) map.set(folder.id, folder);
     return map;
   }, [folders]);
+
+  // 换筛选 / 换未读范围 / 换语言都要让上一轮列表翻译作废，否则会把新列表的
+  // 译文错配到同 id 之外的条目上（resetKey 同时被钩子用来清「已发过」的账本）。
+  const listResetKey = `${selectionScrollKey(selection, contentType)}:${unreadOnly ? "unread" : "all"}`;
+
+  useListTitleTranslations({
+    entries,
+    feedsById: feedsMap,
+    autoTranslate: aiSettings?.autoTranslate ?? false,
+    targetLanguage,
+    enabled: true,
+    resetKey: listResetKey,
+    // 视频列表与信息流共用同一批条目 id，用独立 poolKey 免得互相 abort 批次
+    poolKey: "video",
+    // 网格是文档内滚动时容器 ref 不承载滚动，钩子只用它算可见性，传进去无害；
+    // 桩实现不看可见性，退化成「前 20 条」——与 base 版合并后自动生效。
+    containerRef: scrollContainerRef,
+  });
 
   const title = useMemo(() => {
     switch (selection.type) {
@@ -239,6 +263,7 @@ export function VideoGrid({
                 isMobile={isMobile}
                 onMarkAboveEntry={handleMarkAboveEntry}
                 onLongPress={handleEntryLongPress}
+                targetLanguage={targetLanguage}
               />
             ))}
           </div>

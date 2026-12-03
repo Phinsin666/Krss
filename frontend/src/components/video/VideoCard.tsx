@@ -19,6 +19,8 @@ import { useEntrySourceJump } from "@/components/entry-list/entry-source-jump";
 import { useIsR18 } from "@/hooks/useIsR18";
 import { R18Blur } from "@/components/r18/R18Blur";
 import { useMobileLongPress } from "@/hooks/useMobileLongPress";
+import { useTranslationStore } from "@/stores/translation-store";
+import { MachineTranslatedBadge } from "@/components/entry-list/machine-translated-badge";
 import { canHoverPreview, HOVER_DELAY_MS, startMutedPreview } from "./hover-preview";
 import { formatDuration } from "./video-duration";
 import type { Entry, Feed } from "@/types/api";
@@ -42,6 +44,8 @@ interface VideoCardProps {
   onMarkAboveEntry?: (entryId: string) => void;
   /** 移动端长按（520ms）弹出操作面板；父级按触点位置渲染 MobileEntryActions */
   onLongPress?: (entry: Entry, point: { x: number; y: number }) => void;
+  /** 目标语言（= ai.summary_language）：由列表统一取一次后下发，避免每张卡各查一次设置 */
+  targetLanguage?: string;
 }
 
 /**
@@ -63,6 +67,7 @@ export const VideoCard = memo(function VideoCard({
   isMobile = false,
   onMarkAboveEntry,
   onLongPress,
+  targetLanguage = "zh-CN",
 }: VideoCardProps) {
   const { t } = useTranslation();
   const feedMenu = useFeedMenuActions();
@@ -146,7 +151,28 @@ export const VideoCard = memo(function VideoCard({
   const publishedAt = entry.publishedAt
     ? formatRelativeTime(entry.publishedAt, t)
     : null;
-  const displayTitle = entry.title?.trim() || t("video.open_video");
+  /**
+   * #8：列表卡片显示译文标题。
+   *
+   * 读法与信息流卡片（`EntryListItem.tsx`）一致：直接读 store，不按 autoTranslate 现算门 ——
+   * 正文页手动翻译也会写进 store，列表要能立刻看到；关掉订阅自动翻译时
+   * `getTranslation` 因 `disabled` 返回 undefined，所以不会把用户不想要的译文顶上来。
+   */
+  const translation = useTranslationStore((state) =>
+    state.getTranslation(entry.id, targetLanguage),
+  );
+  const translationStatus = useTranslationStore((state) =>
+    state.getStatus(entry.id, targetLanguage),
+  );
+  const summaryStatus = translationStatus?.summary;
+  // 只有真的拿到译文才显示 done（后端 status=done 但内容还没进 store 时不挂徽章，
+  // 否则会出现「标题是原文却标着机器翻译」）；翻译中/失败不需要内容也能提示。
+  const translatedTitle = translation?.title?.trim();
+  const titleBadgeState = translatedTitle
+    ? "done"
+    : (summaryStatus?.state ?? null);
+  const displayTitle =
+    translatedTitle || entry.title?.trim() || t("video.open_video");
   const handleOpen = useCallback(() => {
     if (longPress.consumeClick()) return;
     onOpen(entry.id);
@@ -167,6 +193,7 @@ export const VideoCard = memo(function VideoCard({
         <div
           {...longPress.touchHandlers}
           data-entry-card
+          data-entry-id={entry.id}
           data-long-press-root
           className="group flex cursor-pointer flex-col overflow-hidden rounded-xl border border-border/50 bg-card shadow-sm transition-shadow hover:shadow-md"
           onClick={handleOpen}
@@ -226,14 +253,28 @@ export const VideoCard = memo(function VideoCard({
           </button>
 
           <div className="flex flex-1 flex-col gap-1 px-2.5 py-2">
-            <button
-              type="button"
-              data-long-press-root
-              onClick={handleButtonOpen}
-              className="line-clamp-2 text-left text-sm font-medium leading-snug text-foreground hover:text-primary"
-            >
-              {displayTitle}
-            </button>
+            {/* 标题 + 机器翻译标记同一行：徽章 shrink-0，标题吃掉剩余宽度，长标题不挤掉徽章 */}
+            <div className="flex items-start gap-1">
+              <button
+                type="button"
+                data-long-press-root
+                onClick={handleButtonOpen}
+                className="line-clamp-2 min-w-0 flex-1 text-left text-sm font-medium leading-snug text-foreground hover:text-primary"
+              >
+                {displayTitle}
+              </button>
+              {titleBadgeState && (
+                <MachineTranslatedBadge
+                  state={titleBadgeState}
+                  error={summaryStatus?.error}
+                  service={summaryStatus?.service}
+                  provider={summaryStatus?.provider}
+                  model={summaryStatus?.model}
+                  variant="summary"
+                  className="mt-0.5"
+                />
+              )}
+            </div>
 
             <div className="mt-auto flex items-center text-xs text-muted-foreground">
               <span

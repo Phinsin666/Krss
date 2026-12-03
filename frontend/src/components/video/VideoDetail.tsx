@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@heroui/react";
 import { useEntry, useMarkAsRead, useMarkAsStarred } from "@/hooks/useEntries";
 import { useAISettings } from "@/hooks/useAISettings";
+import { resolveEntryAutoTranslate } from "@/lib/auto-translate";
 import { useReadability } from "@/hooks/useReadability";
 import { useAISummary } from "@/hooks/useAISummary";
 import { useAITranslation } from "@/hooks/useAITranslation";
@@ -67,6 +68,18 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
   // 与正文栏一致的工具栏需要的状态：阅读模式、AI 摘要、AI 翻译。
   const { data: aiSettings } = useAISettings();
   const targetLanguage = aiSettings?.summaryLanguage ?? "zh-CN";
+  // 与正文页同一口径（条目级 > 订阅级 > 全局）：之前这里硬写 false，导致
+  // 订阅里开了「自动翻译」的用户打开视频仍然只看到原文（issue #8）。
+  const autoTranslate = resolveEntryAutoTranslate({
+    entry,
+    feed,
+    aiSettings,
+  });
+  // 摘要没有现成 resolver，照 `EntryContent.tsx` 的三态写法：条目级只有 true 才短路，
+  // false/undefined 落回订阅级，再落回全局。
+  const autoSummary = entry?.autoSummary
+    ? true
+    : (feed?.autoSummary ?? aiSettings?.autoSummary ?? false);
   const {
     isReadableLoading,
     readableContent,
@@ -79,7 +92,7 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
     entry,
     isReadableActive,
     readableContent,
-    autoSummary: false,
+    autoSummary,
     targetLanguage,
   });
   const {
@@ -94,7 +107,7 @@ export function VideoDetail({ entryId, onBack, isMobile }: VideoDetailProps) {
     entry,
     isReadableActive,
     readableContent,
-    autoTranslate: false,
+    autoTranslate,
     targetLanguage,
   });
 
