@@ -1,5 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { translationActions } from "@/stores/translation-store";
 import { ArticleRowsList } from "./ArticleRowsList";
 import type { Entry, Feed } from "@/types/api";
 
@@ -105,5 +107,64 @@ describe("ArticleRowsList（文章「列表」布局 = rows）", () => {
 
     fireEvent.click(otherRow as Element);
     expect(onSelectEntry).toHaveBeenCalledWith("e2");
+  });
+});
+
+/**
+ * 列表标题译文：ArticleRowsListRow 直接读 translation-store 的 list 槽，
+ * 有译文顶替原文、无译文回落原文，有译文时给一个 done 小徽章。
+ * 渲染徽章用到 Radix Tooltip，因此必须包 TooltipProvider。
+ */
+describe("ArticleRowsList 译文标题", () => {
+  const ID = "tr-row-e1";
+
+  afterEach(() => {
+    translationActions.clear(ID);
+  });
+
+  function renderList(props: {
+    targetLanguage?: string;
+    onSelectEntry?: (entryId: string) => void;
+  }) {
+    return render(
+      <TooltipProvider>
+        <ArticleRowsList
+          items={[{ entry: makeEntry({ id: ID, title: "原文标题" }), feed: makeFeed({}) }]}
+          targetLanguage={props.targetLanguage}
+          onSelectEntry={props.onSelectEntry}
+        />
+      </TooltipProvider>,
+    );
+  }
+
+  it("store 里有译文时显示译文标题", () => {
+    translationActions.set(ID, "zh-CN", { title: "译文标题" });
+    renderList({ targetLanguage: "zh-CN" });
+    expect(screen.getByText("译文标题")).toBeTruthy();
+    expect(screen.queryByText("原文标题")).toBeNull();
+  });
+
+  it("store 里没有译文时显示原文标题", () => {
+    renderList({ targetLanguage: "zh-CN" });
+    expect(screen.getByText("原文标题")).toBeTruthy();
+    expect(screen.queryByText("译文标题")).toBeNull();
+  });
+
+  it("有译文时渲染 done 状态小徽章", () => {
+    translationActions.set(ID, "zh-CN", { title: "译文标题" });
+    const { container } = renderList({ targetLanguage: "zh-CN" });
+    const badge = container.querySelector("[data-machine-translated]");
+    expect(badge).not.toBeNull();
+    expect(badge?.getAttribute("data-translation-state")).toBe("done");
+  });
+
+  it("点击带译文的行仍然触发 onSelectEntry", () => {
+    translationActions.set(ID, "zh-CN", { title: "译文标题" });
+    const onSelectEntry = vi.fn();
+    const { container } = renderList({ targetLanguage: "zh-CN", onSelectEntry });
+    fireEvent.click(
+      container.querySelector(`[data-entry-id="${ID}"]`) as Element,
+    );
+    expect(onSelectEntry).toHaveBeenCalledWith(ID);
   });
 });

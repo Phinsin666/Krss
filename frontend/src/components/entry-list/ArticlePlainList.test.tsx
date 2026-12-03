@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { translationActions } from "@/stores/translation-store";
 import { ArticlePlainListRow } from "./ArticlePlainList";
 import type { Entry, Feed } from "@/types/api";
 
@@ -243,5 +245,74 @@ describe("ArticlePlainListRow（文章「Inoreader列表」= inoreader）", () =
     );
     expect(container.querySelector('[style*="blur(20px)"]')).not.toBeNull();
     expect(screen.queryByText("entry.r18_badge")).toBeNull();
+  });
+});
+
+/**
+ * 列表标题译文：行组件直接读 translation-store 的 list 槽（与 EntryListItem 同口径），
+ * 有译文顶替原文，无译文回落原文，并在有译文时给一个 done 小徽章。
+ * 渲染徽章会用到 Radix Tooltip，因此这里必须包 TooltipProvider。
+ */
+describe("ArticlePlainListRow 译文标题", () => {
+  const ID = "tr-e1";
+
+  beforeEach(() => {
+    r18State.value = false;
+  });
+
+  afterEach(() => {
+    translationActions.clear(ID);
+  });
+
+  function renderRow(props: {
+    targetLanguage?: string;
+    onSelectEntry?: (entryId: string) => void;
+  }) {
+    return render(
+      <TooltipProvider>
+        <ArticlePlainListRow
+          entry={makeEntry({ id: ID, title: "原文标题" })}
+          feed={makeFeed({})}
+          targetLanguage={props.targetLanguage}
+          onSelectEntry={props.onSelectEntry}
+        />
+      </TooltipProvider>,
+    );
+  }
+
+  it("store 里有译文时显示译文标题", () => {
+    translationActions.set(ID, "zh-CN", { title: "译文标题" });
+    renderRow({ targetLanguage: "zh-CN" });
+    expect(screen.getByText("译文标题")).toBeTruthy();
+    expect(screen.queryByText("原文标题")).toBeNull();
+  });
+
+  it("store 里没有译文时显示原文标题", () => {
+    renderRow({ targetLanguage: "zh-CN" });
+    expect(screen.getByText("原文标题")).toBeTruthy();
+    expect(screen.queryByText("译文标题")).toBeNull();
+  });
+
+  it("有译文时渲染 done 状态小徽章", () => {
+    translationActions.set(ID, "zh-CN", { title: "译文标题" });
+    const { container } = renderRow({ targetLanguage: "zh-CN" });
+    const badge = container.querySelector("[data-machine-translated]");
+    expect(badge).not.toBeNull();
+    expect(badge?.getAttribute("data-translation-state")).toBe("done");
+  });
+
+  it("无译文时不渲染徽章", () => {
+    const { container } = renderRow({ targetLanguage: "zh-CN" });
+    expect(container.querySelector("[data-machine-translated]")).toBeNull();
+  });
+
+  it("点击带译文的行仍然触发 onSelectEntry", () => {
+    translationActions.set(ID, "zh-CN", { title: "译文标题" });
+    const onSelectEntry = vi.fn();
+    const { container } = renderRow({ targetLanguage: "zh-CN", onSelectEntry });
+    fireEvent.click(
+      container.querySelector(`[data-entry-id="${ID}"]`) as Element,
+    );
+    expect(onSelectEntry).toHaveBeenCalledWith(ID);
   });
 });
