@@ -23,10 +23,13 @@ export interface SelectOption {
 
 /**
  * 分组选项：组标题不可选，只用来给一长串选项分段（例如正文外观的 13 个角色）。
- * 每组的 label 必须唯一 —— 它同时是 ListBox Section 的 id。
+ * `id` 缺省时退化成 `label`：**同一组**里的 label 必须唯一，否则 Section 的 id 会撞车；
+ * 给 `id` 就能把「集合标识」与「展示文案」分开（文案随语言变、id 不变）。
  */
 export interface SelectSection {
   label: string;
+  /** 稳定标识（可选）；不给时用 label */
+  id?: string;
   options: SelectOption[];
 }
 
@@ -41,7 +44,7 @@ interface SelectProps {
   selectionMode?: "single" | "multiple";
   values?: string[];
   onValuesChange?: (values: string[]) => void;
-  /** 平铺选项；与 sections 二选一（都给了时按 sections 渲染） */
+  /** 平铺选项；与 sections 二选一（都不给会渲染成空下拉，编译期拦不住，别这么用） */
   options?: SelectOption[];
   /** 分组选项；与 options 二选一 */
   sections?: SelectSection[];
@@ -52,19 +55,34 @@ interface SelectProps {
   className?: string;
 }
 
-export function Select({
-  value,
-  onChange,
-  options,
-  sections,
-  placeholder,
-  disabled = false,
-  ariaLabel,
-  className,
-  selectionMode = "single",
-  values,
-  onValuesChange,
-}: SelectProps) {
+/**
+ * `options` / `sections` 恰好给一个：
+ * 两个都可缺省时，「一个都没传」会静默渲染空下拉而不报错，所以这里用判别联合把误用提到编译期。
+ */
+type SelectItemsProps =
+  | { options: SelectOption[]; sections?: never }
+  | { sections: SelectSection[]; options?: never };
+
+export type SelectComponentProps = Omit<SelectProps, "options" | "sections"> &
+  SelectItemsProps;
+
+export function Select(props: SelectComponentProps) {
+  const {
+    value,
+    onChange,
+    options,
+    sections,
+    placeholder,
+    disabled = false,
+    ariaLabel,
+    className,
+    selectionMode = "single",
+    values,
+    onValuesChange,
+  } = props as Omit<SelectProps, "options" | "sections"> & {
+    options?: SelectOption[];
+    sections?: SelectSection[];
+  };
   const multiple = selectionMode === "multiple";
   /**
    * 空串选项的哨兵 key。
@@ -140,7 +158,10 @@ export function Select({
         <ListBox>
           {sections
             ? sections.map((section) => (
-                <ListBox.Section key={section.label} id={section.label}>
+                <ListBox.Section
+                  key={section.id ?? section.label}
+                  id={section.id ?? section.label}
+                >
                   <Header>{section.label}</Header>
                   {section.options.map(renderOption)}
                 </ListBox.Section>
