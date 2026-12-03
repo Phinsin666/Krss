@@ -4,6 +4,8 @@ import { HoverImg } from "@/components/block/hover-img";
 import { getEntryImages } from "@/lib/extract-images";
 import { formatRelativeTime } from "@/lib/date-utils";
 import { useUISettingKey } from "@/hooks/useUISettings";
+import { useAISettings } from "@/hooks/useAISettings";
+import { useTranslationStore } from "@/stores/translation-store";
 import { apiUrl } from "@/lib/server-url";
 import type { Entry, Feed } from "@/types/api";
 import "./picture-hover.css";
@@ -47,6 +49,16 @@ export function PictureHoverList({
   /* 29-4：多图切换触发开关（三个独立开关，只读不改键） */
   const multiImageConfig = useUISettingKey("hoverMultiImage");
 
+  /*
+   * 标题译文：和列表一致，目标语言取 AI 设置的摘要语言。
+   * 订阅整个 `data` 对象作为 useMemo 的「版本信号」：store 每次真正写入译文都会换 `data` 引用，
+   * 所以译文一到 useMemo 就重算；而本组件不写 store，不会反向触发 ⇒ 不会死循环。
+   * map 内逐条用 `getState()` 读译文（map 回调里不能调 hook，也不宜为每条 entry 挂独立 selector）。
+   */
+  const { data: aiSettings } = useAISettings();
+  const targetLanguage = aiSettings?.summaryLanguage ?? "zh-CN";
+  const translationsData = useTranslationStore((s) => s.data);
+
   // 28-7a：尺寸预设打成 data-* 属性，picture-hover.css 据此取值（上游原件不动）
   const sizeAttrs = {
     "data-row-height": rowHeight,
@@ -65,8 +77,15 @@ export function PictureHoverList({
           ? formatRelativeTime(entry.publishedAt, t)
           : "";
 
+        // 有译文标题就用译文，否则回退原文（空标题保持空串）
+        const translatedTitle = targetLanguage
+          ? useTranslationStore
+              .getState()
+              .getTranslation(entry.id, targetLanguage)?.title
+          : undefined;
+
         return {
-          title: entry.title?.trim() || "",
+          title: translatedTitle?.trim() || entry.title?.trim() || "",
           label: [feed?.title, time].filter(Boolean).join(" · "),
           /* 29-3：第一张保留做回退（单图行与原来一字一致），全部图走 imageSrcs */
           imageSrc: images[0] ?? "",
@@ -75,7 +94,7 @@ export function PictureHoverList({
           iconSrc: feed?.iconPath ? apiUrl(`/icons/${feed.iconPath}`) : undefined,
         };
       }),
-    [items, t],
+    [items, t, targetLanguage, translationsData],
   );
 
   const listRef = useRef<HTMLDivElement | null>(null);

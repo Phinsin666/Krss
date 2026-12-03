@@ -21,6 +21,9 @@ import {
 } from "@/stores/image-dimensions-store";
 import { FeedIcon } from "@/components/ui/feed-icon";
 import { useEntrySourceJump } from "@/components/entry-list/entry-source-jump";
+import { MachineTranslatedBadge } from "@/components/entry-list/machine-translated-badge";
+import { useTranslationStore } from "@/stores/translation-store";
+import { useAISettings } from "@/hooks/useAISettings";
 import type { Entry, Feed } from "@/types/api";
 
 interface PictureItemProps {
@@ -67,6 +70,25 @@ export const PictureItem = memo(function PictureItem({
   /* 52-4：底部来源行的图标 + 源名可点（行为与文章卡片同一份） */
   const { sourceProps } = useEntrySourceJump(feed, onSelectFeedFromEntry);
   const r18 = useIsR18(entry.feedId);
+
+  /**
+   * 标题译文：与列表卡片同一套读法（`EntryListItem.tsx:417` 范式）：
+   * 目标语言取 AI 设置的摘要语言；有译文标题就用译文，否则回退原文。
+   * 这里只读 store、不主动翻译 —— 主动翻译由 PictureMasonry 挂的 `useListTitleTranslations` 负责。
+   */
+  const { data: aiSettings } = useAISettings();
+  const targetLanguage = aiSettings?.summaryLanguage ?? "zh-CN";
+  const translation = useTranslationStore((state) =>
+    targetLanguage
+      ? state.getTranslation(entry.id, targetLanguage)
+      : undefined,
+  );
+  const translationStatus = useTranslationStore((state) =>
+    targetLanguage ? state.getStatus?.(entry.id, targetLanguage) : undefined,
+  );
+  const displayTitle = translation?.title ?? entry.title;
+  // 摘要徽章只在「确实已翻好」时展示（列表槽 = 标题 + 摘要，故用 summary 变体）
+  const summaryBadgeState = translationStatus?.summary?.state;
 
   /**
    * 缓存命中的图片不会再触发 onLoad（浏览器直接给 complete=true），
@@ -149,6 +171,37 @@ export const PictureItem = memo(function PictureItem({
           {isVideo && imageLoaded && (
             <div className="absolute inset-0 flex items-center justify-center">
               <Play className="size-12 fill-white text-white drop-shadow-lg" />
+            </div>
+          )}
+
+          {/*
+            译文优先的标题遮罩：绝对定位覆盖在图片底部，**不占布局高度**——
+            格子高度完全由外层 aspectRatio 决定，加这一层不会把格子撑高（瀑布流很敏感）。
+            - pointer-events-none：点击穿透到外层 handleClick，仍能打开灯箱；
+            - line-clamp-2 + text-xs：长标题最多两行不溢出；
+            - 深色渐变底 + 白字：避免在图片上读不清（不用 text-foreground）；
+            - 空标题不渲染，不留空占位。
+          */}
+          {displayTitle && (
+            <div
+              data-testid="picture-item-title"
+              className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-2 text-xs text-white"
+            >
+              <div className="flex items-start gap-1">
+                <span className="line-clamp-2 flex-1">{displayTitle}</span>
+                {summaryBadgeState === "done" && (
+                  <span className="mt-0.5 inline-flex shrink-0 items-center rounded bg-black/40 px-1">
+                    <MachineTranslatedBadge
+                      state="done"
+                      service={translationStatus?.summary?.service}
+                      provider={translationStatus?.summary?.provider}
+                      model={translationStatus?.summary?.model}
+                      variant="summary"
+                      className="text-white/80"
+                    />
+                  </span>
+                )}
+              </div>
             </div>
           )}
         </div>

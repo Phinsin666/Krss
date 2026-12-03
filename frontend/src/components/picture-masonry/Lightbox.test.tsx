@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useLightboxStore } from "@/stores/lightbox-store";
+import { useTranslationStore } from "@/stores/translation-store";
 import { Lightbox } from "./Lightbox";
 import type { Entry, Feed } from "@/types/api";
 
@@ -35,6 +36,13 @@ function fireTouchPointer(
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string) => key,
+  }),
+}));
+
+// 避免真打 AI 设置接口；固定目标语言为 zh-CN
+vi.mock("@/hooks/useAISettings", () => ({
+  useAISettings: () => ({
+    data: { summaryLanguage: "zh-CN", autoTranslate: false },
   }),
 }));
 
@@ -845,5 +853,38 @@ describe("Lightbox", () => {
       fireEvent.click(screen.getByText("1 / 3"));
       expect(useLightboxStore.getState().isOpen).toBe(true);
     });
+  });
+});
+
+describe("Lightbox 标题译文", () => {
+  beforeEach(() => {
+    useLightboxStore.getState().reset();
+    useTranslationStore.setState({ data: {}, statuses: {} });
+  });
+
+  it("有译文时标题显示译文", () => {
+    useTranslationStore.setState({
+      data: {
+        "2": { "zh-CN": { title: "译文标题", summary: null, content: null } },
+      },
+    });
+    useLightboxStore
+      .getState()
+      .open(mockImageEntry, mockFeed, [mockImageEntry.thumbnailUrl!]);
+
+    render(<Lightbox />, { wrapper: createWrapper() });
+
+    expect(screen.getByText("译文标题")).toBeDefined();
+    expect(screen.queryByText("Image Entry")).toBeNull();
+  });
+
+  it("无译文时回退原文标题", () => {
+    useLightboxStore
+      .getState()
+      .open(mockImageEntry, mockFeed, [mockImageEntry.thumbnailUrl!]);
+
+    render(<Lightbox />, { wrapper: createWrapper() });
+
+    expect(screen.getByText("Image Entry")).toBeDefined();
   });
 });
