@@ -1,6 +1,7 @@
 import { useRef, type MouseEvent as ReactMouseEvent } from "react";
 import { resolveReadingFontStack } from "@/lib/reading-fonts";
 import { findInlineRole } from "@/lib/inline-role";
+import { ARTICLE_PROSE_CLASS } from "@/lib/prose-classes";
 import type { ReadingRole } from "@/lib/reading-style";
 import {
   readingStyleToCss,
@@ -100,7 +101,7 @@ export function ReadingStylePreview({
         <h1 className="entry-title text-foreground">
           示例标题：正文外观实时预览
         </h1>
-        <div className="entry-meta mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-foreground/80">
+        <div className="entry-meta mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-foreground/80">
           <span>示例来源</span>
           <span aria-hidden>·</span>
           <span>作者</span>
@@ -108,7 +109,7 @@ export function ReadingStylePreview({
           <span>3 分钟阅读</span>
         </div>
       </header>
-      <div className="reading-prose prose" style={bodyStyle}>
+      <div className={ARTICLE_PROSE_CLASS} style={bodyStyle}>
         <p>
           这是一段正文示例，包含<strong>加粗文字</strong>和
           <a href="#preview" onClick={(event) => event.preventDefault()}>
@@ -116,8 +117,14 @@ export function ReadingStylePreview({
           </a>
           ，方便观察正文、加粗与链接各自的角色样式。
         </p>
-        <h2>小标题示例</h2>
+        <h2>二级标题示例</h2>
         <p>第二段正文，用来看行距与段间距是否顺眼。调整上方任一角色，立即生效。</p>
+        <h3>三级标题示例</h3>
+        <p>三级标题比二级标题小一档，点击即可单独调整。</p>
+        <h4>四级标题示例</h4>
+        <p>四级标题与正文同字号，只靠字重区分。</p>
+        <h5>五级标题示例</h5>
+        <p>五级及以下标题默认与正文完全一致。</p>
         <blockquote>
           <p>引用块示例：好的排版让长文阅读更轻松。</p>
         </blockquote>

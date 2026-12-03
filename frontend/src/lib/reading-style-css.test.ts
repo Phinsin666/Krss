@@ -17,15 +17,32 @@ describe("readingStyleToCss · 生成按角色 CSS", () => {
     expect(css).toContain("color: #112233");
   });
 
-  it("小标题 scale 逐级用 calc，间距带首末守卫", () => {
+  it("小标题按级分档：改三级不动二级，间距带首末守卫", () => {
     const css = readingStyleToCss({
-      heading: { scale: 1.2, fontWeight: 700, marginTop: 20 },
+      h3: { fontSize: 22, fontWeight: 600, marginTop: 20 },
     });
-    expect(css).toContain(":where(h2) {");
-    expect(css).toContain("font-size: calc(1.5em * 1.2)");
-    expect(css).toContain("font-size: calc(1em * 1.2)");
+    expect(css).toContain(":where(h3) {");
+    expect(css).not.toContain(":where(h2)");
+    expect(css).toContain("font-size: 22px");
     expect(css).toContain(":not(:first-child)");
     expect(css).toContain("margin-top: 20px");
+  });
+
+  it("h5/h6 合并成一条 headingSmall 规则", () => {
+    const css = readingStyleToCss({ headingSmall: { fontWeight: 700 } });
+    expect(css).toContain(":where(h5, h6) {");
+    expect(css).toContain("font-weight: 700");
+  });
+
+  it("引用字重与表格行高/表头字重都能输出", () => {
+    const css = readingStyleToCss({
+      quote: { fontWeight: 500 },
+      table: { lineHeight: 1.71, headerFontWeight: 700 },
+    });
+    expect(css).toContain("font-weight: 500");
+    expect(css).toContain("line-height: 1.71");
+    expect(css).toContain(":where(th) {");
+    expect(css).toContain("font-weight: 700");
   });
 
   it("链接 underline=false → text-decoration-line: none", () => {

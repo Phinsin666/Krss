@@ -32,10 +32,14 @@ describe("sanitizeReadingStyle", () => {
     expect(sanitizeReadingStyle({ body: { fontSize: 17.6 } })).toEqual({ body: { fontSize: 18 } });
   });
 
-  it("title.fontSize 区间 [18,40]，heading.scale 区间 [0.8,1.5]", () => {
+  it("title.fontSize 区间 [18,40]，h2/h3/h4 各有自己的区间", () => {
     expect(sanitizeReadingStyle({ title: { fontSize: 90 } })).toEqual({ title: { fontSize: 40 } });
-    expect(sanitizeReadingStyle({ heading: { scale: 3 } })).toEqual({ heading: { scale: 1.5 } });
-    expect(sanitizeReadingStyle({ heading: { scale: 0.1 } })).toEqual({ heading: { scale: 0.8 } });
+    expect(sanitizeReadingStyle({ h2: { fontSize: 90 } })).toEqual({ h2: { fontSize: 40 } });
+    expect(sanitizeReadingStyle({ h3: { fontSize: 90 } })).toEqual({ h3: { fontSize: 32 } });
+    expect(sanitizeReadingStyle({ h4: { fontSize: 90 } })).toEqual({ h4: { fontSize: 28 } });
+    expect(sanitizeReadingStyle({ headingSmall: { fontSize: 90 } })).toEqual({
+      headingSmall: { fontSize: 24 },
+    });
   });
 
   it("字重吸附到 100 的整数倍，strong 收窄到 [600,900]", () => {
@@ -155,8 +159,8 @@ describe("readingStyleToCssVars", () => {
 });
 
 describe("元信息", () => {
-  it("10 个角色都有定义，且属性都落在该角色白名单内", () => {
-    expect(READING_ROLES).toHaveLength(10);
+  it("13 个角色都有定义，且属性都落在该角色白名单内", () => {
+    expect(READING_ROLES).toHaveLength(13);
     for (const role of READING_ROLES) {
       const { props, defs } = getRoleDef(role);
       expect(props.length).toBeGreaterThan(0);
@@ -196,17 +200,48 @@ describe("ROLE_DEFAULTS 默认值", () => {
       marginBottom: 0,
     });
     expect(ROLE_DEFAULTS.code).toMatchObject({ borderRadius: 10, paddingX: 12, paddingY: 12 });
-    expect(ROLE_DEFAULTS.table).toMatchObject({ fontSize: 14, paddingX: 8, paddingY: 8 });
-    // 真实文章图片被 figure 包裹，img 自身无内外边距
-    expect(ROLE_DEFAULTS.image).toMatchObject({ borderRadius: 4, marginTop: 0, marginBottom: 0 });
+    expect(ROLE_DEFAULTS.table).toMatchObject({
+      fontSize: 14,
+      lineHeight: 1.71,
+      paddingX: 8,
+      paddingY: 8,
+      headerFontWeight: 600,
+    });
+    // NAS 实测：裸图上下各 2em（32px）；figure 内的 img 由 CSS 排除，间距在 figure 上。
+    expect(ROLE_DEFAULTS.image).toMatchObject({
+      borderRadius: 4,
+      marginTop: 32,
+      marginBottom: 32,
+    });
+    // 引用字重 500、链接字重 500（来自 Tailwind prose 基础规则，NAS 实测）。
+    expect(ROLE_DEFAULTS.quote?.fontWeight).toBe(500);
+    expect(ROLE_DEFAULTS.link?.fontWeight).toBe(500);
+  });
+
+  it("小标题四档默认值与生产一致（h2 24/700、h3 20/600、h4 16/600、h5–h6 继承正文）", () => {
+    expect(ROLE_DEFAULTS.h2).toMatchObject({ fontSize: 24, fontWeight: 700, lineHeight: 1.33, marginTop: 48, marginBottom: 24 });
+    expect(ROLE_DEFAULTS.h3).toMatchObject({ fontSize: 20, fontWeight: 600, lineHeight: 1.6, marginTop: 32, marginBottom: 12 });
+    expect(ROLE_DEFAULTS.h4).toMatchObject({ fontSize: 16, fontWeight: 600, lineHeight: 1.5, marginTop: 24, marginBottom: 8 });
+    expect(ROLE_DEFAULTS.headingSmall).toMatchObject({ fontSize: 16, fontWeight: 400, lineHeight: 1.8, marginTop: 0, marginBottom: 0 });
   });
 });
 
 describe("resolveRoleDefaults 随全局字号变化", () => {
   it("基准 16px 时与 ROLE_DEFAULTS 一致", () => {
-    expect(resolveRoleDefaults("heading", { fontSize: 16 })).toMatchObject({
+    expect(resolveRoleDefaults("h2", { fontSize: 16 })).toMatchObject({
+      fontSize: 24,
       marginTop: 48,
       marginBottom: 24,
+    });
+    expect(resolveRoleDefaults("h3", { fontSize: 16 })).toMatchObject({
+      fontSize: 20,
+      marginTop: 32,
+      marginBottom: 12,
+    });
+    expect(resolveRoleDefaults("h4", { fontSize: 16 })).toMatchObject({
+      fontSize: 16,
+      marginTop: 24,
+      marginBottom: 8,
     });
     expect(resolveRoleDefaults("body", { fontSize: 16 })).toMatchObject({ marginBottom: 20 });
     expect(resolveRoleDefaults("quote", { fontSize: 16, lineHeight: 1.8 })).toMatchObject({
@@ -216,10 +251,21 @@ describe("resolveRoleDefaults 随全局字号变化", () => {
     expect(resolveRoleDefaults("table", { fontSize: 16 })).toMatchObject({ fontSize: 14 });
   });
 
-  it("基准 15px 时按 em 换算（h2 22.5px → 上 45 / 下 23、正文段距 19、表格 13、引用 15）", () => {
-    expect(resolveRoleDefaults("heading", { fontSize: 15 })).toMatchObject({
+  it("基准 15px 时按 em 换算（h2 23px → 上 45 / 下 23、正文段距 19、表格 13、引用 15）", () => {
+    expect(resolveRoleDefaults("h2", { fontSize: 15 })).toMatchObject({
+      fontSize: 23,
       marginTop: 45,
       marginBottom: 23,
+    });
+    expect(resolveRoleDefaults("h3", { fontSize: 15 })).toMatchObject({
+      fontSize: 19,
+      marginTop: 30,
+      marginBottom: 11,
+    });
+    expect(resolveRoleDefaults("h4", { fontSize: 15 })).toMatchObject({
+      fontSize: 15,
+      marginTop: 23,
+      marginBottom: 8,
     });
     expect(resolveRoleDefaults("body", { fontSize: 15 })).toMatchObject({ marginBottom: 19 });
     expect(resolveRoleDefaults("quote", { fontSize: 15, lineHeight: 1.8 })).toMatchObject({
@@ -230,7 +276,8 @@ describe("resolveRoleDefaults 随全局字号变化", () => {
   });
 
   it("非法基准回落到 16px / 1.8", () => {
-    expect(resolveRoleDefaults("heading", { fontSize: 0 })).toMatchObject({
+    expect(resolveRoleDefaults("h2", { fontSize: 0 })).toMatchObject({
+      fontSize: 24,
       marginTop: 48,
       marginBottom: 24,
     });

@@ -4,16 +4,25 @@ import type { ReadingRole } from "@/lib/reading-style";
  * 正文就地编辑：把「DOM 节点」翻译成「角色」。
  *
  * 规则不是「每个节点都能点」，而是按语义就近归类（点段落里的加粗 → strong，
- * 点小标题 → heading），最后落到 10 个角色之一，与设置页的按角色精修一一对应。
+ * 点二级标题 → h2、三级 → h3、四级 → h4、五/六级 → headingSmall），
+ * 最后落到 13 个角色之一，与设置页的按角色精修一一对应。
  * 返回要描边/编辑的那个元素（表格取整个 table，代码取 pre，避免一格一格跳）。
  */
 
 const TABLE_TAGS = new Set(["TABLE", "THEAD", "TBODY", "TFOOT", "TR", "TH", "TD"]);
-const HEADING_TAGS = new Set(["H2", "H3", "H4", "H5", "H6"]);
+/** 标题标签 → 角色：小标题按级别分档，改三级不会动到二级。 */
+const HEADING_ROLES: Record<string, ReadingRole> = {
+  H2: "h2",
+  H3: "h3",
+  H4: "h4",
+  H5: "headingSmall",
+  H6: "headingSmall",
+};
 
 function roleOfNode(el: Element): { role: ReadingRole; target: Element } | null {
   const tag = el.tagName;
-  if (HEADING_TAGS.has(tag)) return { role: "heading", target: el };
+  const headingRole = HEADING_ROLES[tag];
+  if (headingRole) return { role: headingRole, target: el };
   if (tag === "BLOCKQUOTE") return { role: "quote", target: el };
   if (tag === "PRE") return { role: "code", target: el };
   if (tag === "CODE") {
@@ -74,7 +83,10 @@ export function findInlineRole(
 export const ROLE_SELECTOR: Record<ReadingRole, string> = {
   title: ".entry-title",
   meta: ".entry-meta",
-  heading: "h2, h3, h4, h5, h6",
+  h2: "h2",
+  h3: "h3",
+  h4: "h4",
+  headingSmall: "h5, h6",
   quote: "blockquote",
   code: "pre",
   table: "table",

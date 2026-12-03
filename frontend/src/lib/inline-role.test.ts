@@ -3,7 +3,7 @@ import { findInlineRole, roleElements } from "@/lib/inline-role";
 
 /**
  * 纯逻辑：DOM 节点 → 角色 的归类（不渲染 React）。
- * 保证「点哪都落到 10 个角色之一」，且标题里的链接归 title、表格取整张 table。
+ * 保证「点哪都落到 13 个角色之一」，且标题里的链接归 title、表格取整张 table。
  */
 function makeRoot(html: string): HTMLElement {
   const root = document.createElement("article");
@@ -30,10 +30,15 @@ describe("findInlineRole", () => {
     expect(findInlineRole(span, root)).toEqual({ role: "meta", el: root.querySelector(".entry-meta") });
   });
 
-  it("小标题 → heading，段落里的加粗 → strong", () => {
-    const root = makeRoot(`<div class="reading-prose"><h2>小节</h2><p>正文<strong>重点</strong></p></div>`);
-    const h2 = root.querySelector("h2")!;
-    expect(findInlineRole(h2, root)?.role).toBe("heading");
+  it("小标题按级别分档（h2/h3/h4/h5-h6），段落里的加粗 → strong", () => {
+    const root = makeRoot(
+      `<div class="reading-prose"><h2>二级</h2><h3>三级</h3><h4>四级</h4><h5>五级</h5><h6>六级</h6><p>正文<strong>重点</strong></p></div>`,
+    );
+    expect(findInlineRole(root.querySelector("h2")!, root)?.role).toBe("h2");
+    expect(findInlineRole(root.querySelector("h3")!, root)?.role).toBe("h3");
+    expect(findInlineRole(root.querySelector("h4")!, root)?.role).toBe("h4");
+    expect(findInlineRole(root.querySelector("h5")!, root)?.role).toBe("headingSmall");
+    expect(findInlineRole(root.querySelector("h6")!, root)?.role).toBe("headingSmall");
     const strong = root.querySelector("strong")!;
     expect(findInlineRole(strong, root)?.role).toBe("strong");
     const p = root.querySelector("p")!;
@@ -88,7 +93,7 @@ describe("roleElements", () => {
   });
 
   function makeFixture(): HTMLElement {
-    // 结构：header（title + meta）+ prose（h2×2 / p×2 / a / strong / blockquote>p / pre>code / table / figure>img / 裸 img）
+    // 结构：header（title + meta）+ prose（h2×2 / h3 / p×2 / a / strong / blockquote>p / pre>code / table / figure>img / 裸 img）
     return makeRoot(`
       <header>
         <h1 class="entry-title">文章标题</h1>
@@ -97,6 +102,7 @@ describe("roleElements", () => {
       <div class="reading-prose">
         <h2>小标题一</h2>
         <h2>小标题二</h2>
+        <h3>三级标题</h3>
         <p>第一段 <a href="#">正文链接</a> <strong>加粗</strong></p>
         <p>第二段 <code>行内代码</code></p>
         <blockquote><p>引用里的段落</p></blockquote>
@@ -114,9 +120,9 @@ describe("roleElements", () => {
     expect(roleElements(root, "meta")).toEqual([root.querySelector(".entry-meta")]);
   });
 
-  it("heading 返回全部 h2（不含 h1 标题）", () => {
+  it("h2 档只返回 h2（不含 h1 标题、不含 h3）", () => {
     const root = makeFixture();
-    const els = roleElements(root, "heading");
+    const els = roleElements(root, "h2");
     expect(els).toHaveLength(2);
     expect(els.every((el) => el.tagName === "H2")).toBe(true);
   });
@@ -178,6 +184,7 @@ describe("roleElements", () => {
     const prose = root.querySelector(".reading-prose") as HTMLElement;
     // 以 prose 为 root 时，header 里的 title 不在其中
     expect(roleElements(prose, "title")).toHaveLength(0);
-    expect(roleElements(prose, "heading")).toHaveLength(2);
+    expect(roleElements(prose, "h2")).toHaveLength(2);
+    expect(roleElements(prose, "h3")).toHaveLength(1);
   });
 });
