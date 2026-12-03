@@ -22,6 +22,8 @@ import { PictureItem } from "./PictureItem";
 import { PictureHoverList } from "@/components/picture-hover/PictureHoverList";
 import { PictureWall } from "@/components/picture-wall/PictureWall";
 import { useGeneralSettings } from "@/hooks/useGeneralSettings";
+import { useAISettings } from "@/hooks/useAISettings";
+import { useListTitleTranslations } from "@/hooks/useListTitleTranslations";
 import { useScrollToTop } from "@/hooks/useScrollToTop";
 import { useMasonryScrollMarkRead } from "./useMasonryScrollMarkRead";
 import {
@@ -211,6 +213,9 @@ export function PictureMasonry({
     });
   const { data: generalSettings } = useGeneralSettings();
   const markReadOnScroll = generalSettings?.markReadOnScroll ?? false;
+  // 标题译文：目标语言取 AI 设置的摘要语言，自动翻译开关取全局 AI 设置
+  const { data: aiSettings } = useAISettings();
+  const targetLanguage = aiSettings?.summaryLanguage ?? "zh-CN";
   // 图片视图也可单独覆盖「滚动标已读」（设置 → 外观 → 按视图）
   const scrollReadByView = useUISettingKey("scrollReadByView");
   const scrollReadOverride = scrollReadByView?.picture ?? "inherit";
@@ -241,6 +246,26 @@ export function PictureMasonry({
     () => `${getSelectionKey(selection)}-${unreadOnly}`,
     [selection, unreadOnly],
   );
+
+  /**
+   * 图片视图标题翻译：挂上列表标题批量翻译钩子。
+   * - resetKey 复用「换筛选清滚动」同一个 filterKey，换列表即取消上一轮；
+   * - containerRef 传 scrollContainerRef：桌面真正滚动的是 Virtuoso 内部 scroller，
+   *   但这一层 wrapper 是 `overflow-hidden` 的可视裁剪盒（高度=可视区），作为
+   *   IntersectionObserver root 仍能正确界定「哪些格子可见」；移动端走文档滚动时
+   *   退化为按列表顺序取前 N 条（钩子内已兜底），因此这里传它不会坏。
+   * 注：本分支内 useListTitleTranslations 为临时桩（见该文件头），集成时以 base 版覆盖。
+   */
+  useListTitleTranslations({
+    entries,
+    feedsById: feedsMap,
+    autoTranslate: aiSettings?.autoTranslate ?? false,
+    targetLanguage,
+    enabled: true,
+    resetKey: filterKey,
+    poolKey: "picture",
+    containerRef: scrollContainerRef,
+  });
 
   // Clear failed images on mount and when filter context changes,
   // giving images a fresh chance to load (failures are often transient)

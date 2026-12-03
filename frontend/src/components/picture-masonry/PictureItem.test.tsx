@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Entry, Feed } from "@/types/api";
 
@@ -9,11 +9,17 @@ const setDimension = vi.hoisted(() =>
   }),
 );
 const markFailed = vi.hoisted(() => vi.fn());
+const openLightboxMock = vi.hoisted(() => vi.fn());
 
 const r18State = vi.hoisted(() => ({ value: false }));
 vi.mock("@/hooks/useIsR18", () => ({ useIsR18: () => r18State.value }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
+}));
+vi.mock("@/hooks/useAISettings", () => ({
+  useAISettings: () => ({
+    data: { summaryLanguage: "zh-CN", autoTranslate: false },
+  }),
 }));
 
 vi.mock("@/stores/image-dimensions-store", () => ({
@@ -34,7 +40,7 @@ vi.mock("@/stores/image-dimensions-store", () => ({
 
 vi.mock("@/stores/lightbox-store", () => ({
   useLightboxStore: (selector: (state: unknown) => unknown) =>
-    selector({ open: vi.fn() }),
+    selector({ open: openLightboxMock }),
 }));
 
 vi.mock("@/lib/image-proxy", () => ({
@@ -42,6 +48,7 @@ vi.mock("@/lib/image-proxy", () => ({
 }));
 
 import { PictureItem } from "./PictureItem";
+import { useTranslationStore } from "@/stores/translation-store";
 
 const entry = {
   id: "1",
@@ -88,7 +95,10 @@ describe("PictureItem 图片尺寸记录", () => {
   beforeEach(() => {
     setDimension.mockClear();
     dims.clear();
+    openLightboxMock.mockClear();
     r18State.value = false;
+    // 每个用例前清空译文缓存，避免相互污染
+    useTranslationStore.setState({ data: {}, statuses: {} });
   });
 
   afterEach(() => {
@@ -138,5 +148,44 @@ describe("PictureItem 图片尺寸记录", () => {
     const { container } = render(<PictureItem entry={entry} feed={feed} />);
     expect(container.querySelector('[style*="blur(20px)"]')).not.toBeNull();
     expect(screen.queryByText("entry.r18_badge")).toBeNull();
+  });
+
+  describe("标题（译文优先）", () => {
+    it("有译文时显示译文标题", () => {
+      useTranslationStore.setState({
+        data: {
+          "1": { "zh-CN": { title: "译文标题", summary: null, content: null } },
+        },
+      });
+      render(<PictureItem entry={entry} feed={feed} />);
+      expect(screen.getByTestId("picture-item-title").textContent).toContain(
+        "译文标题",
+      );
+    });
+
+    it("无译文时显示原文标题", () => {
+      render(<PictureItem entry={entry} feed={feed} />);
+      expect(screen.getByTestId("picture-item-title").textContent).toContain(
+        "A picture",
+      );
+    });
+
+    it("空标题不渲染标题元素", () => {
+      const emptyEntry = { ...entry, title: "" } as Entry;
+      render(<PictureItem entry={emptyEntry} feed={feed} />);
+      expect(screen.queryByTestId("picture-item-title")).toBeNull();
+    });
+
+    it("标题遮罩不阻挡点击：点卡片仍打开灯箱", () => {
+      useTranslationStore.setState({
+        data: {
+          "1": { "zh-CN": { title: "译文标题", summary: null, content: null } },
+        },
+      });
+      const { container } = render(<PictureItem entry={entry} feed={feed} />);
+      const card = container.querySelector(".cursor-pointer") as HTMLElement;
+      fireEvent.click(card);
+      expect(openLightboxMock).toHaveBeenCalledTimes(1);
+    });
   });
 });

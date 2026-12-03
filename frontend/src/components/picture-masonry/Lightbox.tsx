@@ -17,6 +17,8 @@ import {
   useRemoveFromUnreadList,
 } from "@/hooks/useEntries";
 import { useLightboxStore } from "@/stores/lightbox-store";
+import { useTranslationStore } from "@/stores/translation-store";
+import { useAISettings } from "@/hooks/useAISettings";
 import { FeedIcon } from "@/components/ui/feed-icon";
 
 export function Lightbox() {
@@ -39,6 +41,17 @@ export function Lightbox() {
   const { mutate: markAsRead } = useMarkAsRead();
   const { mutate: markAsStarred } = useMarkAsStarred();
   const removeFromUnreadList = useRemoveFromUnreadList();
+
+  // 标题译文：目标语言取 AI 设置的摘要语言；有译文标题就优先显示。
+  // entry 可能为空（灯箱未打开），所以做判空。
+  const { data: aiSettings } = useAISettings();
+  const targetLanguage = aiSettings?.summaryLanguage ?? "zh-CN";
+  const entryTranslation = useTranslationStore((state) =>
+    entry && targetLanguage
+      ? state.getTranslation(entry.id, targetLanguage)
+      : undefined,
+  );
+  const displayTitle = entryTranslation?.title ?? entry?.title;
 
   // Track which entries have been marked as read to avoid duplicate calls
   const markedAsReadRef = useRef<Set<string>>(new Set());
@@ -509,10 +522,10 @@ export function Lightbox() {
     if (lastHintedEntryRef.current === entry.id) return;
     lastHintedEntryRef.current = entry.id;
     const source = feed?.title ? `${feed.title} · ` : "";
-    setSwitchHint(`${source}${entry.title || ""}`.trim());
+    setSwitchHint(`${source}${displayTitle || ""}`.trim());
     const timer = setTimeout(() => setSwitchHint(null), 1800);
     return () => clearTimeout(timer);
-  }, [entry, feed, hasGallery, isOpen]);
+  }, [entry, feed, hasGallery, isOpen, displayTitle]);
 
   return (
     <AnimatePresence onExitComplete={reset}>
@@ -838,9 +851,9 @@ export function Lightbox() {
                 </div>
 
                 {/* Title */}
-                {entry?.title && (
+                {displayTitle && (
                   <h2 className="mb-1 text-lg font-semibold text-white">
-                    {entry.title}
+                    {displayTitle}
                   </h2>
                 )}
 
