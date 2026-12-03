@@ -131,13 +131,14 @@ export function ArticleRowsListRow({
       </UnreadIndicator>
       <div className="flex min-w-0 flex-1 flex-col justify-center gap-1">
         <R18Blur active={r18}>
-        <div className="line-clamp-2 text-sm font-medium leading-snug text-foreground">
-          {displayTitle || entry.url || ""}
+        {/* 标题 + 译文徽章：徽章不能放进 line-clamp 的标题块内（长标题占满两行时
+            会被裁掉）；用 flex 让它贴标题行右端、始终可见。 */}
+        <div className="flex items-start gap-1">
+          <div className="line-clamp-2 min-w-0 flex-1 text-sm font-medium leading-snug text-foreground">
+            {displayTitle || entry.url || ""}
+          </div>
           {translatedTitle && (
-            <MachineTranslatedBadge
-              state="done"
-              className="ml-1 align-middle"
-            />
+            <MachineTranslatedBadge state="done" className="mt-0.5 shrink-0" />
           )}
         </div>
         </R18Blur>

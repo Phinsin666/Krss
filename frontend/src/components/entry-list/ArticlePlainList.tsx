@@ -148,25 +148,26 @@ export function ArticlePlainListRow({
           </UnreadIndicator>
           <div className="min-w-0 flex-1">
             <R18Blur active={r18}>
-            <span
-              className={cn(
-                "block text-foreground",
-                articleMobileFullTitle
-                  ? "whitespace-normal sm:truncate"
-                  : "truncate",
-                comfortable
-                  ? "text-[15px] font-normal leading-[1.5]"
-                  : "text-[14.5px] font-medium leading-[1.45]",
-              )}
-            >
-              {displayTitle || entry.url || ""}
+            {/* 标题 + 译文徽章：徽章不放进 truncate 的标题块内，否则长标题截断时
+                徽章会被一起裁掉；用 flex 让徽章始终可见、贴在标题行右端。 */}
+            <div className="flex items-center gap-1">
+              <span
+                className={cn(
+                  "min-w-0 flex-1 text-foreground",
+                  articleMobileFullTitle
+                    ? "whitespace-normal sm:truncate"
+                    : "truncate",
+                  comfortable
+                    ? "text-[15px] font-normal leading-[1.5]"
+                    : "text-[14.5px] font-medium leading-[1.45]",
+                )}
+              >
+                {displayTitle || entry.url || ""}
+              </span>
               {translatedTitle && (
-                <MachineTranslatedBadge
-                  state="done"
-                  className="ml-1 align-middle"
-                />
+                <MachineTranslatedBadge state="done" className="shrink-0" />
               )}
-            </span>
+            </div>
             {meta && articleMobileFullTitle && (
               <span className="mt-0.5 block truncate text-xs text-muted-foreground sm:hidden">
                 {meta}
