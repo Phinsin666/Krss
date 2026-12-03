@@ -285,6 +285,14 @@ describe("AppearanceSettings 按视图设置", () => {
     ).not.toBeNull();
   });
 
+  it("「文章目录」分组已从设置里移除（目录位置改由正文里的目录条自身控制）", () => {
+    render(<AppearanceSettings />);
+
+    expect(screen.queryByText("appearance_reading.group_toc")).toBeNull();
+    expect(screen.queryByText("appearance_reading.toc_side")).toBeNull();
+    expect(screen.queryByText("appearance_reading.toc_default")).toBeNull();
+  });
+
   it("「列表图片」「摘要行数」挪进文章视图专属块（卡片分组不再出现，各只剩一处）", () => {
     render(<AppearanceSettings />);
 

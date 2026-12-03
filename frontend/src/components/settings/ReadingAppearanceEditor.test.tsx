@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const setUISetting = vi.hoisted(() => vi.fn());
@@ -80,23 +80,33 @@ vi.mock("@/components/ui/select", () => ({
     value,
     onChange,
     options,
+    sections,
   }: {
     value: string;
     onChange: (v: string) => void;
-    options: { value: string; label: string }[];
-  }) => (
-    <div data-value={value}>
-      {options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          onClick={() => onChange(option.value)}
-        >
-          {option.label}
-        </button>
-      ))}
-    </div>
-  ),
+    options?: { value: string; label: string }[];
+    sections?: { label: string; options: { value: string; label: string }[] }[];
+  }) => {
+    // 分组按原结构渲染（不拍平），这样用例才能断言「某个角色确实落在它那一组里」。
+    const renderOption = (option: { value: string; label: string }) => (
+      <button key={option.value} type="button" onClick={() => onChange(option.value)}>
+        {option.label}
+      </button>
+    );
+    if (sections) {
+      return (
+        <div data-value={value}>
+          {sections.map((section) => (
+            <div key={section.label} data-testid={`select-group-${section.label}`}>
+              <span>{section.label}</span>
+              {section.options.map(renderOption)}
+            </div>
+          ))}
+        </div>
+      );
+    }
+    return <div data-value={value}>{(options ?? []).map(renderOption)}</div>;
+  },
 }));
 
 vi.mock("@/components/settings/tabs/EntryColorPicker", () => ({
@@ -147,10 +157,41 @@ describe("ReadingAppearanceEditor", () => {
     });
   });
 
+  it("角色下拉按 4 组覆盖全部 13 个角色，且每个角色落在自己的组里", () => {
+    render(<ReadingAppearanceEditor showSample />);
+    const expected: Record<string, string[]> = {
+      headings: ["title", "h2", "h3", "h4", "headingSmall"],
+      paragraphs: ["body", "meta"],
+      blocks: ["quote", "code", "table", "image"],
+      inline: ["link", "strong"],
+    };
+    const seen = new Set<string>();
+    for (const [group, roles] of Object.entries(expected)) {
+      const groupNode = screen.getByTestId(
+        `select-group-appearance_reading.role_group_${group}`,
+      );
+      for (const role of roles) {
+        // 组标题也在组容器里，所以限定查 button
+        const option = within(groupNode).getByRole("button", {
+          name: `appearance_reading.role_${role}`,
+        });
+        expect(option).toBeTruthy();
+        seen.add(role);
+      }
+    }
+    // 13 个角色一个不多一个不少，且没有落单到组外的
+    expect(seen.size).toBe(13);
+    const rendered = screen
+      .getAllByRole("button")
+      .map((button) => button.textContent ?? "")
+      .filter((label) => label.startsWith("appearance_reading.role_") && label !== "appearance_reading.role_reset");
+    expect(rendered).toHaveLength(13);
+  });
+
   it("没有任何覆盖时「全部恢复默认」不可点", () => {
     render(<ReadingAppearanceEditor showSample />);
     const button = screen
-      .getByText("appearance_reading.role_reset_all")
+      .getByLabelText("appearance_reading.role_reset_all")
       .closest("button");
     expect(button?.disabled).toBe(true);
   });
@@ -164,7 +205,7 @@ describe("ReadingAppearanceEditor", () => {
     setUISetting.mockClear();
 
     const button = screen
-      .getByText("appearance_reading.role_reset_all")
+      .getByLabelText("appearance_reading.role_reset_all")
       .closest("button") as HTMLButtonElement;
     expect(button.disabled).toBe(false);
     fireEvent.click(button);

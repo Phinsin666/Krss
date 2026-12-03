@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { ListBox, ListBoxItem, Select as HeroSelect } from "@heroui/react";
+import { Header, ListBox, ListBoxItem, Select as HeroSelect } from "@heroui/react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -21,6 +21,18 @@ export interface SelectOption {
   disabled?: boolean;
 }
 
+/**
+ * 分组选项：组标题不可选，只用来给一长串选项分段（例如正文外观的 13 个角色）。
+ * `id` 缺省时退化成 `label`：整个列表（跨所有分组）的 label 必须唯一，否则 Section 的 id 会撞车；
+ * 给 `id` 就能把「集合标识」与「展示文案」分开（文案随语言变、id 不变）。
+ */
+export interface SelectSection {
+  label: string;
+  /** 稳定标识（可选）；不给时用 label */
+  id?: string;
+  options: SelectOption[];
+}
+
 interface SelectProps {
   value: string;
   onChange: (value: string) => void;
@@ -32,7 +44,10 @@ interface SelectProps {
   selectionMode?: "single" | "multiple";
   values?: string[];
   onValuesChange?: (values: string[]) => void;
-  options: SelectOption[];
+  /** 平铺选项；与 sections 必传其一（由下面的判别联合在编译期强制） */
+  options?: SelectOption[];
+  /** 分组选项；与 options 二选一 */
+  sections?: SelectSection[];
   placeholder?: string;
   disabled?: boolean;
   /** 无障碍名（下拉本身没有可见 label 时必须给） */
@@ -40,18 +55,34 @@ interface SelectProps {
   className?: string;
 }
 
-export function Select({
-  value,
-  onChange,
-  options,
-  placeholder,
-  disabled = false,
-  ariaLabel,
-  className,
-  selectionMode = "single",
-  values,
-  onValuesChange,
-}: SelectProps) {
+/**
+ * `options` / `sections` 恰好给一个：
+ * 两个都可缺省时，「一个都没传」会静默渲染空下拉而不报错，所以这里用判别联合把误用提到编译期。
+ */
+type SelectItemsProps =
+  | { options: SelectOption[]; sections?: never }
+  | { sections: SelectSection[]; options?: never };
+
+export type SelectComponentProps = Omit<SelectProps, "options" | "sections"> &
+  SelectItemsProps;
+
+export function Select(props: SelectComponentProps) {
+  const {
+    value,
+    onChange,
+    options,
+    sections,
+    placeholder,
+    disabled = false,
+    ariaLabel,
+    className,
+    selectionMode = "single",
+    values,
+    onValuesChange,
+  } = props as Omit<SelectProps, "options" | "sections"> & {
+    options?: SelectOption[];
+    sections?: SelectSection[];
+  };
   const multiple = selectionMode === "multiple";
   /**
    * 空串选项的哨兵 key。
@@ -62,10 +93,27 @@ export function Select({
    * 选中后再换回空串，调用方的值契约不变；没有空串选项的下拉仍走 null + placeholder。
    */
   const EMPTY_KEY = "__krss_select_empty__";
-  const hasEmptyOption = options.some((option) => option.value === "");
+  const allOptions = sections ? sections.flatMap((section) => section.options) : (options ?? []);
+  const hasEmptyOption = allOptions.some((option) => option.value === "");
   const keyOf = (optionValue: string) =>
     hasEmptyOption && optionValue === "" ? EMPTY_KEY : optionValue;
   const valueOf = (key: string) => (key === EMPTY_KEY ? "" : key);
+
+  const renderOption = (option: SelectOption) => (
+    <ListBoxItem
+      key={keyOf(option.value)}
+      id={keyOf(option.value)}
+      textValue={option.label}
+      isDisabled={option.disabled}
+    >
+      <span className="flex w-full items-center justify-between gap-3">
+        <span className="truncate">{option.label}</span>
+        {option.hint ? (
+          <span className="shrink-0 text-xs text-muted-foreground">{option.hint}</span>
+        ) : null}
+      </span>
+    </ListBoxItem>
+  );
 
   /**
    * 多选的 props 要显式补一次类型：HeroUI 的 SelectRootProps 只带出了 `selectedKey`，
@@ -91,7 +139,7 @@ export function Select({
         const raw: unknown = keys;
         if (multiple) {
           if (raw === "all") {
-            onValuesChange?.(options.map((option) => option.value));
+            onValuesChange?.(allOptions.map((option) => option.value));
             return;
           }
           onValuesChange?.(raw instanceof Set ? [...raw].map(String).map(valueOf) : []);
@@ -108,23 +156,17 @@ export function Select({
       </HeroSelect.Trigger>
       <HeroSelect.Popover>
         <ListBox>
-          {options.map((option) => (
-            <ListBoxItem
-              key={keyOf(option.value)}
-              id={keyOf(option.value)}
-              textValue={option.label}
-              isDisabled={option.disabled}
-            >
-              <span className="flex w-full items-center justify-between gap-3">
-                <span className="truncate">{option.label}</span>
-                {option.hint ? (
-                  <span className="shrink-0 text-xs text-muted-foreground">
-                    {option.hint}
-                  </span>
-                ) : null}
-              </span>
-            </ListBoxItem>
-          ))}
+          {sections
+            ? sections.map((section) => (
+                <ListBox.Section
+                  key={section.id ?? section.label}
+                  id={section.id ?? section.label}
+                >
+                  <Header>{section.label}</Header>
+                  {section.options.map(renderOption)}
+                </ListBox.Section>
+              ))
+            : (options ?? []).map(renderOption)}
         </ListBox>
       </HeroSelect.Popover>
     </HeroSelect>
