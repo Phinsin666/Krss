@@ -5,9 +5,11 @@ import { RotateCcw } from "lucide-react";
 
 import { ReadingStylePreview } from "@/components/settings/tabs/ReadingStylePreview";
 import { ReadingRolePanel } from "@/components/settings/tabs/ReadingRolePanel";
+import { Select, type SelectSection } from "@/components/ui/select";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useReadingStyleEditor } from "@/hooks/useReadingStyleEditor";
 import { useUISettingKey } from "@/hooks/useUISettings";
-import { READING_ROLES, resolveRoleDefaults, type ReadingRole } from "@/lib/reading-style";
+import { resolveRoleDefaults, type ReadingRole } from "@/lib/reading-style";
 import { cn } from "@/lib/utils";
 
 /**
@@ -17,9 +19,10 @@ import { cn } from "@/lib/utils";
  *  - 设置页：居中弹窗 + 样例画布（`showSample`，可点样例里的部位选角色）；
  *  - 正文页：右侧抽屉 + 真实文章画布（文章本身在抽屉后面）。
  *
- * 角色栏始终列全 10 个角色（标题/元信息/正文/小标题/引用/代码/表格/图片/链接/加粗）；
- * 正文页里某角色在本文没有实例时，面板仍可改（改动对该角色全局生效），只是画布上
- * 选不中——这比「本文没有就藏起来」更可预期。
+ * 角色选择用一棵分组下拉（标题 / 正文 / 内容块 / 行内），而不是一排平铺的角色按钮：
+ * 13 个角色按钮在 320–360px 的栏宽里会挤成 5～6 行、把控件区压到只剩两三行；
+ * 下拉固定占一行，控件区拿回两百多像素。正文页里某角色在本文没有实例时，下拉仍可改
+ * （改动对该角色全局生效），只是画布上选不中——这比「本文没有就藏起来」更可预期。
  */
 export function ReadingAppearanceEditor({
   showSample = false,
@@ -67,40 +70,66 @@ export function ReadingAppearanceEditor({
       typeof entryLineHeight === "number" && entryLineHeight > 0 ? entryLineHeight : 1.8,
   });
 
-  const roleRail = (
-    <div
-      className="flex flex-wrap gap-1"
-      role="group"
-      aria-label={t("appearance_reading.role_label")}
-    >
-      {READING_ROLES.map((r) => (
-        <Button
-          key={r}
-          size="sm"
-          variant={r === role ? "secondary" : "ghost"}
-          aria-pressed={r === role}
-          onPress={() => setRole(r)}
-        >
-          {t(`appearance_reading.role_${r}`)}
-        </Button>
-      ))}
-    </div>
-  );
+  const roleSections: SelectSection[] = [
+    {
+      label: t("appearance_reading.role_group_headings"),
+      options: ["title", "h2", "h3", "h4", "headingSmall"].map((r) => ({
+        value: r,
+        label: t(`appearance_reading.role_${r}`),
+      })),
+    },
+    {
+      label: t("appearance_reading.role_group_paragraphs"),
+      options: ["body", "meta"].map((r) => ({
+        value: r,
+        label: t(`appearance_reading.role_${r}`),
+      })),
+    },
+    {
+      label: t("appearance_reading.role_group_blocks"),
+      options: ["quote", "code", "table", "image"].map((r) => ({
+        value: r,
+        label: t(`appearance_reading.role_${r}`),
+      })),
+    },
+    {
+      label: t("appearance_reading.role_group_inline"),
+      options: ["link", "strong"].map((r) => ({
+        value: r,
+        label: t(`appearance_reading.role_${r}`),
+      })),
+    },
+  ];
 
-  // 角色栏 + 「全部恢复默认」：按钮常驻（不可用时置灰），不用先切到某个角色再一个个清。
-  const roleRailRow = (
-    <div className="flex items-start justify-between gap-2">
-      {roleRail}
-      <Button
-        size="sm"
-        variant="ghost"
-        className="shrink-0"
-        isDisabled={!hasAnyOverride}
-        onPress={() => setConfirmResetAll(true)}
-      >
-        <RotateCcw className="size-3.5" />
-        {t("appearance_reading.role_reset_all")}
-      </Button>
+  // 角色下拉 + 「全部恢复默认」：两个入口共用同一行，把竖向空间留给控件。
+  // 重置不可用时置灰常驻，不用先切到某个角色再一个个清。
+  const roleRow = (
+    <div className="flex shrink-0 items-center gap-2">
+      <Select
+        className="min-w-0 flex-1"
+        ariaLabel={t("appearance_reading.role_select_label")}
+        value={role}
+        onChange={(value) => setRole(value as ReadingRole)}
+        sections={roleSections}
+      />
+      <TooltipProvider delayDuration={300}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              size="sm"
+              variant="ghost"
+              isIconOnly
+              className="shrink-0"
+              aria-label={t("appearance_reading.role_reset_all")}
+              isDisabled={!hasAnyOverride}
+              onPress={() => setConfirmResetAll(true)}
+            >
+              <RotateCcw className="size-4" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{t("appearance_reading.role_reset_all")}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
     </div>
   );
 
@@ -177,7 +206,7 @@ export function ReadingAppearanceEditor({
           </p>
         </div>
         <div className="flex min-h-0 flex-col gap-2">
-          {roleRailRow}
+          {roleRow}
           <div className="min-h-0 flex-1 overflow-y-auto pr-1">{panel}</div>
         </div>
         {confirmDialog}
@@ -187,7 +216,7 @@ export function ReadingAppearanceEditor({
 
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col gap-3", className)}>
-      {roleRailRow}
+      {roleRow}
       <div className="min-h-0 flex-1 overflow-y-auto pr-1">{panel}</div>
       {confirmDialog}
     </div>

@@ -80,23 +80,24 @@ vi.mock("@/components/ui/select", () => ({
     value,
     onChange,
     options,
+    sections,
   }: {
     value: string;
     onChange: (v: string) => void;
-    options: { value: string; label: string }[];
-  }) => (
-    <div data-value={value}>
-      {options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          onClick={() => onChange(option.value)}
-        >
-          {option.label}
-        </button>
-      ))}
-    </div>
-  ),
+    options?: { value: string; label: string }[];
+    sections?: { label: string; options: { value: string; label: string }[] }[];
+  }) => {
+    const items = sections ? sections.flatMap((section) => section.options) : (options ?? []);
+    return (
+      <div data-value={value}>
+        {items.map((option) => (
+          <button key={option.value} type="button" onClick={() => onChange(option.value)}>
+            {option.label}
+          </button>
+        ))}
+      </div>
+    );
+  },
 }));
 
 vi.mock("@/components/settings/tabs/EntryColorPicker", () => ({
@@ -147,10 +148,31 @@ describe("ReadingAppearanceEditor", () => {
     });
   });
 
+  it("角色下拉分组覆盖全部 13 个角色", () => {
+    render(<ReadingAppearanceEditor showSample />);
+    for (const role of [
+      "title",
+      "h2",
+      "h3",
+      "h4",
+      "headingSmall",
+      "body",
+      "meta",
+      "quote",
+      "code",
+      "table",
+      "image",
+      "link",
+      "strong",
+    ]) {
+      expect(screen.getByText(`appearance_reading.role_${role}`)).toBeTruthy();
+    }
+  });
+
   it("没有任何覆盖时「全部恢复默认」不可点", () => {
     render(<ReadingAppearanceEditor showSample />);
     const button = screen
-      .getByText("appearance_reading.role_reset_all")
+      .getByLabelText("appearance_reading.role_reset_all")
       .closest("button");
     expect(button?.disabled).toBe(true);
   });
@@ -164,7 +186,7 @@ describe("ReadingAppearanceEditor", () => {
     setUISetting.mockClear();
 
     const button = screen
-      .getByText("appearance_reading.role_reset_all")
+      .getByLabelText("appearance_reading.role_reset_all")
       .closest("button") as HTMLButtonElement;
     expect(button.disabled).toBe(false);
     fireEvent.click(button);
