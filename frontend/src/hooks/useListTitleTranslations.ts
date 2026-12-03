@@ -355,11 +355,17 @@ export function useListTitleTranslations(
    * 可见性观察：给了滚动容器就用 IntersectionObserver 只看可见附近的行（进入过就记下），
    * 否则（或 jsdom 不支持 IO）退化为 `entries.slice(0, 20)`。
    * `entries` 变化后要重挂（行节点是新的）；`resetKey` / 语言变化后也要重扫。
+   *
+   * `autoTranslate` / `feedsById` 必须进依赖：AI 设置与订阅表通常比条目晚到，
+   * 只挂一次会让首屏条目按「开关还没加载 = false」判定完就再也没机会翻（实测踩过）。
+   * 重扫前清掉 `visible`：新观察器只会为当前挂着的节点重新回调一次，旧记录会让它们
+   * 被当成「已看过」直接跳过。真正防重复的是 `handled` / `needsCache`。
    */
   useEffect(() => {
     if (!enabled) return;
     const state = stateRef.current;
     const generation = state.generation;
+    state.visible.clear();
 
     const consider = (entry: Entry | undefined): void => {
       if (!entry) return;
@@ -416,5 +422,14 @@ export function useListTitleTranslations(
       mutationObserver?.disconnect();
       observer.disconnect();
     };
-  }, [entriesKey, enabled, resetKey, targetLanguage, containerRef, enqueueIfEligible]);
+  }, [
+    entriesKey,
+    enabled,
+    autoTranslate,
+    feedsById,
+    resetKey,
+    targetLanguage,
+    containerRef,
+    enqueueIfEligible,
+  ]);
 }
