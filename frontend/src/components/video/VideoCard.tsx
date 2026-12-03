@@ -159,7 +159,10 @@ export const VideoCard = memo(function VideoCard({
    * `getTranslation` 因 `disabled` 返回 undefined，所以不会把用户不想要的译文顶上来。
    */
   const translation = useTranslationStore((state) =>
-    state.getTranslation(entry.id, targetLanguage),
+    targetLanguage
+      ? (state.getTranslation(entry.id, targetLanguage) ??
+        state.getTranslation(entry.id, targetLanguage, true))
+      : undefined,
   );
   const translationStatus = useTranslationStore((state) =>
     state.getStatus(entry.id, targetLanguage),

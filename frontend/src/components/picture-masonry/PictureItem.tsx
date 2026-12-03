@@ -80,7 +80,8 @@ export const PictureItem = memo(function PictureItem({
   const targetLanguage = aiSettings?.summaryLanguage ?? "zh-CN";
   const translation = useTranslationStore((state) =>
     targetLanguage
-      ? state.getTranslation(entry.id, targetLanguage)
+      ? (state.getTranslation(entry.id, targetLanguage) ??
+        state.getTranslation(entry.id, targetLanguage, true))
       : undefined,
   );
   const translationStatus = useTranslationStore((state) =>

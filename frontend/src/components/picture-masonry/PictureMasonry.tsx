@@ -250,11 +250,10 @@ export function PictureMasonry({
   /**
    * 图片视图标题翻译：挂上列表标题批量翻译钩子。
    * - resetKey 复用「换筛选清滚动」同一个 filterKey，换列表即取消上一轮；
-   * - containerRef 传 scrollContainerRef：桌面真正滚动的是 Virtuoso 内部 scroller，
-   *   但这一层 wrapper 是 `overflow-hidden` 的可视裁剪盒（高度=可视区），作为
-   *   IntersectionObserver root 仍能正确界定「哪些格子可见」；移动端走文档滚动时
-   *   退化为按列表顺序取前 N 条（钩子内已兜底），因此这里传它不会坏。
-   * 注：本分支内 useListTitleTranslations 为临时桩（见该文件头），集成时以 base 版覆盖。
+   * - containerRef 传 scrollContainerRef：这一层 wrapper 是可视裁剪盒（高度 = 可视区），
+   *   钩子用它作「扫哪些 `[data-entry-id]`」的查询根，不把它当 IntersectionObserver root
+   *   （根仍是视口，rootMargin 200px），桌面 Virtuoso 内部滚动时仍然准；
+   * - 虚拟瀑布流滚动中新挂的卡片由钩子内的 MutationObserver 补进观察集合。
    */
   useListTitleTranslations({
     entries,

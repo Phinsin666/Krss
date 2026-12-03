@@ -36,6 +36,8 @@ const DEFAULT_BATCH_SIZE = 50;
 const DEBOUNCE_MS = 500;
 /** 没有滚动容器 / 环境不支持 IntersectionObserver 时，退化为只看前 N 条 */
 const FALLBACK_VISIBLE_LIMIT = 20;
+/** 失败冷却时长：与 `EntryList` 的列表翻译冷却同口径，过了还能再试一次 */
+const COOLDOWN_MS = 5 * 60 * 1000;
 
 export interface UseListTitleTranslationsOptions {
   entries: Entry[];
@@ -60,8 +62,8 @@ export interface UseListTitleTranslationsOptions {
 interface HookState {
   /** 已处理过（已翻 / 已排队 / 判定不用翻 / 失败冷却）的条目 id，避免重复处理 */
   handled: Set<string>;
-  /** 失败冷却：同一 resetKey 内不再重试的条目 id */
-  cooldown: Set<string>;
+  /** 失败冷却：条目 id → 冷却到期时间戳（毫秒），过期后允许重试 */
+  cooldown: Map<string, number>;
   /** 通过全部候选门、等待送批的条目 id（发送前按 entries 顺序重排） */
   ready: Set<string>;
   /** 语言检测结果缓存：entryId → 是否需要翻（避免同一 id 反复 await） */
@@ -77,7 +79,7 @@ interface HookState {
 function createInitialState(): HookState {
   return {
     handled: new Set<string>(),
-    cooldown: new Set<string>(),
+    cooldown: new Map<string, number>(),
     ready: new Set<string>(),
     needsCache: new Map<string, boolean>(),
     detecting: new Set<string>(),
@@ -110,6 +112,15 @@ export function useListTitleTranslations(
   const stateRef = useRef<HookState>(createInitialState());
   /** 防抖计时器（合并同一批入队的多次 scheduleFlush） */
   const debounceTimerRef = useRef<number | null>(null);
+  /** 失败冷却到期后的重试计时器（resetKey / 卸载时统一清掉） */
+  const retryTimersRef = useRef<Set<number>>(new Set());
+  /**
+   * `enqueueIfEligible` 的稳定引用：`flush` 定义在它之前（避免两个 useCallback
+   * 循环依赖），冷却到期后的重试通过 ref 回到它，不把 flush 的依赖链拉长。
+   */
+  const enqueueRef = useRef<(entry: Entry, generation: number) => void>(
+    () => {},
+  );
   /** 每个 generation 只允许一个送批循环在跑，避免并发多批互相 abort */
   const flushStateRef = useRef<{ generation: number; running: boolean }>({
     generation: -1,
@@ -192,9 +203,20 @@ export function useListTitleTranslations(
             if (stateRef.current.generation !== generation) break;
             // 取消不是失败：直接收工，等新一代接管
             if (error instanceof Error && error.name === "AbortError") break;
-            // 静默：这批记冷却，同 resetKey 内不再重试，但继续处理后面的批次
+            // 静默：这批记冷却（5 分钟），冷却期内不再试；到点后放回候选，
+            // 免得一次网络抖动让整屏标题永远停在原文。
             for (const entry of batch) {
-              stateRef.current.cooldown.add(entry.id);
+              stateRef.current.cooldown.set(entry.id, Date.now() + COOLDOWN_MS);
+              stateRef.current.handled.delete(entry.id);
+              const timer = window.setTimeout(() => {
+                retryTimersRef.current.delete(timer);
+                const current = stateRef.current;
+                if (current.generation !== generation) return;
+                current.cooldown.delete(entry.id);
+                current.visible.delete(entry.id);
+                enqueueRef.current(entry, generation);
+              }, COOLDOWN_MS);
+              retryTimersRef.current.add(timer);
             }
           }
         }
@@ -230,7 +252,12 @@ export function useListTitleTranslations(
       const state = stateRef.current;
       if (state.generation !== generation) return;
       if (!latestRef.current.enabled) return;
-      if (state.handled.has(entry.id) || state.cooldown.has(entry.id)) return;
+      const cooldownUntil = state.cooldown.get(entry.id);
+      if (cooldownUntil !== undefined) {
+        if (cooldownUntil > Date.now()) return;
+        state.cooldown.delete(entry.id);
+      }
+      if (state.handled.has(entry.id)) return;
 
       const {
         targetLanguage: language,
@@ -286,6 +313,12 @@ export function useListTitleTranslations(
     [scheduleFlush],
   );
 
+  useEffect(() => {
+    enqueueRef.current = (entry: Entry, generation: number): void => {
+      void enqueueIfEligible(entry, generation);
+    };
+  }, [enqueueIfEligible]);
+
   /**
    * 换列表 / 换筛选 / 换语言：作废旧回调、清账本、取消该池在飞批次、清定时器。
    * 用 generation 让所有在途的检测 / 送批回调失效。
@@ -295,6 +328,8 @@ export function useListTitleTranslations(
     state.generation += 1;
     state.handled.clear();
     state.cooldown.clear();
+    for (const timer of retryTimersRef.current) window.clearTimeout(timer);
+    retryTimersRef.current.clear();
     state.ready.clear();
     state.needsCache.clear();
     state.detecting.clear();
@@ -310,6 +345,8 @@ export function useListTitleTranslations(
         window.clearTimeout(debounceTimerRef.current);
         debounceTimerRef.current = null;
       }
+      for (const timer of retryTimersRef.current) window.clearTimeout(timer);
+      retryTimersRef.current.clear();
       cancelBatchTranslations(poolKey);
     };
   }, [resetKey, poolKey, targetLanguage]);
@@ -355,11 +392,28 @@ export function useListTitleTranslations(
       { rootMargin: "200px 0px" },
     );
 
-    for (const item of node.querySelectorAll<HTMLElement>("[data-entry-id]")) {
-      observer.observe(item);
+    // 虚拟列表（VirtuosoMasonry / 虚拟行）滚动时会**不断挂载新卡片**，
+    // 只在 effect 里扫一次 DOM 会让首屏之后的卡片永远不被观察 —— 用
+    // MutationObserver 把后来挂上的节点补进观察集合。
+    const observed = new WeakSet<Element>();
+    const scan = (): void => {
+      if (stateRef.current.generation !== generation) return;
+      for (const item of node.querySelectorAll<HTMLElement>("[data-entry-id]")) {
+        if (observed.has(item)) continue;
+        observed.add(item);
+        observer.observe(item);
+      }
+    };
+    scan();
+
+    let mutationObserver: MutationObserver | null = null;
+    if (typeof MutationObserver !== "undefined") {
+      mutationObserver = new MutationObserver(() => scan());
+      mutationObserver.observe(node, { childList: true, subtree: true });
     }
 
     return () => {
+      mutationObserver?.disconnect();
       observer.disconnect();
     };
   }, [entriesKey, enabled, resetKey, targetLanguage, containerRef, enqueueIfEligible]);

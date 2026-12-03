@@ -135,19 +135,63 @@ export function MachineTranslatedBadge({
   if (isMobile) {
     return (
       <Popover.Root isOpen={popoverOpen} onOpenChange={setPopoverOpen}>
+        {/* 渲染成 `<span role="button">` 而不是原生 `<button>`：列表行 / 视频卡的根
+            本身就是 `<button>`，里面再嵌一个 `<button>` 是非法 HTML（浏览器会把
+            内层按钮提到外层外面，点击区错乱）。`render` 走 HeroUI 的 DOMRenderProps，
+            交互语义（role / tabIndex / 键盘）由 Pressable 补全，视觉不变。 */}
         <Popover.Trigger
-          data-machine-translated=""
-          data-translation-state={state}
-          aria-label={message}
-          className={cn(
-            "inline-flex shrink-0 items-center",
-            TOUCH_TARGET_CLASS,
-            toneClass,
-            className,
-          )}
-          onClick={stopCardInteraction}
-          onPointerDown={stopCardInteraction}
-          onTouchStart={stopCardInteraction}
+          render={(triggerProps) => {
+            // 注意：`triggerProps` 里已含 Pressable 合并进来的 onPointerDown / onClick
+            // （开合就靠它们）。这里只能**链式**调用，不能直接覆盖，否则点徽标不再弹说明。
+            const {
+              children: triggerChildren,
+              onClick: triggerClick,
+              onPointerDown: triggerPointerDown,
+              onTouchStart: triggerTouchStart,
+              ...rest
+            } = triggerProps;
+            // Pressable 的处理器是按默认 `<div>` 推的类型，这里挂到 `<span>` 上语义相同，
+            // 只把事件类型放宽到通用 SyntheticEvent。
+            const onClick = triggerClick as unknown as
+              | ((event: React.SyntheticEvent) => void)
+              | undefined;
+            const onPointerDown = triggerPointerDown as unknown as
+              | ((event: React.SyntheticEvent) => void)
+              | undefined;
+            const onTouchStart = triggerTouchStart as unknown as
+              | ((event: React.SyntheticEvent) => void)
+              | undefined;
+            return (
+              <span
+                {...rest}
+                role="button"
+                tabIndex={0}
+                data-machine-translated=""
+                data-translation-state={state}
+                aria-label={message}
+                className={cn(
+                  "inline-flex shrink-0 items-center",
+                  TOUCH_TARGET_CLASS,
+                  toneClass,
+                  className,
+                )}
+                onClick={(event) => {
+                  stopCardInteraction(event);
+                  onClick?.(event);
+                }}
+                onPointerDown={(event) => {
+                  stopCardInteraction(event);
+                  onPointerDown?.(event);
+                }}
+                onTouchStart={(event) => {
+                  stopCardInteraction(event);
+                  onTouchStart?.(event);
+                }}
+              >
+                {triggerChildren}
+              </span>
+            );
+          }}
         >
           {icon}
         </Popover.Trigger>

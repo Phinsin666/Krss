@@ -48,7 +48,8 @@ export function Lightbox() {
   const targetLanguage = aiSettings?.summaryLanguage ?? "zh-CN";
   const entryTranslation = useTranslationStore((state) =>
     entry && targetLanguage
-      ? state.getTranslation(entry.id, targetLanguage)
+      ? (state.getTranslation(entry.id, targetLanguage) ??
+        state.getTranslation(entry.id, targetLanguage, true))
       : undefined,
   );
   const displayTitle = entryTranslation?.title ?? entry?.title;
